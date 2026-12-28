@@ -1,6 +1,7 @@
 package com.touchsmp.bridge.config;
 
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -13,8 +14,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Typed configuration wrapper that keeps secrets (MOD_API_KEY) separated from config.yml
- * and supports safe hot-reloading without server restarts.
+ * Typed configuration wrapper that separates:
+ * - config.yml: human-edited settings & comments (NEVER overwritten by plugin saves)
+ * - secrets.yml: MOD_API_KEY (or TSMP_MOD_API_KEY env var)
+ * - data.yml: dynamic runtime state (UUID bindings, in-game allow/block edits, active bot, form overrides)
  */
 public class PluginConfig {
     private static final String DEFAULT_KEY_PLACEHOLDER = "CHANGE_ME_MOD_API_KEY";
@@ -22,6 +25,8 @@ public class PluginConfig {
     private final JavaPlugin plugin;
     private File secretsFile;
     private FileConfiguration secretsConfig;
+    private File dataFile;
+    private FileConfiguration dataConfig;
     private String apiKeySource = "none";
 
     public PluginConfig(JavaPlugin plugin) {
@@ -33,7 +38,9 @@ public class PluginConfig {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
         ensureSecretsFile();
+        ensureDataFile();
         this.secretsConfig = YamlConfiguration.loadConfiguration(secretsFile);
+        this.dataConfig = YamlConfiguration.loadConfiguration(dataFile);
         resolveApiKeySource();
     }
 
@@ -41,6 +48,23 @@ public class PluginConfig {
         this.secretsFile = new File(plugin.getDataFolder(), "secrets.yml");
         if (!secretsFile.exists()) {
             plugin.saveResource("secrets.yml", false);
+        }
+    }
+
+    private void ensureDataFile() {
+        this.dataFile = new File(plugin.getDataFolder(), "data.yml");
+        if (!dataFile.exists()) {
+            try {
+                File parent = dataFile.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+                //noinspection ResultOfMethodCallIgnored
+                dataFile.createNewFile();
+            } catch (IOException e) {
+                plugin.getLogger().warning("Failed to create data.yml: " + e.getMessage());
+            }
         }
     }
 
@@ -87,20 +111,22 @@ public class PluginConfig {
         return apiKeySource;
     }
 
+    /** Read-only view of config.yml (comments remain preserved on disk). */
     public FileConfiguration raw() {
         return plugin.getConfig();
     }
 
-    public void save() {
-        plugin.saveConfig();
+    /** Mutable runtime state stored inside data.yml. */
+    public FileConfiguration data() {
+        return dataConfig;
     }
 
-    public void saveSecrets() {
-        if (secretsConfig == null || secretsFile == null) return;
+    public void saveData() {
+        if (dataConfig == null || dataFile == null) return;
         try {
-            secretsConfig.save(secretsFile);
+            dataConfig.save(dataFile);
         } catch (IOException e) {
-            plugin.getLogger().warning("Failed to save secrets.yml: " + e.getMessage());
+            plugin.getLogger().warning("Failed to save data.yml: " + e.getMessage());
         }
     }
 
@@ -112,6 +138,25 @@ public class PluginConfig {
     public String getMappedCommand(String key, String fallback) {
         String val = raw().getString("commands-map." + key, fallback);
         return (val != null && !val.trim().isEmpty()) ? val.trim() : fallback;
+    }
+
+    /**
+     * Replaces {cmd.<key>} tokens using commands-map from config.yml so quick-farms and presets
+     * never need to hardcode bot command syntax.
+     */
+    public String expandCommandPlaceholders(String rawCmd) {
+        if (rawCmd == null || !rawCmd.contains("{cmd.")) return rawCmd == null ? "" : rawCmd;
+        String result = rawCmd;
+        ConfigurationSection sec = raw().getConfigurationSection("commands-map");
+        if (sec != null) {
+            for (String key : sec.getKeys(false)) {
+                String val = sec.getString(key, "");
+                if (val != null && !val.trim().isEmpty()) {
+                    result = result.replace("{cmd." + key + "}", val.trim());
+                }
+            }
+        }
+        return result;
     }
 
     public String getApiUrl() {
@@ -148,8 +193,9 @@ public class PluginConfig {
         return clamp(raw().getInt("api.max-command-length", 160), 32, 512);
     }
 
-    public boolean isStripBedrockDotForSender() {
-        return raw().getBoolean("api.strip-bedrock-dot-for-sender", true);
+    /** Optional extra JSON fields (sender_raw, is_bedrock); off by default for strict v2 backends. */
+    public boolean isSendExtendedMetadata() {
+        return raw().getBoolean("api.send-extended-metadata", false);
     }
 
     public boolean isStripBedrockDotForGuard() {
@@ -163,6 +209,46 @@ public class PluginConfig {
     public boolean isMultiBotParamEnabled() {
         return raw().getBoolean("api.multi-bot-param", false);
     }
+
+    // ---- Lifecycle & Session getters (data.yml override -> config.yml default) ----
+
+    public boolean getLifecycleBoolean(String key, boolean fallback) {
+        String overridePath = "lifecycle-overrides." + key;
+        if (dataConfig != null && dataConfig.contains(overridePath)) {
+            return dataConfig.getBoolean(overridePath, fallback);
+        }
+        return raw().getBoolean("auto-lifecycle." + key, fallback);
+    }
+
+    public void setLifecycleOverride(String key, boolean value) {
+        dataConfig.set("lifecycle-overrides." + key, value);
+        saveData();
+    }
+
+    public boolean getSessionBoolean(String key, boolean fallback) {
+        String overridePath = "session-overrides." + key;
+        if (dataConfig != null && dataConfig.contains(overridePath)) {
+            return dataConfig.getBoolean(overridePath, fallback);
+        }
+        return raw().getBoolean("session." + key, fallback);
+    }
+
+    public String getSessionString(String key, String fallback) {
+        String overridePath = "session-overrides." + key;
+        if (dataConfig != null && dataConfig.contains(overridePath)) {
+            String val = dataConfig.getString(overridePath);
+            if (val != null) return val.trim();
+        }
+        String val = raw().getString("session." + key, fallback);
+        return val != null ? val.trim() : fallback;
+    }
+
+    public void setSessionOverride(String key, Object value) {
+        dataConfig.set("session-overrides." + key, value);
+        saveData();
+    }
+
+    // ---- Remote item ----
 
     public Material getRemoteMaterial() {
         String name = raw().getString("remote-item.material", "NETHER_STAR");
@@ -181,6 +267,8 @@ public class PluginConfig {
     public long getRemoteCooldownMs() {
         return Math.max(100L, Math.min(3000L, raw().getLong("remote-item.cooldown-ms", 450L)));
     }
+
+    // ---- Lists & Catalogs ----
 
     public List<String> getPvpStyles() {
         List<String> list = raw().getStringList("pvp.styles");
@@ -215,34 +303,47 @@ public class PluginConfig {
     public List<String> getKnownBots() {
         List<String> list = new ArrayList<>();
         for (String b : raw().getStringList("bots.known-names")) {
-            if (b != null && !b.trim().isEmpty()) {
-                list.add(b.trim());
+            addUniqueIgnoreCase(list, b);
+        }
+        if (dataConfig != null) {
+            for (String b : dataConfig.getStringList("bots.extra-names")) {
+                addUniqueIgnoreCase(list, b);
             }
         }
-        String active = getActiveBotConfigName();
-        boolean found = list.stream().anyMatch(s -> s.equalsIgnoreCase(active));
-        if (!found) list.add(0, active);
+        addUniqueIgnoreCase(list, getActiveBotConfigName());
         return list;
     }
 
     public String getActiveBotConfigName() {
+        if (dataConfig != null && dataConfig.contains("bots.active-name")) {
+            String d = dataConfig.getString("bots.active-name", "");
+            if (d != null && !d.trim().isEmpty()) return d.trim();
+        }
         String a = raw().getString("bots.active-name", "");
         if (a != null && !a.trim().isEmpty()) return a.trim();
-        String c = raw().getString("session.custom-username", "HuyHoangVN");
-        return (c != null && !c.trim().isEmpty()) ? c.trim() : "HuyHoangVN";
+        String c = getSessionString("custom-username", "HuyHoangVN");
+        return c.isEmpty() ? "HuyHoangVN" : c;
     }
 
     public void setActiveBotConfigName(String newName) {
         String clean = newName.trim();
-        raw().set("bots.active-name", clean);
-        raw().set("session.custom-username", clean);
-        List<String> list = new ArrayList<>(raw().getStringList("bots.known-names"));
-        boolean exists = list.stream().anyMatch(s -> s != null && s.trim().equalsIgnoreCase(clean));
-        if (!exists) {
-            list.add(clean);
-            raw().set("bots.known-names", list);
+        dataConfig.set("bots.active-name", clean);
+        dataConfig.set("session-overrides.custom-username", clean);
+        List<String> extra = new ArrayList<>(dataConfig.getStringList("bots.extra-names"));
+        boolean inConfig = raw().getStringList("bots.known-names").stream()
+                .anyMatch(s -> s != null && s.trim().equalsIgnoreCase(clean));
+        if (!inConfig) {
+            addUniqueIgnoreCase(extra, clean);
+            dataConfig.set("bots.extra-names", extra);
         }
-        save();
+        saveData();
+    }
+
+    private void addUniqueIgnoreCase(List<String> list, String value) {
+        if (value == null || value.trim().isEmpty()) return;
+        String clean = value.trim();
+        boolean exists = list.stream().anyMatch(s -> s.equalsIgnoreCase(clean));
+        if (!exists) list.add(clean);
     }
 
     private int clamp(int value, int min, int max) {

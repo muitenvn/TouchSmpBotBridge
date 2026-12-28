@@ -164,7 +164,6 @@ public class JavaGuiMenu implements Listener {
                 ? lang.get("menus.tp.bot-online", "bot", botEntity.getName())
                 : lang.get("menus.tp.bot-offline");
         String cGoto = cmd("goto", "!goto");
-        String cChat = cmd("chat", "!chat");
 
         setButton(inv, h, 4, Material.NETHER_STAR, "&b&l" + actions.getActiveBotName(),
                 Arrays.asList(botLine, lang.get("menus.tp.your-coords", "coords", myCoords)), null);
@@ -188,11 +187,11 @@ public class JavaGuiMenu implements Listener {
                         () -> openTeleportMenu(player)));
 
         setSplitButton(inv, h, 29, Material.EMERALD, lang.get("menus.tp.btn-tpaccept"),
-                () -> api.sendCommand(player, cChat + " /tpaccept"));
+                () -> api.sendCommand(player, actions.getTpAcceptCommand()));
         setSplitButton(inv, h, 31, Material.NETHER_STAR, lang.get("menus.tp.btn-tpa-me", "player", player.getName()),
-                () -> api.sendCommand(player, cChat + " /tpa " + player.getName()));
+                () -> api.sendCommand(player, actions.getTpaCommand(player)));
         setSplitButton(inv, h, 33, Material.REDSTONE_TORCH, lang.get("menus.tp.btn-spawn"),
-                () -> api.sendCommand(player, cChat + " /spawn"));
+                () -> api.sendCommand(player, actions.getSpawnCommand()));
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
         player.openInventory(inv);
@@ -474,12 +473,12 @@ public class JavaGuiMenu implements Listener {
     }
 
     private void openPowerMenu(Player player) {
-        boolean rand = config.raw().getBoolean("session.random-username", false);
-        boolean autoStart = config.raw().getBoolean("auto-lifecycle.auto-start", true);
-        boolean autoStop = config.raw().getBoolean("auto-lifecycle.auto-stop-on-shutdown", true);
+        boolean rand = config.getSessionBoolean("random-username", false);
+        boolean autoStart = config.getLifecycleBoolean("auto-start", true);
+        boolean autoStop = config.getLifecycleBoolean("auto-stop-on-shutdown", true);
         String name = actions.getActiveBotName();
-        String host = config.raw().getString("session.host", "crossplayvn.seedloaf.gg");
-        String ver = config.raw().getString("session.version", "1.21.4");
+        String host = config.getSessionString("host", "crossplayvn.seedloaf.gg");
+        String ver = config.getSessionString("version", "1.21.4");
         String botDisplay = rand ? ("&e" + lang.get("messages.random-name")) : ("&a&l" + name);
         String onLbl = lang.get("menus.power.on-label");
         String offLbl = lang.get("menus.power.off-label");
@@ -536,75 +535,85 @@ public class JavaGuiMenu implements Listener {
     }
 
     private void openIdentityMenu(Player player) {
-        BridgeMenuHolder h = createMenu(45, lang.get("menus.power.identity-title"));
+        BridgeMenuHolder h = createMenu(36, lang.get("menus.power.identity-title"));
         Inventory inv = h.getInventory();
-        boolean rand = config.raw().getBoolean("session.random-username", false);
+        boolean rand = config.getSessionBoolean("random-username", false);
+        String customName = config.getSessionString("custom-username", "HuyHoangVN");
         String onLbl = lang.get("menus.power.on-label");
         String offLbl = lang.get("menus.power.off-label");
 
-        addIdentityToggle(inv, h, 10, lang.get("forms.identity.random-user"), "session.random-username", rand, onLbl, offLbl, player);
-        addIdentityText(inv, h, 11, Material.NAME_TAG, lang.get("forms.identity.custom-user"), "session.custom-username", true, player);
-        addIdentityText(inv, h, 12, Material.COMPASS, lang.get("forms.identity.host"), "session.host", false, player);
-        addIdentityText(inv, h, 13, Material.IRON_BARS, lang.get("forms.identity.port"), "session.port", false, player);
-        addIdentityText(inv, h, 14, Material.BOOK, lang.get("forms.identity.version"), "session.version", false, player);
-        addIdentityText(inv, h, 15, Material.CLOCK, lang.get("forms.identity.play-minutes"), "session.play-minutes", false, player);
-        addIdentityText(inv, h, 16, Material.PLAYER_HEAD, lang.get("forms.identity.owners"), "session.command-owners", false, player);
-
-        setButton(inv, h, 40, Material.ARROW, lang.get("menus.back"), List.of(), () -> openPowerMenu(player));
-        player.openInventory(inv);
-    }
-
-    private void addIdentityToggle(Inventory inv, BridgeMenuHolder h, int slot, String label, String path, boolean cur, String onLbl, String offLbl, Player p) {
-        setButton(inv, h, slot, cur ? Material.LIME_DYE : Material.GRAY_DYE, "&e&l" + label,
-                List.of(cur ? onLbl : offLbl, lang.get("menus.click-to-toggle")), () -> {
-                    config.raw().set(path, !cur);
-                    config.save();
-                    p.sendMessage(lang.msg("saved-config"));
-                    openIdentityMenu(p);
+        setButton(inv, h, 11, rand ? Material.LIME_DYE : Material.GRAY_DYE,
+                "&e&l" + lang.get("forms.identity.random-user"),
+                List.of(rand ? onLbl : offLbl, lang.get("menus.click-to-toggle")),
+                () -> {
+                    config.setSessionOverride("random-username", !rand);
+                    player.sendMessage(lang.msg("saved-config"));
+                    openIdentityMenu(player);
                 });
-    }
 
-    private void addIdentityText(Inventory inv, BridgeMenuHolder h, int slot, Material mat, String label, String path, boolean syncBotName, Player p) {
-        String cur = config.raw().getString(path, "");
-        setButton(inv, h, slot, mat, "&e&l" + label, List.of("&f" + cur, lang.get("menus.click-to-edit")), () ->
-                prompts.prompt(p, lang.msg("prompt-edit-field", "field", label, "current", cur),
+        setButton(inv, h, 13, Material.NAME_TAG,
+                "&e&l" + lang.get("forms.identity.custom-user"),
+                List.of("&f" + customName, lang.get("menus.click-to-edit")),
+                () -> prompts.prompt(player,
+                        lang.msg("prompt-edit-field", "field", lang.get("forms.identity.custom-user"), "current", customName),
                         input -> {
-                            if (syncBotName) actions.setActiveBotName(input);
-                            else {
-                                config.raw().set(path, input);
-                                config.save();
-                            }
-                            p.sendMessage(lang.msg("saved-config"));
-                            openIdentityMenu(p);
+                            actions.setActiveBotName(input);
+                            player.sendMessage(lang.msg("saved-config"));
+                            openIdentityMenu(player);
                         },
-                        () -> openIdentityMenu(p)));
+                        () -> openIdentityMenu(player)));
+
+        List<String> infoLore = Arrays.asList(
+                "&7Host: &f" + config.getSessionString("host", "crossplayvn.seedloaf.gg")
+                        + ":" + config.getSessionString("port", "25565"),
+                "&7Version: &f" + config.getSessionString("version", "1.21.4"),
+                "&7Play Minutes: &f" + config.getSessionString("play-minutes", "720"),
+                "&7Owners: &f" + config.getSessionString("command-owners", "Muitenvn,Ngocmuiten"),
+                lang.get("menus.power.edit-in-config-hint")
+        );
+        setButton(inv, h, 15, Material.BOOK, lang.get("menus.power.session-info-title"), infoLore, null);
+
+        setButton(inv, h, 31, Material.ARROW, lang.get("menus.back"), List.of(), () -> openPowerMenu(player));
+        player.openInventory(inv);
     }
 
     private void openBehaviorMenu(Player player) {
         BridgeMenuHolder h = createMenu(45, lang.get("menus.power.behavior-title"));
         Inventory inv = h.getInventory();
-        addBehaviorToggle(inv, h, 10, lang.get("forms.behavior.auto-start"), "auto-lifecycle.auto-start", player);
-        addBehaviorToggle(inv, h, 11, lang.get("forms.behavior.auto-stop"), "auto-lifecycle.auto-stop-on-shutdown", player);
-        addBehaviorToggle(inv, h, 12, lang.get("forms.behavior.attack"), "session.enable-attack", player);
-        addBehaviorToggle(inv, h, 13, lang.get("forms.behavior.wander"), "session.enable-wander", player);
-        addBehaviorToggle(inv, h, 14, lang.get("forms.behavior.mob-combat"), "session.enable-mob-combat", player);
-        addBehaviorToggle(inv, h, 15, lang.get("forms.behavior.respawn"), "session.enable-respawn", player);
-        addBehaviorToggle(inv, h, 16, lang.get("forms.behavior.spawn-chest"), "session.enable-spawn-chest", player);
-        addBehaviorToggle(inv, h, 22, lang.get("forms.behavior.chat-cmds"), "session.enable-chat-commands", player);
+        addLifecycleToggle(inv, h, 10, lang.get("forms.behavior.auto-start"), "auto-start", player);
+        addLifecycleToggle(inv, h, 11, lang.get("forms.behavior.auto-stop"), "auto-stop-on-shutdown", player);
+        addSessionToggle(inv, h, 12, lang.get("forms.behavior.attack"), "enable-attack", player);
+        addSessionToggle(inv, h, 13, lang.get("forms.behavior.wander"), "enable-wander", player);
+        addSessionToggle(inv, h, 14, lang.get("forms.behavior.mob-combat"), "enable-mob-combat", player);
+        addSessionToggle(inv, h, 15, lang.get("forms.behavior.respawn"), "enable-respawn", player);
+        addSessionToggle(inv, h, 16, lang.get("forms.behavior.spawn-chest"), "enable-spawn-chest", player);
+        addSessionToggle(inv, h, 22, lang.get("forms.behavior.chat-cmds"), "enable-chat-commands", player);
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back"), List.of(), () -> openPowerMenu(player));
         player.openInventory(inv);
     }
 
-    private void addBehaviorToggle(Inventory inv, BridgeMenuHolder h, int slot, String label, String path, Player p) {
-        boolean cur = config.raw().getBoolean(path, true);
+    private void addLifecycleToggle(Inventory inv, BridgeMenuHolder h, int slot, String label, String key, Player p) {
+        boolean cur = config.getLifecycleBoolean(key, true);
         String badge = cur ? lang.get("menus.power.on-label") : lang.get("menus.power.off-label");
         setButton(inv, h, slot, cur ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
                 (cur ? "&a&l" : "&c&l") + label,
                 List.of(badge, lang.get("menus.click-to-toggle")),
                 () -> {
-                    config.raw().set(path, !cur);
-                    config.save();
+                    config.setLifecycleOverride(key, !cur);
+                    p.sendMessage(lang.msg("saved-behavior"));
+                    openBehaviorMenu(p);
+                });
+    }
+
+    private void addSessionToggle(Inventory inv, BridgeMenuHolder h, int slot, String label, String key, Player p) {
+        boolean cur = config.getSessionBoolean(key, true);
+        String badge = cur ? lang.get("menus.power.on-label") : lang.get("menus.power.off-label");
+        setButton(inv, h, slot, cur ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                (cur ? "&a&l" : "&c&l") + label,
+                List.of(badge, lang.get("menus.click-to-toggle")),
+                () -> {
+                    config.setSessionOverride(key, !cur);
                     p.sendMessage(lang.msg("saved-behavior"));
                     openBehaviorMenu(p);
                 });

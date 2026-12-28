@@ -76,8 +76,8 @@ public class BotHudService implements Listener {
         // Update UI bars every 2 seconds locally (zero network cost)
         this.renderTask = Bukkit.getScheduler().runTaskTimer(plugin, this::renderHud, 40L, 40L);
 
-        // Poll Render API only when someone actively views the HUD
-        int pollSec = Math.max(5, Math.min(120, config.raw().getInt("hud.poll-interval-seconds", 10)));
+        // Poll Render API only when someone actively views the HUD (default 20s saves Render Free hours)
+        int pollSec = Math.max(5, Math.min(120, config.raw().getInt("hud.poll-interval-seconds", 20)));
         this.pollTask = Bukkit.getScheduler().runTaskTimer(plugin, this::pollIfActive, pollSec * 20L, pollSec * 20L);
     }
 
@@ -118,6 +118,13 @@ public class BotHudService implements Listener {
 
     private void pollIfActive() {
         if (enabledPlayers.isEmpty()) return;
+        if (api.getApiState() == ApiState.AUTH_FAILED) return;
+        // Skip spamming Render Free when bot is explicitly stopped and was checked within last 60s
+        BotStateSnapshot snap = api.getCachedState();
+        if ("stopped".equalsIgnoreCase(snap.runtimeStatus)
+                && System.currentTimeMillis() - snap.lastUpdatedMs < 60_000L) {
+            return;
+        }
         boolean anyOnline = false;
         for (UUID uuid : enabledPlayers) {
             Player p = Bukkit.getPlayer(uuid);
@@ -187,7 +194,7 @@ public class BotHudService implements Listener {
                 if (bossBar.getPlayers().contains(p)) bossBar.removePlayer(p);
             }
             if (want && showAction) {
-                p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(actionText));
+                p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(actionText));
             }
         }
         bossBar.setVisible(anyVisible && showBoss);

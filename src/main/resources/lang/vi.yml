@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge v4.0.0 - Ngôn ngữ Tiếng Việt (vi.yml)
+# TouchSmpBotBridge v4.1.0 - Ngôn ngữ Tiếng Việt (vi.yml)
 # Dùng mã màu '&' (VD: &a xanh lá, &c đỏ, &e vàng, &l đậm)
 # =========================================================
 
@@ -271,6 +271,8 @@ menus:
     add-bot-label: "Nhập tên Bot (3-16 ký tự, không dấu):"
     identity-title: "TÊN BOT & SERVER"
     behavior-title: "TỰ ĐỘNG & HÀNH VI BOT"
+    session-info-title: "&b&lThông Số Phiên (config.yml)"
+    edit-in-config-hint: "&eSửa trong config.yml rồi /bot reload"
 
   security:
     title: "BẢO MẬT & QUYỀN TRUY CẬP"

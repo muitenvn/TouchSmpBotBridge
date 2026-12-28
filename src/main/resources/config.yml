@@ -1,8 +1,10 @@
 # =========================================================
-# TouchSmpBotBridge v4.0.0 - Main Configuration
+# TouchSmpBotBridge v4.1.0 - Main Configuration
 # Run /bot reload after editing to apply changes immediately.
-# IMPORTANT: Put your MOD_API_KEY in secrets.yml (or env var
-# TSMP_MOD_API_KEY), NOT inside this file!
+# NOTE:
+# - Put MOD_API_KEY in secrets.yml (or env var TSMP_MOD_API_KEY).
+# - Runtime changes (UUID bindings, in-game allow/block, active bot,
+#   form overrides) are saved in data.yml so comments here stay intact.
 # =========================================================
 
 # Display language file inside plugins/TouchSmpBotBridge/lang/<language>.yml
@@ -11,15 +13,15 @@ language: "vi"
 
 security:
   # true = ONLY allow players listed in allowed-players (even other OPs are BLOCKED)
+  # Keep the leading '.' for Bedrock/Floodgate usernames!
   whitelist-only: true
   allowed-players:
     - "Muitenvn"
     - ".Ngocmuiten"
   blocked-players: []
   # Automatically bind a whitelisted player's UUID (or Floodgate UUID) on first authorized join
-  # Prevents offline-mode username spoofing (especially for Bedrock "." prefixed names).
+  # Saved in data.yml -> security.bound-uuids
   bind-uuid-on-first-join: true
-  bound-uuids: {}
   # Log unauthorized access attempts to console
   log-denied: true
 
@@ -36,7 +38,7 @@ auto-lifecycle:
 api:
   url: "https://b-tver.onrender.com"
   # Leave empty and configure secrets.yml (or TSMP_MOD_API_KEY env var).
-  # Only kept as legacy fallback if migrating from v3.0.1.
+  # Kept only as a legacy fallback if migrating from v3.0.1.
   key: ""
   connect-timeout-seconds: 10
   timeout-seconds: 15
@@ -45,15 +47,14 @@ api:
   state-timeout-seconds: 10
   batch-chunk-size: 5
   max-command-length: 160
-  # Compatibility options for Bedrock "." prefixed usernames:
-  # - strip-bedrock-dot-for-sender: strips leading '.' in JSON "sender" field (legacy v2 behavior)
-  # - strip-bedrock-dot-for-guard: strips leading '.' for !hove <target> (matches v3.0.1 behavior)
-  # - strip-bedrock-dot-for-attack: keeps leading '.' for !danh <target> (matches v3.0.1 behavior)
-  # Raw sender ("sender_raw") and "is_bedrock" are always sent alongside "sender".
-  strip-bedrock-dot-for-sender: true
+  # Note: JSON "sender" and "playerName" ALWAYS strip leading '.' and enforce
+  # mineflayer-safe regex ^[A-Za-z0-9_]{3,16}$.
+  # Enable below ONLY if backend accepts extra metadata fields (sender_raw, is_bedrock).
+  send-extended-metadata: false
+  # Target-name formatting for in-game bot commands (matches v3.0.1 behavior):
   strip-bedrock-dot-for-guard: true
   strip-bedrock-dot-for-attack: false
-  # Enable once backend supports routing by botName/botId per request
+  # Enable once backend supports routing by bot_name / ?bot=<name>
   multi-bot-param: false
   endpoints:
     handshake: "/api/mod/handshake"
@@ -66,7 +67,8 @@ api:
 # Shared BossBar / ActionBar live HUD for authorized Java & Bedrock players (no client mod needed)
 hud:
   enabled-by-default: false
-  poll-interval-seconds: 10
+  # 20s keeps Render Free request volume low while staying responsive
+  poll-interval-seconds: 20
   show-bossbar: true
   show-actionbar: true
 
@@ -106,6 +108,10 @@ commands-map:
   drop: "!vutdo"
   store: "!catdo"
   chat: "!chat"
+  # Swap these to native bot commands (e.g. "!tpa {player}") if backend adds them:
+  tpa: "!chat /tpa {player}"
+  tpaccept: "!chat /tpaccept"
+  spawn: "!chat /spawn"
 
 # PvP styles & skill IDs (labels live in lang/<language>.yml)
 pvp:
@@ -123,7 +129,7 @@ pvp:
     - "mace"
     - "cobweb"
 
-# Mining & quick farm options
+# Mining & quick farm options (supports {cmd.<key>} placeholders from commands-map)
 mining:
   blocks:
     - "oak_log"
@@ -146,18 +152,16 @@ mining:
     - "256"
   # Format: "Display label::command::bedrock_texture_path"
   quick-farms:
-    - "&6&lĐào Nhanh: 64 Gỗ Sồi::!dao oak_log 64::textures/blocks/log_oak.png"
-    - "&f&lĐào Nhanh: 32 Quặng Sắt::!dao iron_ore 32::textures/blocks/iron_ore.png"
-    - "&b&lĐào Nhanh: 16 Kim Cương::!dao diamond_ore 16::textures/blocks/diamond_ore.png"
-    - "&5&lĐào Nhanh: 16 Hắc Diện Thạch::!dao obsidian 16::textures/blocks/obsidian.png"
+    - "&6&lĐào Nhanh: 64 Gỗ Sồi::{cmd.mine} oak_log 64::textures/blocks/log_oak.png"
+    - "&f&lĐào Nhanh: 32 Quặng Sắt::{cmd.mine} iron_ore 32::textures/blocks/iron_ore.png"
+    - "&b&lĐào Nhanh: 16 Kim Cương::{cmd.mine} diamond_ore 16::textures/blocks/diamond_ore.png"
+    - "&5&lĐào Nhanh: 16 Hắc Diện Thạch::{cmd.mine} obsidian 16::textures/blocks/obsidian.png"
 
-# 1-tap preset combos (multiple commands separated by ;)
+# 1-tap combo presets (multiple commands separated by ;, no duplicates with quick-farms)
 presets:
-  - "Dừng & Tắt PvP::!pvp off;!stop"
-  - "Về nhà & Mặc giáp::!ve;!macdo"
-  - "Đào 64 Gỗ Sồi::!dao oak_log 64"
-  - "Đào 32 Quặng Sắt::!dao iron_ore 32"
-  - "Đào 16 Kim Cương::!dao diamond_ore 16"
+  - "Dừng & Tắt PvP::{cmd.pvp_off};{cmd.stop}"
+  - "Về nhà & Mặc giáp::{cmd.return_home};{cmd.equip}"
+  - "Hộ vệ & Ăn hồi máu::{cmd.guard};{cmd.eat}"
 
 # Session settings sent to Render when starting the Bot
 session:
@@ -179,8 +183,8 @@ session:
   enable-respawn: true
   enable-mob-combat: true
   enable-chat-commands: true
-  # Preserves leading '.' for Bedrock owner. If your backend expects without '.', edit here.
-  command-owners: "Muitenvn,.Ngocmuiten"
+  # Mineflayer-compatible owner names (no leading dot by default; edit here if backend expects '.')
+  command-owners: "Muitenvn,Ngocmuiten"
   enable-spawn-chest: true
 
 # Native Bedrock texture icons (no neon overlays)

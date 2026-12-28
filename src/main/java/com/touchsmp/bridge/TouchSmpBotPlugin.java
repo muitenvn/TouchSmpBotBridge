@@ -85,7 +85,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
             getLogger().warning("MOD_API_KEY is missing! Please configure plugins/TouchSmpBotBridge/secrets.yml or TSMP_MOD_API_KEY env var.");
         }
 
-        if (pluginConfig.raw().getBoolean("auto-lifecycle.auto-start", true)) {
+        if (pluginConfig.getLifecycleBoolean("auto-start", true)) {
             int delaySec = Math.max(5, pluginConfig.raw().getInt("auto-lifecycle.start-delay-seconds", 15));
             int maxRetries = Math.max(1, pluginConfig.raw().getInt("auto-lifecycle.max-retries", 4));
             int retryInterval = Math.max(10, pluginConfig.raw().getInt("auto-lifecycle.retry-interval-seconds", 20));
@@ -102,7 +102,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
             hudService.stop();
         }
         if (apiService != null && pluginConfig != null
-                && pluginConfig.raw().getBoolean("auto-lifecycle.auto-stop-on-shutdown", true)) {
+                && pluginConfig.getLifecycleBoolean("auto-stop-on-shutdown", true)) {
             apiService.stopBotSyncOnShutdown();
         }
     }

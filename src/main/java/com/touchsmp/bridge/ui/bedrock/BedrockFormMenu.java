@@ -159,7 +159,6 @@ public class BedrockFormMenu {
                 ? lang.get("menus.tp.bot-online", "bot", botEntity.getName())
                 : lang.get("menus.tp.bot-offline");
         String cGoto = cmd("goto", "!goto");
-        String cChat = cmd("chat", "!chat");
 
         SimpleForm form = SimpleForm.builder()
                 .title(lang.get("menus.tp.title"))
@@ -179,9 +178,9 @@ public class BedrockFormMenu {
                         case 1 -> actions.teleportPlayerToBot(player);
                         case 2 -> api.sendCommand(player, cGoto + " " + myCoords);
                         case 3 -> openGotoForm(player, myCoords);
-                        case 4 -> api.sendCommand(player, cChat + " /tpaccept");
-                        case 5 -> api.sendCommand(player, cChat + " /tpa " + player.getName());
-                        case 6 -> api.sendCommand(player, cChat + " /spawn");
+                        case 4 -> api.sendCommand(player, actions.getTpAcceptCommand());
+                        case 5 -> api.sendCommand(player, actions.getTpaCommand(player));
+                        case 6 -> api.sendCommand(player, actions.getSpawnCommand());
                         default -> showMainHub(player);
                     }
                 })
@@ -502,12 +501,12 @@ public class BedrockFormMenu {
     }
 
     private void openPowerMenu(Player player) {
-        boolean rand = config.raw().getBoolean("session.random-username", false);
-        boolean autoStart = config.raw().getBoolean("auto-lifecycle.auto-start", true);
-        boolean autoStop = config.raw().getBoolean("auto-lifecycle.auto-stop-on-shutdown", true);
+        boolean rand = config.getSessionBoolean("random-username", false);
+        boolean autoStart = config.getLifecycleBoolean("auto-start", true);
+        boolean autoStop = config.getLifecycleBoolean("auto-stop-on-shutdown", true);
         String name = actions.getActiveBotName();
-        String host = config.raw().getString("session.host", "crossplayvn.seedloaf.gg");
-        String ver = config.raw().getString("session.version", "1.21.4");
+        String host = config.getSessionString("host", "crossplayvn.seedloaf.gg");
+        String ver = config.getSessionString("version", "1.21.4");
 
         String botDisplay = rand ? ("§e" + lang.get("messages.random-name")) : ("§a§l" + name);
         String onLbl = lang.get("menus.power.on-label");
@@ -596,13 +595,13 @@ public class BedrockFormMenu {
     }
 
     private void openIdentityServerForm(Player player) {
-        boolean rand = config.raw().getBoolean("session.random-username", false);
-        String customName = config.raw().getString("session.custom-username", "HuyHoangVN");
-        String host = config.raw().getString("session.host", "crossplayvn.seedloaf.gg");
-        String port = config.raw().getString("session.port", "25565");
-        String ver = config.raw().getString("session.version", "1.21.4");
-        String owners = config.raw().getString("session.command-owners", "Muitenvn,.Ngocmuiten");
-        String curMins = config.raw().getString("session.play-minutes", "720");
+        boolean rand = config.getSessionBoolean("random-username", false);
+        String customName = config.getSessionString("custom-username", "HuyHoangVN");
+        String host = config.getSessionString("host", "crossplayvn.seedloaf.gg");
+        String port = config.getSessionString("port", "25565");
+        String ver = config.getSessionString("version", "1.21.4");
+        String owners = config.getSessionString("command-owners", "Muitenvn,Ngocmuiten");
+        String curMins = config.getSessionString("play-minutes", "720");
         List<String> playTimes = config.getPlayTimeOptions();
         int minIdx = Math.max(0, playTimes.indexOf(curMins));
 
@@ -614,22 +613,21 @@ public class BedrockFormMenu {
                 .input(lang.get("forms.identity.port"), "25565", port)
                 .input(lang.get("forms.identity.version"), "1.21.4", ver)
                 .dropdown(lang.get("forms.identity.play-minutes"), playTimes, minIdx)
-                .input(lang.get("forms.identity.owners"), "Muitenvn,.Ngocmuiten", owners)
+                .input(lang.get("forms.identity.owners"), "Muitenvn,Ngocmuiten", owners)
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    config.raw().set("session.random-username", resp.asToggle(0));
+                    config.setSessionOverride("random-username", resp.asToggle(0));
                     String n = resp.asInput(1);
                     if (n != null && !n.trim().isEmpty()) actions.setActiveBotName(n.trim());
                     String h = resp.asInput(2);
-                    if (h != null && !h.trim().isEmpty()) config.raw().set("session.host", h.trim());
+                    if (h != null && !h.trim().isEmpty()) config.setSessionOverride("host", h.trim());
                     String p = resp.asInput(3);
-                    if (p != null && !p.trim().isEmpty()) config.raw().set("session.port", p.trim());
+                    if (p != null && !p.trim().isEmpty()) config.setSessionOverride("port", p.trim());
                     String v = resp.asInput(4);
-                    if (v != null && !v.trim().isEmpty()) config.raw().set("session.version", v.trim());
-                    config.raw().set("session.play-minutes", playTimes.get(resp.asDropdown(5)));
+                    if (v != null && !v.trim().isEmpty()) config.setSessionOverride("version", v.trim());
+                    config.setSessionOverride("play-minutes", playTimes.get(resp.asDropdown(5)));
                     String o = resp.asInput(6);
-                    config.raw().set("session.command-owners", o == null ? "" : o.trim());
-                    config.save();
+                    config.setSessionOverride("command-owners", o == null ? "" : o.trim());
                     player.sendMessage(lang.msg("saved-config"));
                     openPowerMenu(player);
                 })
@@ -640,25 +638,24 @@ public class BedrockFormMenu {
     private void openBehaviorForm(Player player) {
         CustomForm form = CustomForm.builder()
                 .title(lang.get("menus.power.behavior-title"))
-                .toggle(lang.get("forms.behavior.auto-start"), config.raw().getBoolean("auto-lifecycle.auto-start", true))
-                .toggle(lang.get("forms.behavior.auto-stop"), config.raw().getBoolean("auto-lifecycle.auto-stop-on-shutdown", true))
-                .toggle(lang.get("forms.behavior.attack"), config.raw().getBoolean("session.enable-attack", true))
-                .toggle(lang.get("forms.behavior.wander"), config.raw().getBoolean("session.enable-wander", true))
-                .toggle(lang.get("forms.behavior.mob-combat"), config.raw().getBoolean("session.enable-mob-combat", true))
-                .toggle(lang.get("forms.behavior.respawn"), config.raw().getBoolean("session.enable-respawn", true))
-                .toggle(lang.get("forms.behavior.spawn-chest"), config.raw().getBoolean("session.enable-spawn-chest", true))
-                .toggle(lang.get("forms.behavior.chat-cmds"), config.raw().getBoolean("session.enable-chat-commands", true))
+                .toggle(lang.get("forms.behavior.auto-start"), config.getLifecycleBoolean("auto-start", true))
+                .toggle(lang.get("forms.behavior.auto-stop"), config.getLifecycleBoolean("auto-stop-on-shutdown", true))
+                .toggle(lang.get("forms.behavior.attack"), config.getSessionBoolean("enable-attack", true))
+                .toggle(lang.get("forms.behavior.wander"), config.getSessionBoolean("enable-wander", true))
+                .toggle(lang.get("forms.behavior.mob-combat"), config.getSessionBoolean("enable-mob-combat", true))
+                .toggle(lang.get("forms.behavior.respawn"), config.getSessionBoolean("enable-respawn", true))
+                .toggle(lang.get("forms.behavior.spawn-chest"), config.getSessionBoolean("enable-spawn-chest", true))
+                .toggle(lang.get("forms.behavior.chat-cmds"), config.getSessionBoolean("enable-chat-commands", true))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    config.raw().set("auto-lifecycle.auto-start", resp.asToggle(0));
-                    config.raw().set("auto-lifecycle.auto-stop-on-shutdown", resp.asToggle(1));
-                    config.raw().set("session.enable-attack", resp.asToggle(2));
-                    config.raw().set("session.enable-wander", resp.asToggle(3));
-                    config.raw().set("session.enable-mob-combat", resp.asToggle(4));
-                    config.raw().set("session.enable-respawn", resp.asToggle(5));
-                    config.raw().set("session.enable-spawn-chest", resp.asToggle(6));
-                    config.raw().set("session.enable-chat-commands", resp.asToggle(7));
-                    config.save();
+                    config.setLifecycleOverride("auto-start", resp.asToggle(0));
+                    config.setLifecycleOverride("auto-stop-on-shutdown", resp.asToggle(1));
+                    config.setSessionOverride("enable-attack", resp.asToggle(2));
+                    config.setSessionOverride("enable-wander", resp.asToggle(3));
+                    config.setSessionOverride("enable-mob-combat", resp.asToggle(4));
+                    config.setSessionOverride("enable-respawn", resp.asToggle(5));
+                    config.setSessionOverride("enable-spawn-chest", resp.asToggle(6));
+                    config.setSessionOverride("enable-chat-commands", resp.asToggle(7));
                     player.sendMessage(lang.msg("saved-behavior"));
                     openPowerMenu(player);
                 })

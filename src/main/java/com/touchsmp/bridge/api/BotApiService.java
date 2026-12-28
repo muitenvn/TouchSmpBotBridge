@@ -105,44 +105,49 @@ public class BotApiService {
         }
     }
 
+    private String sanitizeMineflayerName(Player p) {
+        if (p == null) return "";
+        String n = p.getName();
+        if (n.startsWith(".")) n = n.substring(1);
+        return n.matches("^[A-Za-z0-9_]{3,16}$") ? n : "";
+    }
+
     private void attachSenderFields(JsonObject body, Player p) {
         if (p == null) return;
-        String rawName = p.getName();
-        boolean isBedrock = guard.isBedrockPlayer(p) || rawName.startsWith(".");
-        String senderVal = rawName;
-        if (config.isStripBedrockDotForSender() && senderVal.startsWith(".")) {
-            senderVal = senderVal.substring(1);
-        }
-        if (senderVal.matches("^[A-Za-z0-9_.]{3,20}$")) {
+        String senderVal = sanitizeMineflayerName(p);
+        if (!senderVal.isEmpty()) {
             body.addProperty("sender", senderVal);
         }
-        body.addProperty("sender_raw", rawName);
-        body.addProperty("is_bedrock", isBedrock);
+        if (config.isSendExtendedMetadata()) {
+            String rawName = p.getName();
+            body.addProperty("sender_raw", rawName);
+            body.addProperty("is_bedrock", guard.isBedrockPlayer(p) || rawName.startsWith("."));
+        }
         if (config.isMultiBotParamEnabled()) {
             body.addProperty("bot_name", config.getActiveBotConfigName());
         }
     }
 
     private JsonObject buildSessionConfig() {
-        String custom = config.raw().getString("session.custom-username", "HuyHoangVN").trim();
-        boolean random = config.raw().getBoolean("session.random-username", false);
+        String custom = config.getSessionString("custom-username", "HuyHoangVN");
+        boolean random = config.getSessionBoolean("random-username", false);
 
         JsonObject cfg = new JsonObject();
-        cfg.addProperty("host", config.raw().getString("session.host", "crossplayvn.seedloaf.gg").trim());
-        cfg.addProperty("port", config.raw().getString("session.port", "25565").trim());
-        cfg.addProperty("version", config.raw().getString("session.version", "1.21.4").trim());
-        cfg.addProperty("play_minutes", config.raw().getString("session.play-minutes", "720").trim());
+        cfg.addProperty("host", config.getSessionString("host", "crossplayvn.seedloaf.gg"));
+        cfg.addProperty("port", config.getSessionString("port", "25565"));
+        cfg.addProperty("version", config.getSessionString("version", "1.21.4"));
+        cfg.addProperty("play_minutes", config.getSessionString("play-minutes", "720"));
         cfg.addProperty("random_username", random);
         cfg.addProperty("custom_username", custom.isEmpty() ? "HuyHoangVN" : custom);
-        cfg.addProperty("enable_attack", config.raw().getBoolean("session.enable-attack", true));
-        cfg.addProperty("min_attack_sec", config.raw().getString("session.min-attack-sec", "0.2").trim());
-        cfg.addProperty("max_attack_sec", config.raw().getString("session.max-attack-sec", "60").trim());
-        cfg.addProperty("enable_wander", config.raw().getBoolean("session.enable-wander", true));
-        cfg.addProperty("enable_respawn", config.raw().getBoolean("session.enable-respawn", true));
-        cfg.addProperty("enable_mob_combat", config.raw().getBoolean("session.enable-mob-combat", true));
-        cfg.addProperty("enable_chat_commands", config.raw().getBoolean("session.enable-chat-commands", true));
-        cfg.addProperty("command_owners", config.raw().getString("session.command-owners", "Muitenvn,.Ngocmuiten").trim());
-        cfg.addProperty("enable_spawn_chest", config.raw().getBoolean("session.enable-spawn-chest", true));
+        cfg.addProperty("enable_attack", config.getSessionBoolean("enable-attack", true));
+        cfg.addProperty("min_attack_sec", config.getSessionString("min-attack-sec", "0.2"));
+        cfg.addProperty("max_attack_sec", config.getSessionString("max-attack-sec", "60"));
+        cfg.addProperty("enable_wander", config.getSessionBoolean("enable-wander", true));
+        cfg.addProperty("enable_respawn", config.getSessionBoolean("enable-respawn", true));
+        cfg.addProperty("enable_mob_combat", config.getSessionBoolean("enable-mob-combat", true));
+        cfg.addProperty("enable_chat_commands", config.getSessionBoolean("enable-chat-commands", true));
+        cfg.addProperty("command_owners", config.getSessionString("command-owners", "Muitenvn,Ngocmuiten"));
+        cfg.addProperty("enable_spawn_chest", config.getSessionBoolean("enable-spawn-chest", true));
         if (config.isMultiBotParamEnabled()) {
             cfg.addProperty("bot_name", custom.isEmpty() ? "HuyHoangVN" : custom);
         }
@@ -297,11 +302,12 @@ public class BotApiService {
         body.addProperty("modName", "TouchSMP-Bridge");
         body.addProperty("modVersion", plugin.getDescription().getVersion());
         if (player != null) {
-            String raw = player.getName();
-            String s = (config.isStripBedrockDotForSender() && raw.startsWith(".")) ? raw.substring(1) : raw;
+            String s = sanitizeMineflayerName(player);
             if (!s.isEmpty()) body.addProperty("playerName", s);
-            body.addProperty("playerNameRaw", raw);
-            body.addProperty("is_bedrock", guard.isBedrockPlayer(player) || raw.startsWith("."));
+            if (config.isSendExtendedMetadata()) {
+                body.addProperty("playerNameRaw", player.getName());
+                body.addProperty("is_bedrock", guard.isBedrockPlayer(player) || player.getName().startsWith("."));
+            }
         }
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
@@ -472,8 +478,8 @@ public class BotApiService {
             msg(player, lang.msg("api-invalid-url"));
             return;
         }
-        String custom = config.raw().getString("session.custom-username", "HuyHoangVN").trim();
-        boolean random = config.raw().getBoolean("session.random-username", false);
+        String custom = config.getSessionString("custom-username", "HuyHoangVN");
+        boolean random = config.getSessionBoolean("random-username", false);
         if (!random && !custom.matches("^[A-Za-z0-9_]{3,16}$")) {
             msg(player, lang.msg("api-invalid-bot-name"));
             return;

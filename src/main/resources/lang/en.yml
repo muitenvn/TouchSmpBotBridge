@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge v4.0.0 - English Language File (en.yml)
+# TouchSmpBotBridge v4.1.0 - English Language File (en.yml)
 # Use '&' color codes (e.g., &a green, &c red, &e yellow, &l bold)
 # =========================================================
 
@@ -271,6 +271,8 @@ menus:
     add-bot-label: "Enter Bot username (3-16 chars):"
     identity-title: "BOT IDENTITY & SERVER"
     behavior-title: "AUTO-LIFECYCLE & BEHAVIOR"
+    session-info-title: "&b&lSession Settings (config.yml)"
+    edit-in-config-hint: "&eEdit config.yml then /bot reload"
 
   security:
     title: "SECURITY & ACCESS"

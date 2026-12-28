@@ -1,12 +1,12 @@
-# Hợp đồng API Đồng bộ: TouchSmpBotBridge v4.0.0 <-> Backend Bot (`b-tver`)
+# Hợp đồng API Đồng bộ: TouchSmpBotBridge v4.1.0 <-> Backend Bot (`b-tver`)
 
-Tài liệu này tóm tắt **chính xác** cách Plugin `TouchSmpBotBridge v4.0.0` gọi Backend Bot (`https://b-tver.onrender.com`) và các mục cần người làm Backend Bot xác nhận / bổ sung để đồng bộ 100%.
+Tài liệu này tóm tắt **chính xác** cách Plugin `TouchSmpBotBridge v4.1.0` gọi Backend Bot (`https://b-tver.onrender.com`) và các mục cần người làm Backend Bot xác nhận / bổ sung để đồng bộ 100%.
 
 ---
 
-## 1. Xác thực & Endpoint hiện tại (API v2 — giữ tương thích ngược 100%)
+## 1. Xác thực & Endpoint (API v2 — tương thích ngược 100%)
 
-Mỗi HTTP request từ Plugin gửi cả 2 header:
+Mỗi HTTP request gửi 2 header:
 - `Authorization: Bearer <MOD_API_KEY>`
 - `X-Mod-Key: <MOD_API_KEY>`
 - `Accept: application/json`
@@ -20,33 +20,31 @@ Mỗi HTTP request từ Plugin gửi cả 2 header:
 | `POST` | `/api/mod/bot/start` | 55s (wake-up) / 15s (thủ công) | Gửi cấu hình phiên (`session`) để bật Bot |
 | `POST` | `/api/mod/bot/stop` | 5s (shutdown) / 15s (thủ công) | Dừng sạch tiến trình Bot |
 
-Mã HTTP mà Plugin phân biệt rõ:
+Mã HTTP mà Plugin phân biệt:
 - `2xx`: Thành công (đọc `status`, `bot_username`, `message`, `state`).
-- `401 / 403`: **Sai `MOD_API_KEY`** → Plugin dừng retry ngay (`AUTH_FAILED`) để không spam Render.
-- `409`: **Bot chưa chạy / đang bận khởi động** → Hiển thị `error` cho người chơi.
-- `502 / 503 / 504` hoặc lỗi mạng: Coi như Render đang thức dậy (`WAKING`) → Auto-Start retry có backoff.
+- `401 / 403`: **Sai `MOD_API_KEY`** → dừng retry ngay (`AUTH_FAILED`).
+- `409`: **Bot chưa chạy / đang bận khởi động** → hiển thị `error` cho người chơi.
+- `502 / 503 / 504` hoặc lỗi mạng: coi như Render đang thức dậy (`WAKING`).
 
 ---
 
 ## 2. Dữ liệu JSON Plugin gửi lên
 
+> **Chuẩn `mineflayer`:** `sender` và `playerName` **luôn bỏ dấu `.` ở đầu** (VD `.Ngocmuiten` → `Ngocmuiten`) và khớp chặt regex `^[A-Za-z0-9_]{3,16}$`.
+> Các field mở rộng (`sender_raw`, `is_bedrock`) **mặc định TẮT** (`api.send-extended-metadata: false`) để tránh lỗi `400` với backend kiểm tra schema chặt.
+
 ### `POST /api/mod/command`
 ```json
 {
   "command": "!danh .Ngocmuiten",
-  "sender": "Ngocmuiten",
-  "sender_raw": ".Ngocmuiten",
-  "is_bedrock": true
+  "sender": "Ngocmuiten"
 }
 ```
-> **Ghi chú:** Khi `api.multi-bot-param: true` trong `config.yml`, Plugin gửi thêm `"bot_name": "HuyHoangVN"` (và `?bot=HuyHoangVN` với `GET /api/mod/state`). Các field mới (`sender_raw`, `is_bedrock`) hoàn toàn an toàn với Backend cũ bỏ qua field thừa.
 
 ### `POST /api/mod/batch`
 ```json
 {
   "sender": "Muitenvn",
-  "sender_raw": "Muitenvn",
-  "is_bedrock": false,
   "commands": ["!pvp off", "!stop"]
 }
 ```
@@ -67,64 +65,27 @@ Mã HTTP mà Plugin phân biệt rõ:
   "enable_respawn": true,
   "enable_mob_combat": true,
   "enable_chat_commands": true,
-  "command_owners": "Muitenvn,.Ngocmuiten",
+  "command_owners": "Muitenvn,Ngocmuiten",
   "enable_spawn_chest": true
 }
 ```
 
 ---
 
-## 3. Dữ liệu `state` mong muốn trả về từ Backend
+## 3. Checklist gửi người làm Backend Bot (`b-tver`)
 
-```json
-{
-  "status": "running",
-  "bot_username": "HuyHoangVN",
-  "message": "OK",
-  "state": {
-    "username": "HuyHoangVN",
-    "hp": 20.0,
-    "maxHp": 20.0,
-    "food": 20,
-    "totemCount": 3,
-    "gappleCount": 12,
-    "pearls": 16,
-    "pingMs": 85,
-    "pvpMode": false,
-    "pvpStyle": "full",
-    "pvpSkills": {
-      "crystal": true,
-      "pearl": true,
-      "ninja": true,
-      "cung": true,
-      "mace": true,
-      "cobweb": true
-    },
-    "activeTask": {
-      "kind": "mine",
-      "goal": "iron_ore 32"
-    },
-    "x": 120.5,
-    "y": 64.0,
-    "z": -45.2
-  }
-}
-```
-
----
-
-## 4. Checklist gửi người làm Backend Bot (`b-tver`)
-
-1. **Tên người chơi Bedrock có dấu `.` đầu (`.Ngocmuiten`):**
-   - Trong `command_owners` hiện Plugin gửi `"Muitenvn,.Ngocmuiten"` (có thể chỉnh trong `config.yml`). Backend nên chấp nhận khớp cả có dấu `.` và không có dấu `.` cho tài khoản Floodgate/Geyser.
-   - Đảm bảo `!hove`, `!danh`, `!tpa` không cắt hoặc làm mất dấu `.` ở đầu tên người chơi khi gọi lệnh in-game hoặc tìm `bot.players[name]`.
-   - Khi Backend nâng cấp, khuyến nghị đọc `sender_raw` và `is_bedrock`.
-2. **Xác nhận cú pháp các lệnh dễ lệch:**
-   - `!chat <msg>`: Giữ nguyên toàn bộ phần sau dấu cách đầu tiên (ví dụ `!chat /tpa .Ngocmuiten` hoặc `!chat xin chào mọi người`).
-   - `!vutdo`: Có cần tham số `<item> <amount>` hoặc `all` không?
-   - `!catdo`: Cất vào rương gần nhất hay cần tọa độ?
-   - `!tui`: Có thể trả thêm mảng `inventory` (JSON) trong `/api/mod/state` nếu muốn xem túi đồ khi Bot đứng xa hoặc chưa online trực tiếp trên server.
+1. **Chuẩn hóa tên Bedrock (`.Ngocmuiten`):**
+   - `sender` / `playerName` / `command_owners` đều gửi dạng bỏ dấu `.` (`Ngocmuiten`, `^[A-Za-z0-9_]{3,16}$`).
+   - Khi Bot chạy lệnh in-game (`/tpa`, `/tpaccept`) hoặc tìm `bot.players[...]`, Backend nên kiểm tra khớp cả `name` và `.` + `name`.
+2. **Xác nhận cú pháp lệnh dễ lệch:**
+   - `!tpa` (nếu Backend hỗ trợ riêng, đổi ngay `commands-map.tpa` trong `config.yml`).
+   - `!chat`: giữ nguyên phần sau dấu cách đầu tiên (`!chat /tpa .Ngocmuiten`).
+   - `!vutdo`: vứt hết đồ thừa hay cần `<item> <số lượng>`?
+   - `!catdo`: tự tìm rương gần nhất hay cần tọa độ?
+   - `!tui`: có thể trả thêm mảng `inventory` trong `GET /api/mod/state` để hiển thị trực quan khi Bot đứng xa?
+   - Xác nhận tên **5 kiểu PvP** (`full`, `kiem`, `crystal`, `cung`, `thu`) và **6 kỹ năng** (`crystal`, `pearl`, `ninja`, `cung`, `mace`, `cobweb`).
 3. **Đa Bot (Multi-Bot):**
-   - Nếu hỗ trợ chạy nhiều Bot cùng lúc, xác nhận nhận `bot_name` (POST JSON) và `?bot=<name>` (GET `/state`) rồi bật `api.multi-bot-param: true` trong `config.yml`.
-4. **Hành vi `POST /api/mod/batch`:**
-   - Nên chạy tuần tự theo thứ tự mảng `commands` (như `["!pvp off", "!stop"]`). Nếu gặp lệnh `!stop` / `!dung`, hủy ngay phần còn lại nếu cần.
+   - Nếu hỗ trợ chạy nhiều Bot cùng lúc, xác nhận nhận `bot_name` (POST JSON) và `?bot=<name>` (GET `/state`) rồi bật `api.multi-bot-param: true`.
+4. **Thứ tự `POST /api/mod/batch` & Endpoint đánh thức:**
+   - Chạy tuần tự đúng thứ tự mảng `commands` (`["!pvp off", "!stop"]`).
+   - *(Khuyến nghị — không bắt buộc)*: thêm `GET /health` nhẹ để đánh thức Render nhanh hơn.

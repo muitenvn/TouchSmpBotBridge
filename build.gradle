@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.touchsmp'
-version = '4.0.0'
+version = '4.1.0'
 
 java {
     // Keep Java 17 bytecode so the project builds cleanly on Termux proot-distro (OpenJDK 17)
@@ -33,5 +33,5 @@ tasks.withType(JavaCompile).configureEach {
 
 jar {
     archiveBaseName.set('TouchSmpBotBridge')
-    archiveVersion.set('4.0.0')
+    archiveVersion.set('4.1.0')
 }

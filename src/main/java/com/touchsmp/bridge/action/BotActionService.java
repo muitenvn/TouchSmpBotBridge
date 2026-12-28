@@ -154,6 +154,19 @@ public class BotActionService {
         }
     }
 
+    public String getTpaCommand(Player player) {
+        String template = config.getMappedCommand("tpa", config.getMappedCommand("chat", "!chat") + " /tpa {player}");
+        return template.replace("{player}", player.getName());
+    }
+
+    public String getTpAcceptCommand() {
+        return config.getMappedCommand("tpaccept", config.getMappedCommand("chat", "!chat") + " /tpaccept");
+    }
+
+    public String getSpawnCommand() {
+        return config.getMappedCommand("spawn", config.getMappedCommand("chat", "!chat") + " /spawn");
+    }
+
     public List<QuickFarmEntry> getQuickFarms() {
         List<QuickFarmEntry> out = new ArrayList<>();
         String defaultIcon = config.getBedrockIcon("pickaxe", "textures/items/diamond_pickaxe.png");
@@ -162,7 +175,7 @@ public class BotActionService {
             String[] parts = line.split("::", 3);
             if (parts.length < 2 || parts[1].trim().isEmpty()) continue;
             String label = lang.color(parts[0].trim());
-            String cmd = parts[1].trim();
+            String cmd = config.expandCommandPlaceholders(parts[1].trim());
             String icon = (parts.length >= 3 && !parts[2].trim().isEmpty()) ? parts[2].trim() : defaultIcon;
             out.add(new QuickFarmEntry(label, cmd, icon));
         }
@@ -174,14 +187,14 @@ public class BotActionService {
         for (String line : config.raw().getStringList("presets")) {
             if (line == null || !line.contains("::")) continue;
             String[] parts = line.split("::", 2);
-            String rawCmds = parts[1].trim();
-            if (rawCmds.isEmpty()) continue;
+            String expanded = config.expandCommandPlaceholders(parts[1].trim());
+            if (expanded.isEmpty()) continue;
             List<String> cmds = new ArrayList<>();
-            for (String c : rawCmds.split(";")) {
+            for (String c : expanded.split(";")) {
                 if (!c.trim().isEmpty()) cmds.add(c.trim());
             }
             if (!cmds.isEmpty()) {
-                out.add(new PresetEntry(lang.color(parts[0].trim()), rawCmds, cmds));
+                out.add(new PresetEntry(lang.color(parts[0].trim()), expanded, cmds));
             }
         }
         return out;

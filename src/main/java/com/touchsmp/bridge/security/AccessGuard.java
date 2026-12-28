@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Strict security guard enforcing whitelist-only access independently of OP or wildcard permissions.
- * Also supports optional UUID / Floodgate-UUID binding to prevent offline-mode username spoofing.
+ * Runtime edits (allow/block/UUID bindings) are saved inside data.yml so config.yml comments remain intact.
  */
 public class AccessGuard {
     private final JavaPlugin plugin;
@@ -40,11 +40,6 @@ public class AccessGuard {
         return false;
     }
 
-    /**
-     * Checks whether the player is authorized to view menus, run commands, use the Remote item,
-     * or trigger backend API requests. When security.whitelist-only is true, even OPs are blocked
-     * unless explicitly listed in security.allowed-players (and matching any bound UUID).
-     */
     public boolean isAuthorized(Player player) {
         return isAuthorized(player, false, null);
     }
@@ -62,12 +57,9 @@ public class AccessGuard {
 
         // 2. Strict whitelist-only check (independent from OP / permissions)
         boolean whitelistOnly = config.raw().getBoolean("security.whitelist-only", true);
-        boolean allowed;
-        if (whitelistOnly) {
-            allowed = containsIgnoreCase(getAllowedPlayers(), name);
-        } else {
-            allowed = player.hasPermission("touchsmp.bot");
-        }
+        boolean allowed = whitelistOnly
+                ? containsIgnoreCase(getAllowedPlayers(), name)
+                : player.hasPermission("touchsmp.bot");
 
         if (!allowed) {
             if (logIfDenied) logDenied(player, whitelistOnly ? "not-whitelisted" : "no-perm", context);
@@ -80,17 +72,19 @@ public class AccessGuard {
             return false;
         }
 
-        // 4. UUID binding check / first-login binding
+        // 4. UUID binding check / first-login binding (persisted in data.yml)
         if (config.raw().getBoolean("security.bind-uuid-on-first-join", true)) {
             String uuidKey = encodeKey(lowerName);
             String boundPath = "security.bound-uuids." + uuidKey;
-            String boundUuid = config.raw().getString(boundPath, "");
+            String boundUuid = config.data().getString(boundPath, "");
+            if (boundUuid == null || boundUuid.trim().isEmpty()) {
+                boundUuid = config.raw().getString(boundPath, "");
+            }
             String actualUuid = player.getUniqueId().toString();
             if (boundUuid == null || boundUuid.trim().isEmpty()) {
-                // Only auto-bind whitelisted names
                 if (containsIgnoreCase(getAllowedPlayers(), name)) {
-                    config.raw().set(boundPath, actualUuid);
-                    config.save();
+                    config.data().set(boundPath, actualUuid);
+                    config.saveData();
                     plugin.getLogger().info("[Security] Bound UUID for whitelisted user " + name + " -> " + actualUuid);
                 }
             } else if (!boundUuid.trim().equalsIgnoreCase(actualUuid)) {
@@ -103,48 +97,53 @@ public class AccessGuard {
     }
 
     public List<String> getAllowedPlayers() {
-        return new ArrayList<>(config.raw().getStringList("security.allowed-players"));
+        List<String> out = new ArrayList<>();
+        for (String s : config.raw().getStringList("security.allowed-players")) addUniqueIgnoreCase(out, s);
+        for (String s : config.data().getStringList("security.extra-allowed")) addUniqueIgnoreCase(out, s);
+        return out;
     }
 
     public List<String> getBlockedPlayers() {
-        return new ArrayList<>(config.raw().getStringList("security.blocked-players"));
+        List<String> out = new ArrayList<>();
+        for (String s : config.raw().getStringList("security.blocked-players")) addUniqueIgnoreCase(out, s);
+        for (String s : config.data().getStringList("security.blocked")) addUniqueIgnoreCase(out, s);
+        return out;
     }
 
     public void allowPlayer(String target) {
         String clean = target.trim();
-        removeIgnoreCase("security.blocked-players", clean);
-        addIgnoreCase("security.allowed-players", clean);
-        config.save();
+        removeIgnoreCaseData("security.blocked", clean);
+        if (!containsIgnoreCase(config.raw().getStringList("security.allowed-players"), clean)) {
+            addIgnoreCaseData("security.extra-allowed", clean);
+        }
+        config.saveData();
     }
 
     public void blockPlayer(String target) {
         String clean = target.trim();
-        removeIgnoreCase("security.allowed-players", clean);
-        addIgnoreCase("security.blocked-players", clean);
-        config.save();
+        removeIgnoreCaseData("security.extra-allowed", clean);
+        addIgnoreCaseData("security.blocked", clean);
+        config.saveData();
     }
 
     public boolean unblockPlayer(String target) {
-        boolean removed = removeIgnoreCase("security.blocked-players", target.trim());
-        if (removed) config.save();
+        boolean removed = removeIgnoreCaseData("security.blocked", target.trim());
+        if (removed) config.saveData();
         return removed;
     }
 
     public boolean unbindUuid(String target) {
         String clean = target.trim().toLowerCase(Locale.ROOT);
         String key = encodeKey(clean);
-        ConfigurationSection sec = config.raw().getConfigurationSection("security.bound-uuids");
+        ConfigurationSection sec = config.data().getConfigurationSection("security.bound-uuids");
         if (sec != null && sec.contains(key)) {
-            config.raw().set("security.bound-uuids." + key, null);
-            config.save();
+            config.data().set("security.bound-uuids." + key, null);
+            config.saveData();
             return true;
         }
         return false;
     }
 
-    /**
-     * Avoid dots directly inside YAML configuration keys (dots act as section separators).
-     */
     private String encodeKey(String lowerName) {
         return lowerName.replace(".", "_dot_");
     }
@@ -156,18 +155,24 @@ public class AccessGuard {
         return false;
     }
 
-    private boolean addIgnoreCase(String path, String target) {
-        List<String> list = new ArrayList<>(config.raw().getStringList(path));
+    private void addUniqueIgnoreCase(List<String> list, String target) {
+        if (target == null || target.trim().isEmpty()) return;
+        String clean = target.trim();
+        if (!containsIgnoreCase(list, clean)) list.add(clean);
+    }
+
+    private boolean addIgnoreCaseData(String path, String target) {
+        List<String> list = new ArrayList<>(config.data().getStringList(path));
         if (containsIgnoreCase(list, target)) return false;
         list.add(target);
-        config.raw().set(path, list);
+        config.data().set(path, list);
         return true;
     }
 
-    private boolean removeIgnoreCase(String path, String target) {
-        List<String> list = new ArrayList<>(config.raw().getStringList(path));
+    private boolean removeIgnoreCaseData(String path, String target) {
+        List<String> list = new ArrayList<>(config.data().getStringList(path));
         boolean removed = list.removeIf(s -> s != null && s.trim().equalsIgnoreCase(target));
-        if (removed) config.raw().set(path, list);
+        if (removed) config.data().set(path, list);
         return removed;
     }
 
