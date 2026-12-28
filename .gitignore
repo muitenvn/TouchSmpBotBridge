@@ -1,0 +1,22 @@
+# Gradle & Build outputs
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local runtime / sensitive secrets (never commit real API keys!)
+run/
+plugins/
+*.env
+.env

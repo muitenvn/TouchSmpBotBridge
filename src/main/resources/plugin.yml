@@ -1,0 +1,17 @@
+name: TouchSmpBotBridge
+version: 4.0.0
+main: com.touchsmp.bridge.TouchSmpBotPlugin
+api-version: '1.20'
+author: TouchSMP
+description: Unified Crossplay Bot Controller (Paper 1.21.4 + Floodgate/Bedrock Forms + Full Java GUI + HUD + Backend API v2/v2.1 Sync)
+softdepend:
+  - floodgate
+commands:
+  bot:
+    description: Open TouchSMP Bot control menu or run whitelisted subcommands
+    usage: /bot [quick|item|ping|status|hud|tp|here|inv|switch <bot>|allow <player>|block <player>|unblock <player>|list|cmd <cmd>|chat <msg>|reload]
+    aliases: [tsmp, botmenu, b]
+permissions:
+  touchsmp.bot:
+    description: Fallback permission ONLY when security.whitelist-only is false
+    default: op
