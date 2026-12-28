@@ -7,6 +7,7 @@ import com.touchsmp.bridge.config.LangManager;
 import com.touchsmp.bridge.config.PluginConfig;
 import com.touchsmp.bridge.hud.BotHudService;
 import com.touchsmp.bridge.item.RemoteItemService;
+import com.touchsmp.bridge.kit.BotKitService;
 import com.touchsmp.bridge.security.AccessGuard;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -22,11 +23,11 @@ import java.util.Locale;
 
 /**
  * Unified /bot command handler (aliases: /b, /tsmp, /botmenu) with strict whitelist-only
- * enforcement and hidden tab completion for unauthorized players.
+ * enforcement, kit/give commands, and hidden tab completion for unauthorized players.
  */
 public class BotCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = Arrays.asList(
-            "quick", "item", "hud", "ping", "status",
+            "quick", "kit", "give", "item", "hud", "ping", "status",
             "tp", "here", "inv", "switch", "cmd", "chat",
             "allow", "block", "unblock", "unbind", "list", "reload"
     );
@@ -37,6 +38,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
     private final AccessGuard guard;
     private final BotApiService api;
     private final BotActionService actions;
+    private final BotKitService kits;
     private final RemoteItemService remoteItem;
     private final BotHudService hud;
 
@@ -47,6 +49,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             AccessGuard guard,
             BotApiService api,
             BotActionService actions,
+            BotKitService kits,
             RemoteItemService remoteItem,
             BotHudService hud
     ) {
@@ -56,6 +59,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         this.guard = guard;
         this.api = api;
         this.actions = actions;
+        this.kits = kits;
         this.remoteItem = remoteItem;
         this.hud = hud;
     }
@@ -79,6 +83,35 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
             case "quick", "q" -> plugin.openMenuFor(player, true);
+            case "kit", "kits" -> {
+                if (args.length < 2) {
+                    plugin.openKitsMenuFor(player);
+                    return true;
+                }
+                BotKitService.DeliveryMode mode = args.length >= 3
+                        ? BotKitService.DeliveryMode.parse(args[2], kits.getPlayerMode(player))
+                        : kits.getPlayerMode(player);
+                kits.giveKit(player, args[1].trim(), mode, null);
+            }
+            case "give" -> {
+                if (args.length < 2) {
+                    player.sendMessage(lang.msg("usage-give"));
+                    return true;
+                }
+                int amount = 1;
+                if (args.length >= 3) {
+                    try {
+                        amount = Integer.parseInt(args[2].trim());
+                    } catch (NumberFormatException e) {
+                        player.sendMessage(lang.msg("usage-give"));
+                        return true;
+                    }
+                }
+                BotKitService.DeliveryMode mode = args.length >= 4
+                        ? BotKitService.DeliveryMode.parse(args[3], kits.getPlayerMode(player))
+                        : kits.getPlayerMode(player);
+                kits.giveCustomItem(player, args[1].trim(), amount, false, false, false, mode);
+            }
             case "item", "remote" -> remoteItem.giveRemoteItem(player);
             case "hud" -> hud.toggle(player);
             case "ping" -> api.handshake(player, null);
@@ -203,7 +236,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
             plugin.reloadAll();
-            sender.sendMessage("[Bot] Reloaded config.yml, secrets.yml & lang/" + lang.getActiveLang() + ".yml!");
+            sender.sendMessage("[Bot] Reloaded config.yml, kits.yml, secrets.yml & lang/" + lang.getActiveLang() + ".yml!");
             return true;
         }
         sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | list | status | reload");
@@ -226,6 +259,22 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             String prefix = args[1].toLowerCase(Locale.ROOT);
+            if (sub.equals("kit") || sub.equals("kits")) {
+                List<String> out = new ArrayList<>();
+                for (BotKitService.KitDefinition k : kits.getKits()) {
+                    if (k.id().toLowerCase(Locale.ROOT).startsWith(prefix)) out.add(k.id());
+                }
+                return out;
+            }
+            if (sub.equals("give")) {
+                List<String> out = new ArrayList<>();
+                for (List<String> grp : kits.getQuickGroups().values()) {
+                    for (String mat : grp) {
+                        if (mat.toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(mat)) out.add(mat);
+                    }
+                }
+                return out;
+            }
             if (sub.equals("switch")) {
                 List<String> out = new ArrayList<>();
                 for (String b : config.getKnownBots()) {
@@ -240,6 +289,15 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                 }
                 return out;
             }
+        }
+        if (args.length == 3 && (args[0].equalsIgnoreCase("kit") || args[0].equalsIgnoreCase("kits"))) {
+            return Arrays.asList("direct", "drop");
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
+            return Arrays.asList("1", "8", "16", "32", "64");
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
+            return Arrays.asList("direct", "drop");
         }
         return List.of();
     }

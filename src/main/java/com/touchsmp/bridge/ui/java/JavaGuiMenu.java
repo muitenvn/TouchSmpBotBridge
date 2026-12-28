@@ -7,6 +7,7 @@ import com.touchsmp.bridge.api.BotStateSnapshot;
 import com.touchsmp.bridge.config.LangManager;
 import com.touchsmp.bridge.config.PluginConfig;
 import com.touchsmp.bridge.hud.BotHudService;
+import com.touchsmp.bridge.kit.BotKitService;
 import com.touchsmp.bridge.security.AccessGuard;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -27,11 +28,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Full-parity Server-side Java Edition Chest GUI (54 slots, paginated submenus, Chat Prompts).
- * Mirrors every single feature available in the Bedrock Floodgate Forms UI.
+ * Mouse & keyboard optimized Java Edition Chest GUI (54 slots, paginated submenus, hover lore,
+ * Shift+Click bot inventory priority, 1-tap kits.yml delivery, and full b-tver parity with Bedrock).
  */
 public class JavaGuiMenu implements Listener {
-    private static final int PAGE_SIZE = 28; // inner slots in a 54-slot bordered layout
+    private static final int PAGE_SIZE = 28;
     private static final int[] CONTENT_SLOTS = {
             10, 11, 12, 13, 14, 15, 16,
             19, 20, 21, 22, 23, 24, 25,
@@ -44,6 +45,7 @@ public class JavaGuiMenu implements Listener {
     private final AccessGuard guard;
     private final BotApiService api;
     private final BotActionService actions;
+    private final BotKitService kits;
     private final BotHudService hud;
     private final ChatPromptManager prompts;
     private final Runnable onReload;
@@ -54,6 +56,7 @@ public class JavaGuiMenu implements Listener {
             AccessGuard guard,
             BotApiService api,
             BotActionService actions,
+            BotKitService kits,
             BotHudService hud,
             ChatPromptManager prompts,
             Runnable onReload
@@ -63,6 +66,7 @@ public class JavaGuiMenu implements Listener {
         this.guard = guard;
         this.api = api;
         this.actions = actions;
+        this.kits = kits;
         this.hud = hud;
         this.prompts = prompts;
         this.onReload = onReload;
@@ -82,14 +86,17 @@ public class JavaGuiMenu implements Listener {
         openQuickMenu(player);
     }
 
+    public void openKitsMenuDirect(Player player) {
+        if (!guard.isAuthorized(player, true, "java.kits")) return;
+        openKitsMenu(player);
+    }
+
     private BridgeMenuHolder createMenu(int size, String title) {
         BridgeMenuHolder holder = new BridgeMenuHolder();
         Inventory inv = Bukkit.createInventory(holder, size, trimTitle(title));
         holder.setInventory(inv);
         ItemStack glass = makeItem(Material.GRAY_STAINED_GLASS_PANE, " ", List.of());
-        for (int i = 0; i < size; i++) {
-            inv.setItem(i, glass);
-        }
+        for (int i = 0; i < size; i++) inv.setItem(i, glass);
         return holder;
     }
 
@@ -102,20 +109,20 @@ public class JavaGuiMenu implements Listener {
         BridgeMenuHolder h = createMenu(54, lang.get("menus.main.title"));
         Inventory inv = h.getInventory();
 
-        // Top summary card
-        List<String> summaryLines = splitLines(actions.getStatusSummary(player));
         setButton(inv, h, 4, Material.NETHER_STAR,
-                "&e&l" + actions.getActiveBotName(), summaryLines, () -> api.handshake(player, ok -> showMainHub(player)));
+                "&e&l" + actions.getActiveBotName(),
+                splitLines(actions.getStatusSummary(player)),
+                () -> api.handshake(player, ok -> showMainHub(player)));
 
-        // Main categories (100% parity with BedrockFormMenu)
         setSplitButton(inv, h, 19, Material.CLOCK, lang.get("menus.main.btn-quick"), () -> openQuickMenu(player));
-        setSplitButton(inv, h, 20, Material.ENDER_PEARL, lang.get("menus.main.btn-tp"), () -> openTeleportMenu(player));
-        setSplitButton(inv, h, 21, Material.COMPASS, lang.get("menus.main.btn-players"), () -> openPlayerListMenu(player, 0));
-        setSplitButton(inv, h, 22, Material.DIAMOND_SWORD, lang.get("menus.main.btn-pvp"), () -> openPvpMenu(player));
-        setSplitButton(inv, h, 23, Material.DIAMOND_PICKAXE, lang.get("menus.main.btn-mine"), () -> openMineMenu(player));
-        setSplitButton(inv, h, 24, Material.CHEST, lang.get("menus.main.btn-inv"), () -> openInventoryMenu(player));
-        setSplitButton(inv, h, 25, Material.WRITABLE_BOOK, lang.get("menus.main.btn-chat"), () -> openChatAndPresetsMenu(player, 0));
+        setSplitButton(inv, h, 20, Material.TOTEM_OF_UNDYING, lang.get("menus.main.btn-kits"), () -> openKitsMenu(player));
+        setSplitButton(inv, h, 21, Material.ENDER_PEARL, lang.get("menus.main.btn-tp"), () -> openTeleportMenu(player));
+        setSplitButton(inv, h, 22, Material.COMPASS, lang.get("menus.main.btn-players"), () -> openPlayerListMenu(player, 0));
+        setSplitButton(inv, h, 23, Material.DIAMOND_SWORD, lang.get("menus.main.btn-pvp"), () -> openPvpMenu(player));
+        setSplitButton(inv, h, 24, Material.DIAMOND_PICKAXE, lang.get("menus.main.btn-mine"), () -> openMineMenu(player));
+        setSplitButton(inv, h, 25, Material.CHEST, lang.get("menus.main.btn-inv"), () -> openInventoryMenu(player));
 
+        setSplitButton(inv, h, 29, Material.WRITABLE_BOOK, lang.get("menus.main.btn-chat"), () -> openChatAndPresetsMenu(player, 0));
         setSplitButton(inv, h, 30, Material.REDSTONE_TORCH, lang.get("menus.main.btn-power"), () -> openPowerMenu(player));
         setSplitButton(inv, h, 31, Material.NAME_TAG, lang.get("menus.main.btn-security"), () -> openSecurityMenu(player));
         String hudState = hud.isEnabledFor(player) ? lang.get("menus.power.on-label") : lang.get("menus.power.off-label");
@@ -142,16 +149,68 @@ public class JavaGuiMenu implements Listener {
         String cStatus = cmd("status", "!trangthai");
 
         setSplitButton(inv, h, 10, Material.RED_CONCRETE, lang.get("menus.quick.btn-stop", "cmd", cStop), () -> api.sendCommand(player, cStop));
+        setSplitButton(inv, h, 11, Material.TOTEM_OF_UNDYING, lang.get("menus.quick.btn-guard", "cmd", cGuard), () -> api.sendCommand(player, cGuard));
         setSplitButton(inv, h, 12, Material.LIME_CONCRETE, lang.get("menus.quick.btn-resume", "cmd", cResume), () -> api.sendCommand(player, cResume));
-        setSplitButton(inv, h, 14, Material.TOTEM_OF_UNDYING, lang.get("menus.quick.btn-guard", "cmd", cGuard), () -> api.sendCommand(player, cGuard));
-        setSplitButton(inv, h, 16, Material.COMPASS, lang.get("menus.quick.btn-come", "cmd", cCome), () -> api.sendCommand(player, cCome));
+        setSplitButton(inv, h, 13, Material.ENDER_PEARL, lang.get("menus.quick.btn-pull"), () -> actions.teleportBotToPlayer(player));
+        setSplitButton(inv, h, 14, Material.COMPASS, lang.get("menus.quick.btn-come", "cmd", cCome), () -> api.sendCommand(player, cCome));
+        setSplitButton(inv, h, 15, Material.GOLDEN_APPLE, lang.get("menus.quick.btn-eat", "cmd", cEat), () -> api.sendCommand(player, cEat));
+        setSplitButton(inv, h, 16, Material.DIAMOND_CHESTPLATE, lang.get("menus.quick.btn-equip", "cmd", cEquip), () -> api.sendCommand(player, cEquip));
 
-        setSplitButton(inv, h, 28, Material.GOLDEN_APPLE, lang.get("menus.quick.btn-eat", "cmd", cEat), () -> api.sendCommand(player, cEat));
-        setSplitButton(inv, h, 30, Material.DIAMOND_CHESTPLATE, lang.get("menus.quick.btn-equip", "cmd", cEquip), () -> api.sendCommand(player, cEquip));
-        setSplitButton(inv, h, 32, Material.CHEST, lang.get("menus.quick.btn-return", "cmd", cReturn), () -> api.sendCommand(player, cReturn));
-        setSplitButton(inv, h, 34, Material.PAPER, lang.get("menus.quick.btn-status", "cmd", cStatus), () -> api.sendCommand(player, cStatus));
+        setSplitButton(inv, h, 28, Material.TOTEM_OF_UNDYING, lang.get("menus.quick.btn-kit-totem"), () -> kits.giveKit(player, "quick-totem"));
+        setSplitButton(inv, h, 29, Material.ENCHANTED_GOLDEN_APPLE, lang.get("menus.quick.btn-kit-supply"), () -> kits.giveKit(player, "supply"));
+        setSplitButton(inv, h, 30, Material.NETHERITE_SWORD, lang.get("menus.quick.btn-kit-pvp"), () -> kits.giveKit(player, "pvp-full"));
+        setSplitButton(inv, h, 31, Material.CHEST, lang.get("menus.quick.btn-return", "cmd", cReturn), () -> api.sendCommand(player, cReturn));
+        setSplitButton(inv, h, 32, Material.PAPER, lang.get("menus.quick.btn-status", "cmd", cStatus), () -> api.sendCommand(player, cStatus));
+        setSplitButton(inv, h, 33, Material.LEATHER_BOOTS, lang.get("menus.quick.btn-sneak"), () -> api.sendCommand(player, actions.getSneakCommand()));
+        setSplitButton(inv, h, 34, Material.SLIME_BLOCK, lang.get("menus.quick.btn-jump"), () -> api.sendCommand(player, actions.getJumpCommand()));
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
+        player.openInventory(inv);
+    }
+
+    private void openKitsMenu(Player player) {
+        List<BotKitService.KitDefinition> kitList = kits.getKits();
+        BotKitService.DeliveryMode mode = kits.getPlayerMode(player);
+        boolean autoEquip = kits.isPlayerAutoEquip(player);
+        String modeLbl = lang.get(mode == BotKitService.DeliveryMode.DROP ? "kits.mode-drop" : "kits.mode-direct");
+        String eqLbl = autoEquip ? lang.get("menus.power.on-label") : lang.get("menus.power.off-label");
+
+        BridgeMenuHolder h = createMenu(54, lang.get("kits.title"));
+        Inventory inv = h.getInventory();
+
+        setSplitButton(inv, h, 2, Material.EMERALD, lang.get("kits.btn-custom-give"), () ->
+                prompts.prompt(player, lang.msg("prompt-custom-give"),
+                        input -> {
+                            String[] parts = input.trim().split("\\s+");
+                            String item = parts[0];
+                            int amount = 64;
+                            if (parts.length >= 2) {
+                                try { amount = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+                            }
+                            kits.giveCustomItem(player, item, amount, false, false, kits.isPlayerAutoEquip(player), kits.getPlayerMode(player));
+                            openKitsMenu(player);
+                        },
+                        () -> openKitsMenu(player)));
+        setSplitButton(inv, h, 4, Material.CHEST, lang.get("kits.btn-toggle-mode", "mode", modeLbl), () -> {
+            kits.togglePlayerMode(player);
+            openKitsMenu(player);
+        });
+        setSplitButton(inv, h, 6, Material.DIAMOND_CHESTPLATE, lang.get("kits.btn-toggle-equip", "state", eqLbl), () -> {
+            kits.togglePlayerAutoEquip(player);
+            openKitsMenu(player);
+        });
+
+        for (int i = 0; i < kitList.size() && i < CONTENT_SLOTS.length; i++) {
+            BotKitService.KitDefinition k = kitList.get(i);
+            List<String> lore = new ArrayList<>();
+            if (!k.description().isEmpty()) lore.add(k.description());
+            lore.add("&7ID: &f/bot kit " + k.id());
+            lore.add("&7Mode: " + modeLbl);
+            setButton(inv, h, CONTENT_SLOTS[i], k.displayMaterial(), k.label(), lore,
+                    () -> kits.giveKit(player, k.id()));
+        }
+
+        setButton(inv, h, 49, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
         player.openInventory(inv);
     }
 
@@ -176,8 +235,7 @@ public class JavaGuiMenu implements Listener {
             player.closeInventory();
             actions.teleportPlayerToBot(player);
         });
-        setSplitButton(inv, h, 14, Material.COMPASS, lang.get("menus.tp.btn-walk", "cmd", cGoto, "coords", myCoords),
-                () -> api.sendCommand(player, cGoto + " " + myCoords));
+        setSplitButton(inv, h, 14, Material.COMPASS, lang.get("menus.tp.btn-walk-dir"), () -> openWalkDirMenu(player));
         setSplitButton(inv, h, 16, Material.PAPER, lang.get("menus.tp.btn-goto-input"), () ->
                 prompts.prompt(player, lang.msg("prompt-goto", "coords", myCoords),
                         input -> {
@@ -186,14 +244,36 @@ public class JavaGuiMenu implements Listener {
                         },
                         () -> openTeleportMenu(player)));
 
+        setSplitButton(inv, h, 28, Material.NETHER_STAR, lang.get("menus.tp.btn-tpa-me", "player", player.getName()),
+                () -> api.sendCommand(player, actions.getTpaCommand(player)));
         setSplitButton(inv, h, 29, Material.EMERALD, lang.get("menus.tp.btn-tpaccept"),
                 () -> api.sendCommand(player, actions.getTpAcceptCommand()));
-        setSplitButton(inv, h, 31, Material.NETHER_STAR, lang.get("menus.tp.btn-tpa-me", "player", player.getName()),
-                () -> api.sendCommand(player, actions.getTpaCommand(player)));
-        setSplitButton(inv, h, 33, Material.REDSTONE_TORCH, lang.get("menus.tp.btn-spawn"),
+        setSplitButton(inv, h, 30, Material.REDSTONE, lang.get("menus.tp.btn-tpdeny"),
+                () -> api.sendCommand(player, actions.getTpDenyCommand()));
+        setSplitButton(inv, h, 31, Material.BARRIER, lang.get("menus.tp.btn-tpcancel"),
+                () -> api.sendCommand(player, actions.getTpCancelCommand()));
+        setSplitButton(inv, h, 33, Material.COMPASS, lang.get("menus.tp.btn-walk", "cmd", cGoto, "coords", myCoords),
+                () -> api.sendCommand(player, cGoto + " " + myCoords));
+        setSplitButton(inv, h, 34, Material.REDSTONE_TORCH, lang.get("menus.tp.btn-spawn"),
                 () -> api.sendCommand(player, actions.getSpawnCommand()));
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
+        player.openInventory(inv);
+    }
+
+    private void openWalkDirMenu(Player player) {
+        BridgeMenuHolder h = createMenu(36, lang.get("menus.tp.dir-form-title"));
+        Inventory inv = h.getInventory();
+        int dist = 24;
+        setButton(inv, h, 4, Material.COMPASS, "&b&l" + lang.get("menus.tp.dir-north") + " (24)", List.of("&7!di bac 24"),
+                () -> api.sendCommand(player, actions.getWalkDirCommand("bac", dist)));
+        setButton(inv, h, 12, Material.COMPASS, "&b&l" + lang.get("menus.tp.dir-west") + " (24)", List.of("&7!di tay 24"),
+                () -> api.sendCommand(player, actions.getWalkDirCommand("tay", dist)));
+        setButton(inv, h, 14, Material.COMPASS, "&b&l" + lang.get("menus.tp.dir-east") + " (24)", List.of("&7!di dong 24"),
+                () -> api.sendCommand(player, actions.getWalkDirCommand("dong", dist)));
+        setButton(inv, h, 22, Material.COMPASS, "&b&l" + lang.get("menus.tp.dir-south") + " (24)", List.of("&7!di nam 24"),
+                () -> api.sendCommand(player, actions.getWalkDirCommand("nam", dist)));
+        setButton(inv, h, 31, Material.ARROW, lang.get("menus.back"), List.of(), () -> openTeleportMenu(player));
         player.openInventory(inv);
     }
 
@@ -212,9 +292,7 @@ public class JavaGuiMenu implements Listener {
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             SkullMeta meta = (SkullMeta) head.getItemMeta();
             if (meta != null) {
-                if (!target.getName().startsWith(".")) {
-                    meta.setOwningPlayer(target);
-                }
+                if (!target.getName().startsWith(".")) meta.setOwningPlayer(target);
                 List<String> lines = splitLines(lang.get("menus.players.item-format", "player", target.getName(), "coords", pos));
                 meta.setDisplayName(lines.isEmpty() ? target.getName() : lines.get(0));
                 if (lines.size() > 1) meta.setLore(lines.subList(1, lines.size()));
@@ -231,13 +309,9 @@ public class JavaGuiMenu implements Listener {
             });
         }
 
-        if (curPage > 0) {
-            setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openPlayerListMenu(player, curPage - 1));
-        }
+        if (curPage > 0) setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openPlayerListMenu(player, curPage - 1));
         setButton(inv, h, 49, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
-        if (curPage < maxPage) {
-            setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openPlayerListMenu(player, curPage + 1));
-        }
+        if (curPage < maxPage) setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openPlayerListMenu(player, curPage + 1));
         player.openInventory(inv);
     }
 
@@ -248,8 +322,10 @@ public class JavaGuiMenu implements Listener {
         String cAttack = cmd("attack", "!danh");
         String cGuard = cmd("guard", "!hove");
         String cGoto = cmd("goto", "!goto");
+        String cReturn = cmd("return_home", "!ve");
+        String cDrop = cmd("drop", "!vutdo");
 
-        BridgeMenuHolder h = createMenu(36, lang.get("menus.players.action-title", "player", target.getName()));
+        BridgeMenuHolder h = createMenu(45, lang.get("menus.players.action-title", "player", target.getName()));
         Inventory inv = h.getInventory();
 
         setButton(inv, h, 4, Material.PLAYER_HEAD, "&e&l" + target.getName(),
@@ -257,15 +333,24 @@ public class JavaGuiMenu implements Listener {
         setSplitButton(inv, h, 10, Material.DIAMOND_SWORD, lang.get("menus.players.btn-attack", "cmd", cAttack, "player", attackName),
                 () -> api.sendCommand(player, cAttack + " " + attackName));
         setSplitButton(inv, h, 12, Material.TOTEM_OF_UNDYING, lang.get("menus.players.btn-guard", "cmd", cGuard, "clean_player", guardName),
-                () -> api.sendCommand(player, cGuard + " " + guardName));
-        setSplitButton(inv, h, 14, Material.COMPASS, lang.get("menus.players.btn-walk", "cmd", cGoto, "coords", coords),
+                () -> api.sendCommand(player, cGuard + " on " + guardName));
+        setSplitButton(inv, h, 14, Material.CHEST, lang.get("menus.players.btn-deliver", "cmd", cReturn, "player", guardName),
+                () -> api.sendCommand(player, cReturn + " " + guardName));
+        setSplitButton(inv, h, 16, Material.EMERALD, lang.get("menus.players.btn-dump", "cmd", cDrop, "player", guardName),
+                () -> api.sendCommand(player, cDrop + " " + guardName));
+
+        setSplitButton(inv, h, 28, Material.NETHER_STAR, lang.get("menus.players.btn-tpa-target", "player", target.getName()),
+                () -> api.sendCommand(player, actions.getTpaCommandFor(target.getName())));
+        setSplitButton(inv, h, 30, Material.COMPASS, lang.get("menus.players.btn-walk", "cmd", cGoto, "coords", coords),
                 () -> api.sendCommand(player, cGoto + " " + coords));
-        setSplitButton(inv, h, 16, Material.ENDER_PEARL, lang.get("menus.players.btn-tp"), () -> {
+        setSplitButton(inv, h, 32, Material.ENDER_PEARL, lang.get("menus.players.btn-tp"), () -> {
             player.closeInventory();
             actions.teleportBotToTarget(player, target);
         });
+        setSplitButton(inv, h, 34, Material.NAME_TAG, lang.get("menus.players.btn-add-owner", "player", guardName),
+                () -> api.sendCommand(player, actions.getOwnerAddCommand(guardName)));
 
-        setButton(inv, h, 31, Material.ARROW, lang.get("menus.players.btn-other"), List.of(), () -> openPlayerListMenu(player, 0));
+        setButton(inv, h, 40, Material.ARROW, lang.get("menus.players.btn-other"), List.of(), () -> openPlayerListMenu(player, 0));
         player.openInventory(inv);
     }
 
@@ -273,6 +358,7 @@ public class JavaGuiMenu implements Listener {
         BotStateSnapshot st = api.getCachedState();
         String cPvpOn = cmd("pvp_on", "!pvp on");
         String cPvpOff = cmd("pvp_off", "!pvp off");
+        String cGuard = cmd("guard", "!hove");
 
         BridgeMenuHolder h = createMenu(45, lang.get("menus.pvp.title"));
         Inventory inv = h.getInventory();
@@ -285,9 +371,10 @@ public class JavaGuiMenu implements Listener {
         setSplitButton(inv, h, 19, Material.DIAMOND_SWORD, lang.get("menus.pvp.btn-on", "cmd", cPvpOn), () -> api.sendCommand(player, cPvpOn));
         setSplitButton(inv, h, 20, Material.TOTEM_OF_UNDYING, lang.get("menus.pvp.btn-off", "cmd", cPvpOff), () -> api.sendCommand(player, cPvpOff));
         setSplitButton(inv, h, 21, Material.REDSTONE_BLOCK, lang.get("menus.pvp.btn-clean-stop"), () -> actions.sendCleanPvpStop(player));
+        setSplitButton(inv, h, 22, Material.BARRIER, lang.get("menus.pvp.btn-guard-off"), () -> api.sendCommand(player, cGuard + " off"));
         setSplitButton(inv, h, 23, Material.IRON_SWORD, lang.get("menus.pvp.btn-pick-target"), () -> openPlayerListMenu(player, 0));
         setSplitButton(inv, h, 24, Material.BOW, lang.get("menus.pvp.btn-style"), () -> openPvpStyleMenu(player));
-        setSplitButton(inv, h, 25, Material.NETHER_STAR, lang.get("menus.pvp.btn-skills"), () -> openPvpSkillsMenu(player));
+        setSplitButton(inv, h, 25, Material.NETHER_STAR, lang.get("menus.pvp.btn-skills"), () -> openLiveSettingsMenu(player));
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
         player.openInventory(inv);
@@ -313,14 +400,14 @@ public class JavaGuiMenu implements Listener {
         player.openInventory(inv);
     }
 
-    private void openPvpSkillsMenu(Player player) {
+    private void openLiveSettingsMenu(Player player) {
         BotStateSnapshot st = api.getCachedState();
         List<String> skills = config.getPvpSkills();
         Material[] mats = {Material.END_CRYSTAL, Material.ENDER_PEARL, Material.FEATHER, Material.BOW, Material.ANVIL, Material.COBWEB};
 
-        BridgeMenuHolder h = createMenu(36, lang.get("menus.pvp.skills-title"));
+        BridgeMenuHolder h = createMenu(45, lang.get("menus.pvp.skills-title"));
         Inventory inv = h.getInventory();
-        int[] slots = {10, 11, 12, 14, 15, 16, 20, 21, 22, 23, 24};
+        int[] slots = {10, 11, 12, 14, 15, 16};
         for (int i = 0; i < skills.size() && i < slots.length; i++) {
             String skill = skills.get(i);
             boolean on = st.isSkillEnabled(skill);
@@ -331,11 +418,29 @@ public class JavaGuiMenu implements Listener {
                     List.of(badge, lang.get("menus.click-to-toggle")),
                     () -> {
                         actions.togglePvpSkill(player, skill);
-                        openPvpSkillsMenu(player);
+                        openLiveSettingsMenu(player);
                     });
         }
-        setButton(inv, h, 31, Material.ARROW, lang.get("menus.back"), List.of(), () -> openPvpMenu(player));
+
+        String cSkill = cmd("pvp_skill", "!caidat");
+        addLiveBehaviorToggle(inv, h, 29, Material.COMPASS, lang.get("forms.behavior.wander"), "enable-wander", "langthang", cSkill, player);
+        addLiveBehaviorToggle(inv, h, 31, Material.IRON_SWORD, lang.get("forms.behavior.mob-combat"), "enable-mob-combat", "danhquai", cSkill, player);
+        addLiveBehaviorToggle(inv, h, 33, Material.CHEST, lang.get("forms.behavior.spawn-chest"), "enable-spawn-chest", "ruongspawn", cSkill, player);
+
+        setButton(inv, h, 40, Material.ARROW, lang.get("menus.back"), List.of(), () -> openPvpMenu(player));
         player.openInventory(inv);
+    }
+
+    private void addLiveBehaviorToggle(Inventory inv, BridgeMenuHolder h, int slot, Material mat, String label, String cfgKey, String cmdKey, String cSkill, Player p) {
+        boolean on = config.getSessionBoolean(cfgKey, true);
+        String badge = on ? lang.get("menus.power.on-label") : lang.get("menus.power.off-label");
+        setButton(inv, h, slot, mat, (on ? "&a&l" : "&c&l") + label,
+                List.of(badge, lang.get("menus.click-to-toggle")), () -> {
+                    boolean next = !on;
+                    config.setSessionOverride(cfgKey, next);
+                    api.sendCommand(p, cSkill + " " + cmdKey + " " + (next ? "on" : "off"));
+                    openLiveSettingsMenu(p);
+                });
     }
 
     private void openMineMenu(Player player) {
@@ -350,8 +455,7 @@ public class JavaGuiMenu implements Listener {
 
         for (int i = 0; i < farms.size() && i < 14; i++) {
             BotActionService.QuickFarmEntry f = farms.get(i);
-            int slot = CONTENT_SLOTS[i];
-            setButton(inv, h, slot, guessMaterial(f.command(), Material.IRON_PICKAXE), f.label(), List.of("&f" + f.command()),
+            setButton(inv, h, CONTENT_SLOTS[i], guessMaterial(f.command(), Material.IRON_PICKAXE), f.label(), List.of("&f" + f.command()),
                     () -> api.sendCommand(player, f.command()));
         }
 
@@ -382,12 +486,8 @@ public class JavaGuiMenu implements Listener {
                         input -> openMineAmountPicker(player, input.trim()),
                         () -> openMineBlockPicker(player, curPage)));
         setButton(inv, h, 49, Material.ARROW, lang.get("menus.back"), List.of(), () -> openMineMenu(player));
-        if (curPage > 0) {
-            setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openMineBlockPicker(player, curPage - 1));
-        }
-        if (curPage < maxPage) {
-            setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openMineBlockPicker(player, curPage + 1));
-        }
+        if (curPage > 0) setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openMineBlockPicker(player, curPage - 1));
+        if (curPage < maxPage) setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openMineBlockPicker(player, curPage + 1));
         player.openInventory(inv);
     }
 
@@ -396,6 +496,11 @@ public class JavaGuiMenu implements Listener {
         String cMine = cmd("mine", "!dao");
         BridgeMenuHolder h = createMenu(36, lang.get("menus.mine.form-title") + ": " + block);
         Inventory inv = h.getInventory();
+        setButton(inv, h, 4, Material.NETHERITE_PICKAXE, "&d&l" + block + " (" + lang.get("menus.mine.unlimited-label") + ")",
+                List.of("&f" + cMine + " " + block), () -> {
+                    api.sendCommand(player, cMine + " " + block);
+                    openMineMenu(player);
+                });
         int[] slots = {11, 12, 13, 14, 15, 20, 21, 22, 23, 24};
         for (int i = 0; i < counts.size() && i < slots.length; i++) {
             String cnt = counts.get(i);
@@ -419,9 +524,11 @@ public class JavaGuiMenu implements Listener {
         BridgeMenuHolder h = createMenu(45, lang.get("menus.inv.title"));
         Inventory inv = h.getInventory();
 
-        setSplitButton(inv, h, 11, Material.CHEST, lang.get("menus.inv.btn-open"), () -> actions.openBotInventory(player));
-        setSplitButton(inv, h, 13, Material.DIAMOND_CHESTPLATE, lang.get("menus.inv.btn-equip", "cmd", cEquip), () -> api.sendCommand(player, cEquip));
-        setSplitButton(inv, h, 15, Material.GOLDEN_APPLE, lang.get("menus.inv.btn-eat", "cmd", cEat), () -> api.sendCommand(player, cEat));
+        // Java prioritizes direct Shift+Click Bot Inventory first, with Kits right beside it
+        setSplitButton(inv, h, 10, Material.CHEST, lang.get("menus.inv.btn-open"), () -> actions.openBotInventory(player));
+        setSplitButton(inv, h, 12, Material.TOTEM_OF_UNDYING, lang.get("menus.inv.btn-kits"), () -> openKitsMenu(player));
+        setSplitButton(inv, h, 14, Material.DIAMOND_CHESTPLATE, lang.get("menus.inv.btn-equip", "cmd", cEquip), () -> api.sendCommand(player, cEquip));
+        setSplitButton(inv, h, 16, Material.GOLDEN_APPLE, lang.get("menus.inv.btn-eat", "cmd", cEat), () -> api.sendCommand(player, cEat));
 
         setSplitButton(inv, h, 29, Material.PAPER, lang.get("menus.inv.btn-report", "cmd", cInv), () -> api.sendCommand(player, cInv));
         setSplitButton(inv, h, 31, Material.EMERALD, lang.get("menus.inv.btn-drop", "cmd", cDrop), () -> api.sendCommand(player, cDrop));
@@ -462,13 +569,9 @@ public class JavaGuiMenu implements Listener {
                     List.of("&f" + p.rawCommands()), () -> actions.executePreset(player, p));
         }
 
-        if (curPage > 0) {
-            setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openChatAndPresetsMenu(player, curPage - 1));
-        }
+        if (curPage > 0) setButton(inv, h, 45, Material.SPECTRAL_ARROW, lang.get("menus.prev-page"), List.of(), () -> openChatAndPresetsMenu(player, curPage - 1));
         setButton(inv, h, 49, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
-        if (curPage < maxPage) {
-            setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openChatAndPresetsMenu(player, curPage + 1));
-        }
+        if (curPage < maxPage) setButton(inv, h, 53, Material.SPECTRAL_ARROW, lang.get("menus.next-page"), List.of(), () -> openChatAndPresetsMenu(player, curPage + 1));
         player.openInventory(inv);
     }
 
@@ -493,18 +596,24 @@ public class JavaGuiMenu implements Listener {
 
         setSplitButton(inv, h, 19, Material.EMERALD_BLOCK, lang.get("menus.power.btn-start"), () -> api.startBot(player));
         setSplitButton(inv, h, 21, Material.REDSTONE_BLOCK, lang.get("menus.power.btn-stop"), () -> api.stopBot(player));
+        setSplitButton(inv, h, 22, Material.BARRIER, lang.get("menus.power.btn-quit-bot"), () -> api.sendCommand(player, actions.getBotQuitCommand()));
         setSplitButton(inv, h, 23, Material.CLOCK, lang.get("menus.power.btn-restart"), () -> api.restartBot(player));
         setSplitButton(inv, h, 25, Material.NAME_TAG, lang.get("menus.power.btn-switch"), () -> openSwitchBotMenu(player));
 
-        setSplitButton(inv, h, 30, Material.WRITABLE_BOOK, lang.get("menus.power.btn-identity"), () -> openIdentityMenu(player));
-        setSplitButton(inv, h, 32, Material.REDSTONE_TORCH, lang.get("menus.power.btn-behavior"), () -> openBehaviorMenu(player));
+        setSplitButton(inv, h, 29, Material.WRITABLE_BOOK, lang.get("menus.power.btn-identity"), () -> openIdentityMenu(player));
+        setSplitButton(inv, h, 31, Material.REDSTONE_TORCH, lang.get("menus.power.btn-behavior"), () -> openBehaviorMenu(player));
+        setSplitButton(inv, h, 33, Material.COMPASS, lang.get("menus.power.btn-sync"), () -> api.sendCommand(player, actions.getSyncCommand()));
 
         setButton(inv, h, 40, Material.ARROW, lang.get("menus.back-main"), List.of(), () -> showMainHub(player));
         player.openInventory(inv);
     }
 
     private void openSwitchBotMenu(Player player) {
-        List<String> known = config.getKnownBots();
+        List<String> known = new ArrayList<>(config.getKnownBots());
+        for (String live : api.getCachedState().activeBots) {
+            boolean exists = known.stream().anyMatch(s -> s.equalsIgnoreCase(live));
+            if (!exists) known.add(live);
+        }
         String current = actions.getActiveBotName();
         BridgeMenuHolder h = createMenu(45, lang.get("menus.power.switch-title"));
         Inventory inv = h.getInventory();
@@ -622,15 +731,17 @@ public class JavaGuiMenu implements Listener {
     private void openSecurityMenu(Player player) {
         List<String> allowed = guard.getAllowedPlayers();
         List<String> blocked = guard.getBlockedPlayers();
+        List<String> botOwners = api.getCachedState().owners;
         String empty = lang.get("messages.empty-list");
 
         BridgeMenuHolder h = createMenu(45, lang.get("menus.security.title"));
         Inventory inv = h.getInventory();
 
-        setButton(inv, h, 4, Material.SHIELD, "&e&l" + lang.get("menus.security.title"),
-                splitLines(lang.get("menus.security.content",
-                        "allowed", allowed.isEmpty() ? empty : String.join(", ", allowed),
-                        "blocked", blocked.isEmpty() ? empty : String.join(", ", blocked))), null);
+        List<String> info = new ArrayList<>(splitLines(lang.get("menus.security.content",
+                "allowed", allowed.isEmpty() ? empty : String.join(", ", allowed),
+                "blocked", blocked.isEmpty() ? empty : String.join(", ", blocked))));
+        info.add(lang.get("menus.security.bot-owners", "owners", botOwners.isEmpty() ? empty : String.join(", ", botOwners)));
+        setButton(inv, h, 4, Material.SHIELD, "&e&l" + lang.get("menus.security.title"), info, null);
 
         setSplitButton(inv, h, 19, Material.EMERALD, lang.get("menus.security.btn-allow"), () ->
                 prompts.prompt(player, lang.msg("prompt-security-allow"),
@@ -640,7 +751,7 @@ public class JavaGuiMenu implements Listener {
                             openSecurityMenu(player);
                         },
                         () -> openSecurityMenu(player)));
-        setSplitButton(inv, h, 21, Material.REDSTONE_BLOCK, lang.get("menus.security.btn-block"), () ->
+        setSplitButton(inv, h, 20, Material.REDSTONE_BLOCK, lang.get("menus.security.btn-block"), () ->
                 prompts.prompt(player, lang.msg("prompt-security-block"),
                         input -> {
                             guard.blockPlayer(input);
@@ -648,11 +759,25 @@ public class JavaGuiMenu implements Listener {
                             openSecurityMenu(player);
                         },
                         () -> openSecurityMenu(player)));
-        setSplitButton(inv, h, 23, Material.TOTEM_OF_UNDYING, lang.get("menus.security.btn-unblock"), () ->
+        setSplitButton(inv, h, 21, Material.TOTEM_OF_UNDYING, lang.get("menus.security.btn-unblock"), () ->
                 prompts.prompt(player, lang.msg("prompt-security-unblock"),
                         input -> {
                             boolean ok = guard.unblockPlayer(input);
                             player.sendMessage(lang.msg(ok ? "unblocked-ok" : "unblocked-missing", "target", input));
+                            openSecurityMenu(player);
+                        },
+                        () -> openSecurityMenu(player)));
+        setSplitButton(inv, h, 23, Material.NAME_TAG, lang.get("menus.security.btn-owner-add"), () ->
+                prompts.prompt(player, lang.msg("prompt-security-owner-add"),
+                        input -> {
+                            api.sendCommand(player, actions.getOwnerAddCommand(input));
+                            openSecurityMenu(player);
+                        },
+                        () -> openSecurityMenu(player)));
+        setSplitButton(inv, h, 24, Material.BARRIER, lang.get("menus.security.btn-owner-remove"), () ->
+                prompts.prompt(player, lang.msg("prompt-security-owner-remove"),
+                        input -> {
+                            api.sendCommand(player, actions.getOwnerRemoveCommand(input));
                             openSecurityMenu(player);
                         },
                         () -> openSecurityMenu(player)));

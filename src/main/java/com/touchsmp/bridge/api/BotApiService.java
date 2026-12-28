@@ -124,7 +124,7 @@ public class BotApiService {
             body.addProperty("is_bedrock", guard.isBedrockPlayer(p) || rawName.startsWith("."));
         }
         if (config.isMultiBotParamEnabled()) {
-            body.addProperty("bot_name", config.getActiveBotConfigName());
+            body.addProperty("botName", config.getActiveBotConfigName());
         }
     }
 
@@ -149,9 +149,34 @@ public class BotApiService {
         cfg.addProperty("command_owners", config.getSessionString("command-owners", "Muitenvn,Ngocmuiten"));
         cfg.addProperty("enable_spawn_chest", config.getSessionBoolean("enable-spawn-chest", true));
         if (config.isMultiBotParamEnabled()) {
-            cfg.addProperty("bot_name", custom.isEmpty() ? "HuyHoangVN" : custom);
+            cfg.addProperty("botName", custom.isEmpty() ? "HuyHoangVN" : custom);
         }
         return cfg;
+    }
+
+    /** Ultra-light unauthenticated ping (GET /api/mod/ping) to wake Render Free before handshake. */
+    public void wakePing(Consumer<Boolean> done) {
+        URI uri = resolveEndpoint("ping", "/api/mod/ping", null);
+        if (uri == null) {
+            if (done != null) sync(() -> done.accept(false));
+            return;
+        }
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        apiState = ApiState.WAKING;
+        httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> sync(() -> {
+                    boolean ok = err == null && resp.statusCode() >= 200 && resp.statusCode() < 300;
+                    if (ok) {
+                        parseBody(resp.body(), config.getActiveBotConfigName());
+                        apiState = ApiState.ONLINE;
+                    }
+                    if (done != null) done.accept(ok);
+                }));
     }
 
     public void autoStartBotSequence(int attempt, int maxRetries, int retryIntervalSec) {
@@ -265,7 +290,7 @@ public class BotApiService {
         try {
             JsonObject payload = new JsonObject();
             if (config.isMultiBotParamEnabled()) {
-                payload.addProperty("bot_name", config.getActiveBotConfigName());
+                payload.addProperty("botName", config.getActiveBotConfigName());
             }
             HttpRequest.Builder req = HttpRequest.newBuilder()
                     .uri(uri)
@@ -530,7 +555,7 @@ public class BotApiService {
         }
         JsonObject payload = new JsonObject();
         if (config.isMultiBotParamEnabled()) {
-            payload.addProperty("bot_name", config.getActiveBotConfigName());
+            payload.addProperty("botName", config.getActiveBotConfigName());
         }
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
@@ -607,8 +632,13 @@ public class BotApiService {
             JsonObject root = el.getAsJsonObject();
 
             String detectedBot = fallbackBotName;
+            if (root.has("bot_name") && root.get("bot_name").isJsonPrimitive()) {
+                String u = root.get("bot_name").getAsString().trim();
+                if (!u.isEmpty()) detectedBot = u;
+            }
             if (root.has("bot_username") && root.get("bot_username").isJsonPrimitive()) {
-                detectedBot = root.get("bot_username").getAsString().trim();
+                String u = root.get("bot_username").getAsString().trim();
+                if (!u.isEmpty()) detectedBot = u;
             }
             if (root.has("state") && root.get("state").isJsonObject()) {
                 JsonObject stObj = root.getAsJsonObject("state");
@@ -623,33 +653,70 @@ public class BotApiService {
             if (root.has("status") && root.get("status").isJsonPrimitive()) {
                 snap.runtimeStatus = root.get("status").getAsString();
             }
+            if (root.has("bot_name") && root.get("bot_name").isJsonPrimitive()) {
+                snap.username = root.get("bot_name").getAsString();
+            }
             if (root.has("bot_username") && root.get("bot_username").isJsonPrimitive()) {
                 snap.username = root.get("bot_username").getAsString();
+            }
+            if (root.has("bots") && root.get("bots").isJsonArray()) {
+                snap.activeBots.clear();
+                for (JsonElement be : root.getAsJsonArray("bots")) {
+                    if (be.isJsonPrimitive()) {
+                        String bn = be.getAsString().trim();
+                        if (!bn.isEmpty()) snap.activeBots.add(bn);
+                    }
+                }
             }
             if (root.has("state") && root.get("state").isJsonObject()) {
                 JsonObject st = root.getAsJsonObject("state");
                 if (st.has("username") && st.get("username").isJsonPrimitive()) snap.username = st.get("username").getAsString();
+                if (st.has("alive") && st.get("alive").isJsonPrimitive()) snap.alive = st.get("alive").getAsBoolean();
                 if (st.has("hp") && st.get("hp").isJsonPrimitive()) snap.hp = st.get("hp").getAsFloat();
                 if (st.has("maxHp") && st.get("maxHp").isJsonPrimitive()) snap.maxHp = st.get("maxHp").getAsFloat();
                 if (st.has("food") && st.get("food").isJsonPrimitive()) snap.food = st.get("food").getAsInt();
+                if (st.has("oxygen") && st.get("oxygen").isJsonPrimitive()) snap.oxygen = st.get("oxygen").getAsInt();
                 if (st.has("totemCount") && st.get("totemCount").isJsonPrimitive()) snap.totemCount = st.get("totemCount").getAsInt();
                 if (st.has("gappleCount") && st.get("gappleCount").isJsonPrimitive()) snap.gappleCount = st.get("gappleCount").getAsInt();
+                if (st.has("waterBuckets") && st.get("waterBuckets").isJsonPrimitive()) snap.waterBuckets = st.get("waterBuckets").getAsInt();
                 if (st.has("pearls") && st.get("pearls").isJsonPrimitive()) snap.pearls = st.get("pearls").getAsInt();
+                if (st.has("crystals") && st.get("crystals").isJsonPrimitive()) snap.crystals = st.get("crystals").getAsInt();
+                if (st.has("obsidian") && st.get("obsidian").isJsonPrimitive()) snap.obsidian = st.get("obsidian").getAsInt();
+                if (st.has("blocks") && st.get("blocks").isJsonPrimitive()) snap.blocks = st.get("blocks").getAsInt();
+                if (st.has("emptySlots") && st.get("emptySlots").isJsonPrimitive()) snap.emptySlots = st.get("emptySlots").getAsInt();
+                if (st.has("armorCount") && st.get("armorCount").isJsonPrimitive()) snap.armorCount = st.get("armorCount").getAsInt();
+                if (st.has("heldItem") && st.get("heldItem").isJsonPrimitive()) snap.heldItem = st.get("heldItem").getAsString();
+                else if (st.has("heldItem") && st.get("heldItem").isJsonNull()) snap.heldItem = "";
+                if (st.has("dimension") && st.get("dimension").isJsonPrimitive()) snap.dimension = st.get("dimension").getAsString();
                 if (st.has("pingMs") && st.get("pingMs").isJsonPrimitive()) snap.pingMs = st.get("pingMs").getAsInt();
                 if (st.has("pvpMode") && st.get("pvpMode").isJsonPrimitive()) snap.pvpMode = st.get("pvpMode").getAsBoolean();
                 if (st.has("pvpStyle") && st.get("pvpStyle").isJsonPrimitive()) snap.pvpStyle = st.get("pvpStyle").getAsString().toLowerCase(Locale.ROOT);
+                if (st.has("huntTarget") && st.get("huntTarget").isJsonPrimitive()) snap.huntTarget = st.get("huntTarget").getAsString();
+                else if (st.has("huntTarget") && st.get("huntTarget").isJsonNull()) snap.huntTarget = "";
+                if (st.has("bodyguardTarget") && st.get("bodyguardTarget").isJsonPrimitive()) snap.bodyguardTarget = st.get("bodyguardTarget").getAsString();
+                else if (st.has("bodyguardTarget") && st.get("bodyguardTarget").isJsonNull()) snap.bodyguardTarget = "";
+                if (st.has("owners") && st.get("owners").isJsonArray()) {
+                    snap.owners.clear();
+                    for (JsonElement oe : st.getAsJsonArray("owners")) {
+                        if (oe.isJsonPrimitive()) {
+                            String on = oe.getAsString().trim();
+                            if (!on.isEmpty()) snap.owners.add(on);
+                        }
+                    }
+                }
                 if (st.has("pvpSkills") && st.get("pvpSkills").isJsonObject()) {
                     for (Map.Entry<String, JsonElement> e : st.getAsJsonObject("pvpSkills").entrySet()) {
                         if (e.getValue().isJsonPrimitive()) {
-                            snap.pvpSkills.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue().getAsBoolean());
+                            snap.setSkillEnabled(e.getKey(), e.getValue().getAsBoolean());
                         }
                     }
                 }
                 if (st.has("activeTask") && st.get("activeTask").isJsonObject()) {
                     JsonObject t = st.getAsJsonObject("activeTask");
+                    String sum = t.has("summary") && t.get("summary").isJsonPrimitive() ? t.get("summary").getAsString().trim() : "";
                     String g = t.has("goal") && t.get("goal").isJsonPrimitive() ? t.get("goal").getAsString().trim() : "";
                     String k = t.has("kind") && t.get("kind").isJsonPrimitive() ? t.get("kind").getAsString().trim() : "";
-                    snap.activeTask = !g.isEmpty() ? g : k;
+                    snap.activeTask = !sum.isEmpty() ? sum : (!g.isEmpty() ? g : k);
                 } else if (st.has("activeTask") && st.get("activeTask").isJsonNull()) {
                     snap.activeTask = "";
                 }

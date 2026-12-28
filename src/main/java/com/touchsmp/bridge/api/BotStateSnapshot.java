@@ -6,24 +6,39 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Thread-safe cached state snapshot for a managed Bot instance.
+ * Thread-safe cached state snapshot synchronized directly with muitenvn/b-tver telemetry schema.
  */
 public class BotStateSnapshot {
     public volatile String runtimeStatus = "unknown";
     public volatile String username = "";
+    public volatile boolean alive = false;
     public volatile float hp = -1f;
     public volatile float maxHp = 20f;
     public volatile int food = -1;
+    public volatile int oxygen = -1;
     public volatile int totemCount = -1;
     public volatile int gappleCount = -1;
+    public volatile int waterBuckets = -1;
     public volatile int pearls = -1;
+    public volatile int crystals = -1;
+    public volatile int obsidian = -1;
+    public volatile int blocks = -1;
+    public volatile int emptySlots = -1;
+    public volatile int armorCount = -1;
+    public volatile String heldItem = "";
+    public volatile String dimension = "";
     public volatile int pingMs = -1;
     public volatile boolean pvpMode = false;
     public volatile String pvpStyle = "full";
     public final Map<String, Boolean> pvpSkills = new ConcurrentHashMap<>();
+    public volatile String huntTarget = "";
+    public volatile String bodyguardTarget = "";
     public volatile String activeTask = "";
+    public final List<String> owners = new CopyOnWriteArrayList<>();
+    public final List<String> activeBots = new CopyOnWriteArrayList<>();
     public volatile boolean hasPos = false;
     public volatile double x = 0.0;
     public volatile double y = 0.0;
@@ -33,13 +48,25 @@ public class BotStateSnapshot {
     public BotStateSnapshot(List<String> defaultSkills) {
         if (defaultSkills != null) {
             for (String s : defaultSkills) {
-                pvpSkills.put(s.toLowerCase(Locale.ROOT), true);
+                pvpSkills.put(canonicalSkillKey(s), true);
             }
         }
     }
 
+    /** Maps b-tver JSON key "bow" <-> config/Vietnamese alias "cung". */
+    public static String canonicalSkillKey(String raw) {
+        if (raw == null) return "";
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        if (lower.equals("cung")) return "bow";
+        return lower;
+    }
+
     public boolean isSkillEnabled(String skill) {
-        return pvpSkills.getOrDefault(skill.toLowerCase(Locale.ROOT), true);
+        return pvpSkills.getOrDefault(canonicalSkillKey(skill), true);
+    }
+
+    public void setSkillEnabled(String skill, boolean enabled) {
+        pvpSkills.put(canonicalSkillKey(skill), enabled);
     }
 
     public String getEffectiveName(String fallbackName) {
@@ -76,17 +103,64 @@ public class BotStateSnapshot {
             sb.append(lang.get("status.summary-hp-unknown"));
         }
         if (food >= 0) sb.append(lang.get("status.summary-food", "food", String.valueOf(food)));
-        if (totemCount >= 0) sb.append(lang.get("status.summary-totem", "totem", String.valueOf(totemCount)));
-        if (gappleCount >= 0) sb.append(lang.get("status.summary-gapple", "gapple", String.valueOf(gappleCount)));
-        if (pearls >= 0) sb.append(lang.get("status.summary-pearls", "pearls", String.valueOf(pearls)));
+        if (armorCount >= 0) sb.append(lang.get("status.summary-armor", "armor", String.valueOf(armorCount)));
+
+        if (totemCount >= 0 || gappleCount >= 0 || pearls >= 0 || crystals >= 0) {
+            sb.append("\n");
+            boolean first = true;
+            if (totemCount >= 0) {
+                sb.append(lang.get("status.summary-totem-item", "totem", String.valueOf(totemCount)));
+                first = false;
+            }
+            if (gappleCount >= 0) {
+                if (!first) sb.append(" &7| ");
+                sb.append(lang.get("status.summary-gapple-item", "gapple", String.valueOf(gappleCount)));
+                first = false;
+            }
+            if (pearls >= 0) {
+                if (!first) sb.append(" &7| ");
+                sb.append(lang.get("status.summary-pearls-item", "pearls", String.valueOf(pearls)));
+                first = false;
+            }
+            if (crystals >= 0) {
+                if (!first) sb.append(" &7| ");
+                sb.append(lang.get("status.summary-crystals-item", "crystals", String.valueOf(crystals)));
+            }
+        }
+        if (obsidian >= 0 || waterBuckets >= 0 || (heldItem != null && !heldItem.isEmpty())) {
+            sb.append("\n");
+            boolean first = true;
+            if (obsidian >= 0) {
+                sb.append(lang.get("status.summary-obs-item", "obsidian", String.valueOf(obsidian)));
+                first = false;
+            }
+            if (waterBuckets >= 0) {
+                if (!first) sb.append(" &7| ");
+                sb.append(lang.get("status.summary-water-item", "water", String.valueOf(waterBuckets)));
+                first = false;
+            }
+            if (heldItem != null && !heldItem.isEmpty()) {
+                if (!first) sb.append(" &7| ");
+                sb.append(lang.get("status.summary-held", "item", heldItem));
+            }
+        }
+
         sb.append("\n").append(pvpMode ? lang.get("status.pvp-on") : lang.get("status.pvp-off"))
                 .append(lang.get("status.summary-style", "style", pvpStyle.toUpperCase(Locale.ROOT)));
         if (pingMs >= 0) sb.append(lang.get("status.summary-ping", "ping", String.valueOf(pingMs)));
         if (hasPos) {
+            String dimSuffix = (dimension != null && !dimension.isEmpty()) ? (" (" + dimension + ")") : "";
             sb.append("\n").append(lang.get("status.summary-pos",
                     "x", String.valueOf(Math.round(x)),
                     "y", String.valueOf(Math.round(y)),
-                    "z", String.valueOf(Math.round(z))));
+                    "z", String.valueOf(Math.round(z))))
+                    .append("§7").append(dimSuffix);
+        }
+        if (bodyguardTarget != null && !bodyguardTarget.isEmpty()) {
+            sb.append("\n").append(lang.get("status.summary-guard", "target", bodyguardTarget));
+        }
+        if (huntTarget != null && !huntTarget.isEmpty()) {
+            sb.append("\n").append(lang.get("status.summary-hunt", "target", huntTarget));
         }
         if (activeTask != null && !activeTask.isEmpty()) {
             sb.append("\n").append(lang.get("status.summary-task", "task", activeTask));

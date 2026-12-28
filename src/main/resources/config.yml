@@ -1,14 +1,13 @@
 # =========================================================
-# TouchSmpBotBridge v4.1.0 - Main Configuration
+# TouchSmpBotBridge v4.2.0 - Main Configuration
 # Run /bot reload after editing to apply changes immediately.
 # NOTE:
 # - Put MOD_API_KEY in secrets.yml (or env var TSMP_MOD_API_KEY).
-# - Runtime changes (UUID bindings, in-game allow/block, active bot,
+# - Configure Kits & Custom Give items in kits.yml.
+# - Runtime changes (UUID bindings, allow/block, active bot,
 #   form overrides) are saved in data.yml so comments here stay intact.
 # =========================================================
 
-# Display language file inside plugins/TouchSmpBotBridge/lang/<language>.yml
-# Built-in: "vi" (Vietnamese), "en" (English)
 language: "vi"
 
 security:
@@ -19,44 +18,37 @@ security:
     - "Muitenvn"
     - ".Ngocmuiten"
   blocked-players: []
-  # Automatically bind a whitelisted player's UUID (or Floodgate UUID) on first authorized join
   # Saved in data.yml -> security.bound-uuids
   bind-uuid-on-first-join: true
-  # Log unauthorized access attempts to console
   log-denied: true
 
 auto-lifecycle:
-  # Automatically wake Render and start the Bot after server boot
   auto-start: true
   start-delay-seconds: 15
   max-retries: 4
   retry-interval-seconds: 20
-  # Send clean STOP request when Minecraft server shuts down
   auto-stop-on-shutdown: true
   shutdown-timeout-seconds: 5
 
 api:
   url: "https://b-tver.onrender.com"
-  # Leave empty and configure secrets.yml (or TSMP_MOD_API_KEY env var).
-  # Kept only as a legacy fallback if migrating from v3.0.1.
   key: ""
   connect-timeout-seconds: 10
   timeout-seconds: 15
-  # Render Free sleeps after inactivity (~40s cold start)
   wakeup-timeout-seconds: 55
   state-timeout-seconds: 10
-  batch-chunk-size: 5
+  # Matches b-tver POST /api/mod/batch max limit (10 commands per request)
+  batch-chunk-size: 10
   max-command-length: 160
-  # Note: JSON "sender" and "playerName" ALWAYS strip leading '.' and enforce
-  # mineflayer-safe regex ^[A-Za-z0-9_]{3,16}$.
-  # Enable below ONLY if backend accepts extra metadata fields (sender_raw, is_bedrock).
+  # JSON "sender" and "playerName" strip leading '.' and enforce ^[A-Za-z0-9_]{3,16}$.
   send-extended-metadata: false
-  # Target-name formatting for in-game bot commands (matches v3.0.1 behavior):
+  # Target-name formatting for in-game bot commands (b-tver handles both with & without '.'):
   strip-bedrock-dot-for-guard: true
   strip-bedrock-dot-for-attack: false
-  # Enable once backend supports routing by bot_name / ?bot=<name>
+  # Sends camelCase "botName" (POST) & "?bot=<name>" (GET /state) matching b-tver server.ts
   multi-bot-param: false
   endpoints:
+    ping: "/api/mod/ping"
     handshake: "/api/mod/handshake"
     state: "/api/mod/state"
     command: "/api/mod/command"
@@ -64,29 +56,24 @@ api:
     start: "/api/mod/bot/start"
     stop: "/api/mod/bot/stop"
 
-# Shared BossBar / ActionBar live HUD for authorized Java & Bedrock players (no client mod needed)
 hud:
   enabled-by-default: false
-  # 20s keeps Render Free request volume low while staying responsive
   poll-interval-seconds: 20
   show-bossbar: true
   show-actionbar: true
 
-# Remote control item (/bot item) - tagged via PersistentDataContainer (language-proof & anvil-proof)
 remote-item:
   material: "NETHER_STAR"
   prevent-drop: true
   prevent-craft: true
-  # Debounce to prevent double form opens on Bedrock touch controls
   cooldown-ms: 450
 
-# Bot target list (supports switching & managing multiple bots)
 bots:
   active-name: "HuyHoangVN"
   known-names:
     - "HuyHoangVN"
 
-# Command mapping sent to Backend Bot (edit freely without recompiling)
+# Command mapping synchronized directly with muitenvn/b-tver bot/commandEngine.js
 commands-map:
   stop: "!stop"
   resume: "!tiep"
@@ -104,16 +91,25 @@ commands-map:
   attack: "!danh"
   mine: "!dao"
   goto: "!goto"
+  walk_dir: "!di"
   inventory: "!tui"
   drop: "!vutdo"
   store: "!catdo"
   chat: "!chat"
-  # Swap these to native bot commands (e.g. "!tpa {player}") if backend adds them:
-  tpa: "!chat /tpa {player}"
-  tpaccept: "!chat /tpaccept"
+  # Native b-tver TPA commands:
+  tpa: "!tpa {player}"
+  tpaccept: "!tpaccept"
+  tpdeny: "!tpdeny"
+  tpcancel: "!tpcancel"
   spawn: "!chat /spawn"
+  # Owner sync & utility commands:
+  owner_add: "!themchu"
+  owner_remove: "!xoachu"
+  sneak: "!ngoi"
+  jump: "!nhay"
+  bot_quit: "!thoat"
+  sync: "!hud"
 
-# PvP styles & skill IDs (labels live in lang/<language>.yml)
 pvp:
   styles:
     - "full"
@@ -129,7 +125,6 @@ pvp:
     - "mace"
     - "cobweb"
 
-# Mining & quick farm options (supports {cmd.<key>} placeholders from commands-map)
 mining:
   blocks:
     - "oak_log"
@@ -150,20 +145,17 @@ mining:
     - "64"
     - "128"
     - "256"
-  # Format: "Display label::command::bedrock_texture_path"
   quick-farms:
     - "&6&lĐào Nhanh: 64 Gỗ Sồi::{cmd.mine} oak_log 64::textures/blocks/log_oak.png"
     - "&f&lĐào Nhanh: 32 Quặng Sắt::{cmd.mine} iron_ore 32::textures/blocks/iron_ore.png"
     - "&b&lĐào Nhanh: 16 Kim Cương::{cmd.mine} diamond_ore 16::textures/blocks/diamond_ore.png"
     - "&5&lĐào Nhanh: 16 Hắc Diện Thạch::{cmd.mine} obsidian 16::textures/blocks/obsidian.png"
 
-# 1-tap combo presets (multiple commands separated by ;, no duplicates with quick-farms)
 presets:
   - "Dừng & Tắt PvP::{cmd.pvp_off};{cmd.stop}"
   - "Về nhà & Mặc giáp::{cmd.return_home};{cmd.equip}"
   - "Hộ vệ & Ăn hồi máu::{cmd.guard};{cmd.eat}"
 
-# Session settings sent to Render when starting the Bot
 session:
   host: "crossplayvn.seedloaf.gg"
   port: "25565"
@@ -183,11 +175,9 @@ session:
   enable-respawn: true
   enable-mob-combat: true
   enable-chat-commands: true
-  # Mineflayer-compatible owner names (no leading dot by default; edit here if backend expects '.')
   command-owners: "Muitenvn,Ngocmuiten"
   enable-spawn-chest: true
 
-# Native Bedrock texture icons (no neon overlays)
 bedrock-icons:
   quick: "textures/items/nether_star.png"
   tp: "textures/items/ender_pearl.png"

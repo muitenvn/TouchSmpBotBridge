@@ -8,6 +8,7 @@ import com.touchsmp.bridge.config.LangManager;
 import com.touchsmp.bridge.config.PluginConfig;
 import com.touchsmp.bridge.hud.BotHudService;
 import com.touchsmp.bridge.item.RemoteItemService;
+import com.touchsmp.bridge.kit.BotKitService;
 import com.touchsmp.bridge.security.AccessGuard;
 import com.touchsmp.bridge.ui.bedrock.BedrockFormMenu;
 import com.touchsmp.bridge.ui.java.JavaGuiMenu;
@@ -17,8 +18,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Main plugin entrypoint wiring configuration, security guard, backend API client,
- * shared business actions, live HUD, PDC remote item, Bedrock Forms, and Java Chest GUI.
+ * Main plugin entrypoint wiring configuration, data.yml, kits.yml, security guard,
+ * backend API client (b-tver synced), shared business actions, live HUD, PDC remote item,
+ * Bedrock Touch-First Forms, and Java Chest GUI.
  */
 public class TouchSmpBotPlugin extends JavaPlugin {
     private PluginConfig pluginConfig;
@@ -26,6 +28,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
     private AccessGuard accessGuard;
     private BotApiService apiService;
     private BotActionService actionService;
+    private BotKitService kitService;
     private ChatPromptManager chatPromptManager;
     private BotHudService hudService;
     private RemoteItemService remoteItemService;
@@ -41,31 +44,30 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         this.accessGuard = new AccessGuard(this, pluginConfig, floodgateEnabled);
         this.apiService = new BotApiService(this, pluginConfig, langManager, accessGuard);
         this.actionService = new BotActionService(pluginConfig, langManager, accessGuard, apiService);
+        this.kitService = new BotKitService(this, pluginConfig, langManager, accessGuard, actionService, apiService);
         this.chatPromptManager = new ChatPromptManager(this, langManager);
         this.hudService = new BotHudService(this, pluginConfig, langManager, accessGuard, apiService, actionService);
         this.remoteItemService = new RemoteItemService(this, pluginConfig, langManager, accessGuard, this::openMenuFor);
         this.javaMenu = new JavaGuiMenu(
                 pluginConfig, langManager, accessGuard, apiService,
-                actionService, hudService, chatPromptManager, this::reloadAll
+                actionService, kitService, hudService, chatPromptManager, this::reloadAll
         );
         if (this.floodgateEnabled) {
             this.bedrockMenu = new BedrockFormMenu(
                     pluginConfig, langManager, accessGuard, apiService,
-                    actionService, hudService, this::reloadAll
+                    actionService, kitService, hudService, this::reloadAll
             );
-            getLogger().info("Floodgate detected -> Bedrock Cumulus Forms enabled.");
+            getLogger().info("Floodgate detected -> Bedrock Touch-First Cumulus Forms enabled.");
         }
 
-        // Register event listeners
         Bukkit.getPluginManager().registerEvents(remoteItemService, this);
         Bukkit.getPluginManager().registerEvents(javaMenu, this);
         Bukkit.getPluginManager().registerEvents(chatPromptManager, this);
         Bukkit.getPluginManager().registerEvents(hudService, this);
 
-        // Register /bot command and strict TabCompleter
         BotCommand botCommand = new BotCommand(
                 this, pluginConfig, langManager, accessGuard,
-                apiService, actionService, remoteItemService, hudService
+                apiService, actionService, kitService, remoteItemService, hudService
         );
         PluginCommand cmd = getCommand("bot");
         if (cmd != null) {
@@ -73,12 +75,12 @@ public class TouchSmpBotPlugin extends JavaPlugin {
             cmd.setTabCompleter(botCommand);
         }
 
-        // Start shared BossBar / ActionBar HUD service
         hudService.start();
 
         getLogger().info("TouchSmpBotBridge v" + getDescription().getVersion()
                 + " enabled! (lang=" + langManager.getActiveLang()
                 + ", floodgate=" + floodgateEnabled
+                + ", kits=" + kitService.getKits().size()
                 + ", keySource=" + pluginConfig.getApiKeySource() + ")");
 
         if (!pluginConfig.hasApiKey()) {
@@ -91,7 +93,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
             int retryInterval = Math.max(10, pluginConfig.raw().getInt("auto-lifecycle.retry-interval-seconds", 20));
             getLogger().info("[AutoStart] Scheduled automatic Bot start in " + delaySec + "s...");
             Bukkit.getScheduler().runTaskLater(this,
-                    () -> apiService.autoStartBotSequence(1, maxRetries, retryInterval),
+                    () -> apiService.wakePing(ok -> apiService.autoStartBotSequence(1, maxRetries, retryInterval)),
                     delaySec * 20L);
         }
     }
@@ -110,6 +112,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
     public void reloadAll() {
         pluginConfig.reload();
         langManager.reload();
+        kitService.reload();
         apiService.rebuildHttpClient();
         hudService.start();
     }
@@ -125,6 +128,18 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         } else {
             if (quick) javaMenu.openQuickMenuDirect(player);
             else javaMenu.openMainMenu(player);
+        }
+    }
+
+    public void openKitsMenuFor(Player player) {
+        if (!accessGuard.isAuthorized(player, true, "openKits")) {
+            player.sendMessage(langManager.msg("no-permission"));
+            return;
+        }
+        if (floodgateEnabled && bedrockMenu != null && accessGuard.isBedrockPlayer(player)) {
+            bedrockMenu.openKitsMenuDirect(player);
+        } else {
+            javaMenu.openKitsMenuDirect(player);
         }
     }
 }

@@ -186,7 +186,7 @@ public class PluginConfig {
     }
 
     public int getBatchChunkSize() {
-        return clamp(raw().getInt("api.batch-chunk-size", 5), 1, 20);
+        return clamp(raw().getInt("api.batch-chunk-size", 10), 1, 10);
     }
 
     public int getMaxCommandLength() {

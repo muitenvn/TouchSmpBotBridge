@@ -1,0 +1,246 @@
+# =========================================================
+# TouchSmpBotBridge v4.2.0 - Kits & Custom Give Config
+# Chinh sua xong go /bot reload trong game de ap dung ngay!
+# Dinh dang dong vat pham:
+#   "MATERIAL:SO_LUONG"
+#   "MATERIAL:SO_LUONG:ENCHANT=LEVEL,ENCHANT=LEVEL"
+# Ho tro day du vat pham/phu phep MC 1.21+ (MACE, WIND_CHARGE, DENSITY, BREACH, WIND_BURST)
+# tu dong bo qua an toan neu server chay phien ban cu hon.
+# =========================================================
+
+settings:
+  # Che do trao do mac dinh:
+  #   direct = cap thang vao tui do Bot (bot.getInventory()), do du tu roi nhe xuong chan Bot
+  #   drop   = tha do sinh ton tu nhien truoc mat Bot de Bot nhat
+  default-mode: "direct"
+  # So luong toi da cho 1 lan Custom Give
+  max-amount-per-give: 256
+  # Xac nhan them 1 buoc khi bat xoa do cu (tranh bam nham mat do tren dien thoai!)
+  confirm-before-clear: true
+  # Vat pham he thong bi chan trong Custom Give
+  blocked-materials:
+    - "BARRIER"
+    - "BEDROCK"
+    - "COMMAND_BLOCK"
+    - "CHAIN_COMMAND_BLOCK"
+    - "REPEATING_COMMAND_BLOCK"
+    - "STRUCTURE_BLOCK"
+    - "STRUCTURE_VOID"
+    - "JIGSAW"
+    - "SPAWNER"
+    - "LIGHT"
+
+# Danh sach vat pham pho bien cho Dropdown Custom Give (khong can go chu tren Bedrock!)
+quick-give-groups:
+  combat:
+    - "TOTEM_OF_UNDYING"
+    - "ENCHANTED_GOLDEN_APPLE"
+    - "GOLDEN_APPLE"
+    - "END_CRYSTAL"
+    - "OBSIDIAN"
+    - "RESPAWN_ANCHOR"
+    - "GLOWSTONE"
+    - "WIND_CHARGE"
+    - "FIREWORK_ROCKET"
+    - "ENDER_PEARL"
+    - "COBWEB"
+    - "ARROW"
+    - "MACE"
+  armor-tools:
+    - "NETHERITE_HELMET"
+    - "NETHERITE_CHESTPLATE"
+    - "NETHERITE_LEGGINGS"
+    - "NETHERITE_BOOTS"
+    - "NETHERITE_SWORD"
+    - "NETHERITE_AXE"
+    - "NETHERITE_PICKAXE"
+    - "NETHERITE_SHOVEL"
+    - "SHIELD"
+    - "ELYTRA"
+    - "BOW"
+    - "CROSSBOW"
+    - "TRIDENT"
+    - "SHEARS"
+  food-utility:
+    - "GOLDEN_CARROT"
+    - "COOKED_BEEF"
+    - "WATER_BUCKET"
+    - "POWDER_SNOW_BUCKET"
+    - "TORCH"
+    - "COBBLESTONE"
+    - "OAK_LOG"
+    - "EXPERIENCE_BOTTLE"
+
+# Cac goi Kit 1 cham (dong bo tu ban Java cu)
+kits:
+  pvp-full:
+    label: "&c&lKit PvP Full"
+    description: "&fGiáp Netherite + Vũ khí + 8 Totem + Combat/Tiếp tế"
+    icon: "textures/items/netherite_sword.png"
+    material: "NETHERITE_SWORD"
+    clear-first: false
+    auto-equip: true
+    items:
+      - "NETHERITE_HELMET:1:PROTECTION=4,UNBREAKING=3,MENDING=1,RESPIRATION=3,AQUA_AFFINITY=1"
+      - "NETHERITE_CHESTPLATE:1:PROTECTION=4,UNBREAKING=3,MENDING=1"
+      - "NETHERITE_LEGGINGS:1:PROTECTION=4,UNBREAKING=3,MENDING=1,SWIFT_SNEAK=3"
+      - "NETHERITE_BOOTS:1:PROTECTION=4,UNBREAKING=3,MENDING=1,FEATHER_FALLING=4,DEPTH_STRIDER=3"
+      - "ELYTRA:1:UNBREAKING=3,MENDING=1"
+      - "SHIELD:1:UNBREAKING=3,MENDING=1"
+      - "NETHERITE_SWORD:1:SHARPNESS=5,UNBREAKING=3,MENDING=1,SWEEPING_EDGE=3"
+      - "NETHERITE_AXE:1:SHARPNESS=5,EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "BOW:1:POWER=5,PUNCH=2,FLAME=1,INFINITY=1,UNBREAKING=3"
+      - "MACE:1:DENSITY=5,WIND_BURST=1,UNBREAKING=3,MENDING=1"
+      - "TOTEM_OF_UNDYING:8"
+      - "ENCHANTED_GOLDEN_APPLE:32"
+      - "GOLDEN_APPLE:64"
+      - "GOLDEN_CARROT:64"
+      - "END_CRYSTAL:64"
+      - "OBSIDIAN:64"
+      - "GLOWSTONE:64"
+      - "WIND_CHARGE:64"
+      - "FIREWORK_ROCKET:64"
+      - "ENDER_PEARL:16"
+      - "COBWEB:32"
+      - "WATER_BUCKET:1"
+      - "ARROW:64"
+
+  supply:
+    label: "&e&lKit Tiếp Tế"
+    description: "&f8 Totem • 32 Táo E • 64 Táo • 64 Cà rốt • Crystal • Obs • Pháo • 16 Pearl"
+    icon: "textures/items/apple_golden.png"
+    material: "ENCHANTED_GOLDEN_APPLE"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "TOTEM_OF_UNDYING:8"
+      - "ENCHANTED_GOLDEN_APPLE:32"
+      - "GOLDEN_APPLE:64"
+      - "GOLDEN_CARROT:64"
+      - "END_CRYSTAL:64"
+      - "OBSIDIAN:64"
+      - "FIREWORK_ROCKET:64"
+      - "ENDER_PEARL:16"
+
+  mining:
+    label: "&6&lKit Đào Mỏ"
+    description: "&fCúp • Rìu • Xẻng • Shield • 64 Gỗ/Cuội • 64 Đuốc • Nước • 16 Pearl • Cà rốt"
+    icon: "textures/items/diamond_pickaxe.png"
+    material: "NETHERITE_PICKAXE"
+    clear-first: false
+    auto-equip: true
+    items:
+      - "NETHERITE_PICKAXE:1:EFFICIENCY=5,UNBREAKING=3,FORTUNE=3,MENDING=1"
+      - "NETHERITE_AXE:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "NETHERITE_SHOVEL:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "SHIELD:1:UNBREAKING=3,MENDING=1"
+      - "OAK_LOG:64"
+      - "COBBLESTONE:64"
+      - "TORCH:64"
+      - "WATER_BUCKET:1"
+      - "ENDER_PEARL:16"
+      - "GOLDEN_CARROT:64"
+
+  armor:
+    label: "&b&lNhóm Giáp"
+    description: "&fFull Netherite phù phép • Shield • Elytra • 8 Totem"
+    icon: "textures/items/diamond_chestplate.png"
+    material: "NETHERITE_CHESTPLATE"
+    clear-first: false
+    auto-equip: true
+    items:
+      - "NETHERITE_HELMET:1:PROTECTION=4,UNBREAKING=3,MENDING=1,RESPIRATION=3,AQUA_AFFINITY=1"
+      - "NETHERITE_CHESTPLATE:1:PROTECTION=4,UNBREAKING=3,MENDING=1"
+      - "NETHERITE_LEGGINGS:1:PROTECTION=4,UNBREAKING=3,MENDING=1,SWIFT_SNEAK=3"
+      - "NETHERITE_BOOTS:1:PROTECTION=4,UNBREAKING=3,MENDING=1,FEATHER_FALLING=4,DEPTH_STRIDER=3"
+      - "SHIELD:1:UNBREAKING=3,MENDING=1"
+      - "ELYTRA:1:UNBREAKING=3,MENDING=1"
+      - "TOTEM_OF_UNDYING:8"
+
+  weapons:
+    label: "&c&lNhóm Vũ Khí"
+    description: "&fKiếm • Rìu • Cung • Nỏ • Đinh ba • Chùy Mace (1.21+) full phù phép"
+    icon: "textures/items/diamond_sword.png"
+    material: "NETHERITE_AXE"
+    clear-first: false
+    auto-equip: true
+    items:
+      - "NETHERITE_SWORD:1:SHARPNESS=5,UNBREAKING=3,MENDING=1,SWEEPING_EDGE=3,KNOCKBACK=1"
+      - "NETHERITE_AXE:1:SHARPNESS=5,EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "BOW:1:POWER=5,PUNCH=2,FLAME=1,INFINITY=1,UNBREAKING=3"
+      - "CROSSBOW:1:QUICK_CHARGE=3,MULTISHOT=1,UNBREAKING=3,MENDING=1"
+      - "TRIDENT:1:LOYALTY=3,IMPALING=5,CHANNELING=1,UNBREAKING=3,MENDING=1"
+      - "MACE:1:DENSITY=5,BREACH=4,WIND_BURST=1,UNBREAKING=3,MENDING=1"
+      - "ARROW:64"
+
+  combat:
+    label: "&d&lNhóm Combat"
+    description: "&f64 Obs • 64 Crystal • 64 Glowstone • 64 Wind Charge • 64 Pháo • 16 Pearl • 32 Tơ"
+    icon: "textures/items/end_crystal.png"
+    material: "END_CRYSTAL"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "OBSIDIAN:64"
+      - "END_CRYSTAL:64"
+      - "GLOWSTONE:64"
+      - "WIND_CHARGE:64"
+      - "FIREWORK_ROCKET:64"
+      - "ENDER_PEARL:16"
+      - "COBWEB:32"
+
+  mlg:
+    label: "&3&lNhóm MLG"
+    description: "&fWater Bucket • Powder Snow Bucket • 64 Đá • Cúp Netherite • Shears"
+    icon: "textures/items/bucket_water.png"
+    material: "WATER_BUCKET"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "WATER_BUCKET:1"
+      - "POWDER_SNOW_BUCKET:1"
+      - "COBBLESTONE:64"
+      - "NETHERITE_PICKAXE:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "SHEARS:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+
+  food:
+    label: "&6&lNhóm Thực Phẩm"
+    description: "&f32 Táo vàng phù phép • 64 Táo vàng • 64 Cà rốt vàng"
+    icon: "textures/items/carrot_golden.png"
+    material: "GOLDEN_CARROT"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "ENCHANTED_GOLDEN_APPLE:32"
+      - "GOLDEN_APPLE:64"
+      - "GOLDEN_CARROT:64"
+
+  quick-totem:
+    label: "&e&lCấp Nhanh: 8 Totem"
+    description: "&fBơm ngay 8 Totem of Undying"
+    icon: "textures/items/totem.png"
+    material: "TOTEM_OF_UNDYING"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "TOTEM_OF_UNDYING:8"
+
+  quick-firework:
+    label: "&f&lCấp Nhanh: 64 Firework Rocket"
+    description: "&fBơm ngay 64 pháo hoa bay Elytra"
+    icon: "textures/items/fireworks.png"
+    material: "FIREWORK_ROCKET"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "FIREWORK_ROCKET:64"
+
+  quick-crystal:
+    label: "&d&lCấp Nhanh: 64 End Crystal"
+    description: "&fBơm ngay 64 End Crystal"
+    icon: "textures/items/end_crystal.png"
+    material: "END_CRYSTAL"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "END_CRYSTAL:64"

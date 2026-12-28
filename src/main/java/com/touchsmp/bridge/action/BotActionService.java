@@ -140,7 +140,7 @@ public class BotActionService {
     public void togglePvpSkill(Player player, String skillId) {
         boolean current = api.getCachedState().isSkillEnabled(skillId);
         boolean next = !current;
-        api.getCachedState().pvpSkills.put(skillId, next);
+        api.getCachedState().setSkillEnabled(skillId, next);
         String cSkill = config.getMappedCommand("pvp_skill", "!caidat");
         api.sendCommand(player, cSkill + " " + skillId + " " + (next ? "on" : "off"));
     }
@@ -155,16 +155,58 @@ public class BotActionService {
     }
 
     public String getTpaCommand(Player player) {
-        String template = config.getMappedCommand("tpa", config.getMappedCommand("chat", "!chat") + " /tpa {player}");
+        String template = config.getMappedCommand("tpa", "!tpa {player}");
         return template.replace("{player}", player.getName());
     }
 
+    public String getTpaCommandFor(String targetName) {
+        String template = config.getMappedCommand("tpa", "!tpa {player}");
+        return template.replace("{player}", targetName);
+    }
+
     public String getTpAcceptCommand() {
-        return config.getMappedCommand("tpaccept", config.getMappedCommand("chat", "!chat") + " /tpaccept");
+        return config.getMappedCommand("tpaccept", "!tpaccept");
+    }
+
+    public String getTpDenyCommand() {
+        return config.getMappedCommand("tpdeny", "!tpdeny");
+    }
+
+    public String getTpCancelCommand() {
+        return config.getMappedCommand("tpcancel", "!tpcancel");
     }
 
     public String getSpawnCommand() {
         return config.getMappedCommand("spawn", config.getMappedCommand("chat", "!chat") + " /spawn");
+    }
+
+    public String getWalkDirCommand(String direction, int blocks) {
+        int safe = Math.max(2, Math.min(256, blocks));
+        return config.getMappedCommand("walk_dir", "!di") + " " + direction + " " + safe;
+    }
+
+    public String getOwnerAddCommand(String targetName) {
+        return config.getMappedCommand("owner_add", "!themchu") + " " + targetName;
+    }
+
+    public String getOwnerRemoveCommand(String targetName) {
+        return config.getMappedCommand("owner_remove", "!xoachu") + " " + targetName;
+    }
+
+    public String getSneakCommand() {
+        return config.getMappedCommand("sneak", "!ngoi");
+    }
+
+    public String getJumpCommand() {
+        return config.getMappedCommand("jump", "!nhay");
+    }
+
+    public String getBotQuitCommand() {
+        return config.getMappedCommand("bot_quit", "!thoat");
+    }
+
+    public String getSyncCommand() {
+        return config.getMappedCommand("sync", "!hud");
     }
 
     public List<QuickFarmEntry> getQuickFarms() {
