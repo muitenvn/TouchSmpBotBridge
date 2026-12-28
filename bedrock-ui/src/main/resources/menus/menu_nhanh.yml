@@ -1,0 +1,242 @@
+# =========================================================
+# TouchSmpBedrockUI - Menu mau: MENU NHANH (9 nut xen ke)
+# Bo cuc tren Bedrock (MCPE):
+#   - Nguoi thuong (8 nut):      2 - 4 - 2 (tu dong can doi, KHONG co o trong!)
+#   - Co quyen touchsmp.bot (9): 2 - 4 - 3 (hien them nut /bot!)
+# Ben Java Edition: giu nguyen Chest GUI truyen thong (36 o).
+# Khong dung emoji Unicode loi font PE — chi dung texture goc Bedrock.
+# Sua xong go: /tsui reload  (doi hang/cot thi go them /tsui pack)
+# =========================================================
+
+id: "menu_nhanh"
+# Lenh mo nhanh (neu zMenu da chiem /menu, doi thanh "menunhanh" hoac go /tsui open menu_nhanh)
+command: "menu"
+aliases:
+  - "lenh"
+  - "menunhanh"
+
+title: "&b&lMENU NHANH"
+subtitle: "&fChọn nhanh chức năng dịch chuyển & tiện ích server:"
+
+# bedrock | java | both
+platform: "both"
+
+# Khung nền & phong cách riêng cho menu này (có thể xóa để dùng mặc định trong config.yml)
+panel:
+  width: 274
+  height: 204
+  bg-color: "#181C24"
+  border-color: "#435375"
+  opacity: 0.94
+  row-gap: 5
+  padding: 6
+
+# Mã nhận diện ẩn (2 ký tự sau prefix §r§t§s§u§i) — mỗi menu nên khác nhau!
+flag: "m1"
+
+# Bố cục các hàng (rows) cho JSON UI Bedrock
+# Hỗ trợ:
+#   - row: height, gap, padding, offset_x, offset_y, align (center|left|right)
+#   - cell: button (id nút), width (px hoặc %), weight (tỉ lệ chiều rộng), height,
+#           offset_x, offset_y, icon-size, style (horizontal|vertical),
+#           bg-color, hover-color, pressed-color, border-color, opacity
+#   - hoặc spacer: width / weight (tạo khoảng trống lệch/xen kẽ tùy ý!)
+layout:
+  rows:
+    # Hàng 1: 2 nút lớn nổi bật (Nhà & Đặt Nhà)
+    - height: 42
+      gap: 6
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "homes"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 24
+          bg-color: "#253A52"
+          hover-color: "#365D87"
+          border-color: "#5789BD"
+        - button: "sethome"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 24
+          bg-color: "#25483A"
+          hover-color: "#337056"
+          border-color: "#56AD87"
+
+    # Hàng 2: 4 ô vuông nhỏ gọn (TPA, Đồng Ý, Từ Chối, RTP)
+    - height: 50
+      gap: 4
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "tpa"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#2B3245"
+          hover-color: "#3E4F75"
+          border-color: "#586E9E"
+        - button: "tpaccept"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#244032"
+          hover-color: "#31634A"
+          border-color: "#52A37A"
+        - button: "tpadeny"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#47262A"
+          hover-color: "#73373E"
+          border-color: "#B35B65"
+        - button: "rtp"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#3B2D52"
+          hover-color: "#5A4182"
+          border-color: "#8D6EC2"
+
+    # Hàng 3: 3 nút cân đối (Spawn, Back, và nút Bot ẩn với người thường qua permission touchsmp.bot)
+    # Nếu người chơi KHÔNG có quyền touchsmp.bot, plugin tự động vẽ hàng 3 với 2 nút chia đều 50% / 50%!
+    - height: 42
+      gap: 5
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "spawn"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#4A3A22"
+          hover-color: "#755A2F"
+          border-color: "#C4974D"
+        - button: "back"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#303542"
+          hover-color: "#474F63"
+          border-color: "#6C7894"
+        - button: "bot"
+          weight: 1.15
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#1F424A"
+          hover-color: "#2C6775"
+          border-color: "#4DB6CC"
+
+# Tùy chọn giao diện Chest GUI cho Java Edition
+java:
+  rows: 4
+  slots:
+    homes: 11
+    sethome: 15
+    tpa: 19
+    tpaccept: 21
+    tpadeny: 23
+    rtp: 25
+    spawn: 29
+    back: 31
+    bot: 33
+
+# Danh sách 9 nút chức năng (tương thích đúng lệnh có sẵn trên server)
+buttons:
+  - id: "homes"
+    label: "&e&lNhà Của Tôi"
+    subtext: "&f/homes"
+    icon: "textures/items/bed_red.png"
+    java-material: "RED_BED"
+    actions:
+      - "close"
+      - "player-command: homes"
+
+  - id: "sethome"
+    label: "&a&lĐặt Nhà"
+    subtext: "&f/sethome"
+    icon: "textures/items/compass_item.png"
+    java-material: "COMPASS"
+    actions:
+      - "close"
+      - "player-command: sethome"
+
+  - id: "tpa"
+    label: "&b&lTPA"
+    subtext: "&f/tpa"
+    icon: "textures/items/ender_pearl.png"
+    java-material: "ENDER_PEARL"
+    actions:
+      - "close"
+      - "player-command: tpa"
+
+  - id: "tpaccept"
+    label: "&a&lĐồng Ý"
+    subtext: "&f/tpaccept"
+    icon: "textures/items/emerald.png"
+    java-material: "EMERALD"
+    actions:
+      - "close"
+      - "player-command: tpaccept"
+
+  - id: "tpadeny"
+    label: "&c&lTừ Chối"
+    subtext: "&f/tpadeny"
+    icon: "textures/blocks/barrier.png"
+    java-material: "BARRIER"
+    actions:
+      - "close"
+      - "player-command: tpadeny"
+
+  - id: "rtp"
+    label: "&d&lRTP"
+    subtext: "&f/rtp"
+    icon: "textures/items/ender_eye.png"
+    java-material: "ENDER_EYE"
+    actions:
+      - "close"
+      - "player-command: rtp"
+
+  - id: "spawn"
+    label: "&6&lVề Spawn"
+    subtext: "&f/spawn"
+    icon: "textures/items/nether_star.png"
+    java-material: "NETHER_STAR"
+    actions:
+      - "close"
+      - "player-command: spawn"
+
+  - id: "back"
+    label: "&f&lQuay Lại"
+    subtext: "&f/back"
+    icon: "textures/items/arrow.png"
+    java-material: "ARROW"
+    actions:
+      - "close"
+      - "player-command: back"
+
+  - id: "bot"
+    label: "&b&lĐiều Khiển Bot"
+    subtext: "&f/bot"
+    icon: "textures/blocks/command_block.png"
+    java-material: "COMMAND_BLOCK"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot"

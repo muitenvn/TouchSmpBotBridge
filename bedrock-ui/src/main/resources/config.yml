@@ -1,0 +1,52 @@
+# =========================================================
+# TouchSmpBedrockUI v1.0.0 - Cau hinh chinh
+# Tuong thich: Paper 1.21.4 (Java 21) + Geyser 2.13.0 + Floodgate 2.2.5
+# KHONG dung NegiLib. Tu xuat file .mcpack chuan format_version 2.
+# =========================================================
+
+language: "vi"
+
+# Giao dien mac dinh neu file menu khong khai bao platform
+default-platform: "both"
+
+pack:
+  # Ten & mo ta hien thi trong danh sach Resource Pack cua Bedrock
+  name: "TouchSmpBedrockUI"
+  description: "Custom horizontal/grid server_form JSON UI pack for TouchSMP"
+  # Tu dong build file .mcpack khi khoi dong server
+  auto-build-on-start: true
+  # Tu dong chep file .mcpack vao plugins/Geyser-Spigot/packs/ (neu thu muc ton tai)
+  auto-copy-to-geyser: true
+  geyser-packs-folder: "../Geyser-Spigot/packs"
+  # Thu dang ky qua API cua Geyser 2.13.0 bang reflection (an toan: loi se tu fallback ve thu muc packs/)
+  try-geyser-api-register: true
+  # Ten file xuat ra
+  output-file: "TouchSmpBedrockUI.mcpack"
+  # Tu dong tang patch version [1, 0, N] moi khi chay /tsui pack de may khach PE tai lai cache moi
+  auto-bump-version: true
+  # Phien ban engine toi thieu (1.20.0 tuong thich tat ca may Bedrock 1.21.x)
+  min-engine-version: [1, 20, 0]
+  # Neu may khach PE khong tai pack, SimpleForm mac dinh van hien thi binh thuong (khong bao loi/vang game)
+  safe-fallback-strip-prefix: false
+
+# Chinh kich thuoc / phong cach mac dinh cho cac menu Bedrock (co the ghi de trong tung file menus/*.yml)
+defaults:
+  panel-width: 268
+  panel-height: 206
+  panel-bg-color: "#1B1E26"
+  panel-border-color: "#3A4256"
+  panel-opacity: 0.94
+  button-bg-color: "#2C3242"
+  button-hover-color: "#3D6299"
+  button-pressed-color: "#22406D"
+  button-border-color: "#525E7A"
+  button-opacity: 0.96
+  row-gap: 4
+  cell-gap: 4
+  icon-size: 20
+  # Mau mac dinh khi mo Chest GUI ben Java
+  java-filler-material: "GRAY_STAINED_GLASS_PANE"
+  # Neu mot nut bi an do thieu permission:
+  #   compact = loai nut khoi SimpleForm va tu chon layout variant (khong de o trong o ban vanilla!)
+  #   slot    = giu cho trong de khong lech vi tri (chi nen dung khi bat buoc pack)
+  permission-hide-mode: "compact"

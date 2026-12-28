@@ -3,9 +3,17 @@ name: Build & Release Server Plugin
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'bedrock-ui/**'
+      - 'client-fabric/**'
+      - '.github/workflows/build-ui.yml'
     tags: [ 'server-v*' ]
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'bedrock-ui/**'
+      - 'client-fabric/**'
+      - '.github/workflows/build-ui.yml'
   workflow_dispatch:
     inputs:
       release_tag:

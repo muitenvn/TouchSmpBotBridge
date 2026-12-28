@@ -1,0 +1,28 @@
+# =========================================================
+# TouchSmpBedrockUI v1.0.0 - English Language File (en.yml)
+# No Unicode emojis that render as broken boxes on PE.
+# =========================================================
+
+prefix: "&b[TSUI] &f"
+
+messages:
+  no-permission: "&cYou do not have permission to do that!"
+  player-only: "&eThis command can only be run by an in-game player."
+  player-not-found: "&cPlayer not found: &e{player}"
+  menu-not-found: "&cMenu not found: &e{menu}"
+  reloaded: "&aReloaded config, lang ({lang}) and &e{count} &amenu YAML files!"
+  pack-built: "&aBuilt Resource Pack: &e{file} &7(v{version}, {menus} menus, {variants} layouts)."
+  pack-copied-geyser: "&aAuto-copied to Geyser folder: &e{path}&a. &7(Run /geyser reload or restart; Bedrock clients receive it on reconnect.)"
+  pack-geyser-missing: "&eGeyser packs/ folder not found — copy &f{file} &emanually to &fplugins/Geyser-Spigot/packs/&e."
+  pack-api-registered: "&aRegistered pack through Geyser API!"
+  pack-api-fallback: "&7Skipped direct Geyser API registration ({reason}) — using .mcpack inside packs/ folder."
+  pack-failed: "&cFailed to build .mcpack: &f{error}"
+  menu-opened: "&aOpened menu &e{menu} &afor &f{player}&a."
+  menu-list-header: "&bLoaded menus ({count}):"
+  menu-list-item: "&7- &e{id} &7(cmd: &f/{command}&7, platform: &b{platform}&7, buttons: &a{buttons}&7)"
+  command-conflict: "&eCommand /{cmd} is already used by another plugin — still accessible via /tsui open {menu}."
+  floodgate-missing: "&eFloodgate not detected! Only Java Chest GUI is available."
+  usage: "&eUsage: /tsui <reload|pack|open <menu> [player]|list>"
+  bedrock-unsupported: "&eThis menu is only available on Java Edition."
+  java-unsupported: "&eThis menu is only available on Bedrock/MCPE."
+  close-button: "&c&lClose Menu"

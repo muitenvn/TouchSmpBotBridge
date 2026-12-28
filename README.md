@@ -1,45 +1,39 @@
-# TouchSmpBotBridge — Server Plugin `v4.4.0`
+# TouchSmpBotBridge — Hệ Sinh Thái 3 Bản Trong 1 Repo
 
-Plugin chạy **trên Server** (**Paper/Spigot 1.21.4 + GeyserMC + Floodgate**), cung cấp giao diện điều khiển Bot đồng bộ cho cả **Bedrock/MCPE (Cumulus Forms cảm ứng 1 chạm)** và **Java Edition (Chest GUI 54 ô trên Server)**, kết nối chuẩn **API v2** với **`muitenvn/b-tver`**.
+Repo tổng hợp **3 sản phẩm độc lập**, tách biệt rõ thư mục, tag Release, tên file JAR và workflow CI để **Auto-Updater không bao giờ nhầm bản**.
 
-## Phân biệt rõ 2 sản phẩm trong cùng repo
-
-| Sản phẩm | Chạy ở đâu | Tag Release | Tên file JAR | Workflow CI |
-|---|---|---|---|---|
-| **Server Plugin** *(bản hiện tại)* | Paper/Spigot 1.21.4 (phục vụ cả Bedrock Forms & Java Chest GUI) | `server-v*` (vd: `server-v4.4.0`) | `TouchSmpBotBridge-Server-<ver>.jar` | `.github/workflows/build-server.yml` |
-| **Java Client Mod** *(dự kiến sau)* | Minecraft Java thật (Fabric 1.21.4) | `client-v*` (vd: `client-v1.0.0`) | `TouchSmpBotBridge-Client-Fabric-<ver>.jar` | Workflow riêng (tách biệt) |
+| # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
+|---|---|---|---|---|---|---|
+| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.4.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
+| **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.0`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
+| **3** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java 1.21.4 (PC / PojavLauncher) | `client-v*` *(dự kiến sau)* | `TouchSmpBotBridge-Client-Fabric-<ver>.jar` | *(thêm sau)* |
 
 ---
 
-## Điểm mới trong `server-v4.4.0`
-
-### 1. Tự động gộp cấu hình không mất dữ liệu (Zero-Loss Config Auto-Migration)
-- Thêm **`config-version`** vào `config.yml`, `kits.yml`, `secrets.yml`, `lang/vi.yml`, `lang/en.yml`.
-- Mỗi khi nâng cấp bản mới:
-  1. **Tự sao lưu** file cũ vào `plugins/TouchSmpBotBridge/backups/` (giữ 5 bản gần nhất cho mỗi file).
-  2. **Tự chèn các key mới còn thiếu** và giữ nguyên 100% giá trị bạn đã tự sửa.
-  3. **Không động vào** `secrets.yml` (`mod-api-key`), `data.yml` (allow/block/UUID/Bot đang chọn), và không hồi sinh kit/farm/preset bạn đã xóa.
-  4. Nếu `secrets.yml` chưa có key mà `config.yml` cũ có `api.key`, tự chuyển sang `secrets.yml` an toàn.
-- **Sửa lỗi dự phòng ngôn ngữ:** `lang/en.yml` giờ tự fallback về `en.yml` gốc trong `.jar` (thay vì `vi.yml`).
-
-### 2. Server Auto-Updater an toàn (Repo Public — không cần token)
-- Chạy **bất đồng bộ (Async)**, lọc **duy nhất** tag **`server-v*`** và asset **`TouchSmpBotBridge-Server-*.jar`** (không bao giờ đụng tới Java Client Mod `client-v*`).
-- Kiểm tra **kích thước file**, **SHA-256 `digest`** từ GitHub Release, và kiểm tra cấu trúc ZIP/JAR có `plugin.yml` trước khi chuyển vào **`plugins/update/`**.
-- **Không ép restart:** bản mới tự kích hoạt vào lần tắt/bật server tiếp theo.
-- Lệnh quản lý: `/bot update` (kiểm tra & tự tải nếu `auto-download: true`), `/bot update download`, `/bot update status` (hỗ trợ cả Console).
-- Tùy chọn tắt/bật trong `config.yml` → `auto-update:`.
-
-### 3. Giữ nguyên toàn bộ tính năng `server-v4.3.0`
-- Đủ **74 lệnh `b-tver`** theo 5 nhóm (`commands-map`: 21 Di chuyển, 18 Thu thập/Farm/Sinh tồn, 13 Túi đồ/Giao nhận, 7 Chiến đấu/Hỗ trợ, 15 Điều khiển/Giao tiếp/Hệ thống).
+## 1. Bản điều khiển Bot trên Server (`server-v4.4.0`)
+- Kết nối chuẩn **API v2** với **`muitenvn/b-tver`** (xem [BACKEND_CONTRACT.md](BACKEND_CONTRACT.md)).
+- Đủ **74 lệnh** theo 5 nhóm (`config.yml` → `commands-map`: 21 Di chuyển, 18 Thu thập/Farm/Sinh tồn, 13 Túi đồ/Giao nhận, 7 Chiến đấu/Hỗ trợ, 15 Điều khiển/Giao tiếp/Hệ thống).
 - Đủ **11 Kit / gói nhanh** trong `kits.yml` (`direct` / `drop`, tự gửi `!macdo`, Custom Give 1 chạm cho Bedrock có xác nhận 2 bước).
 - **Whitelist tuyệt đối** (`whitelist-only: true`, chặn cả OP), chủ mặc định `Muitenvn` & `.Ngocmuiten`.
+- **Zero-Loss Config Auto-Migration:** tự sao lưu file cũ vào `backups/` và chèn key mới còn thiếu — **không bao giờ ghi đè** `secrets.yml`, `data.yml` hay kit/farm đã sửa.
+- **Server Auto-Updater an toàn (Repo Public):** chỉ lọc tag **`server-v*`** và **`TouchSmpBotBridge-Server-*.jar`**, kiểm SHA-256 + `plugin.yml`, tải sẵn vào `plugins/update/` và chờ lần restart sau (`/bot update [check|download|status]`).
 
-## Build (Termux + `proot-distro` Ubuntu & GitHub Actions)
+## 2. Bản làm UI ngang/lưới cho Bedrock trên Server (`ui-v1.0.0`)
+- Chi tiết đầy đủ: [bedrock-ui/README.md](bedrock-ui/README.md).
+- **KHÔNG dùng NegiLib** — tự xuất `.mcpack` chuẩn `format_version: 2` (`ui/server_form.json` + texture 9-slice siêu nhẹ `14 KB`).
+- **Java Edition** giữ nguyên Chest GUI truyền thống; **Bedrock (MCPE)** chuyển `SimpleForm` có cờ ẩn sang lưới/ngang/xen kẽ tùy biến hoàn toàn bằng YAML (`menus/*.yml`).
+- Menu mẫu **`menu_nhanh.yml`**: người thường (8 nút) thấy **`2 - 4 - 2`**, có quyền `touchsmp.bot` (9 nút) thấy **`2 - 4 - 3`** (hiện thêm nút `/bot`).
+- Lệnh nóng: `/tsui reload`, `/tsui pack`, `/tsui open <menu> [player]`, `/tsui list`.
+
+## 3. Bản điều khiển Bot trên Minecraft Java (Fabric — `client-fabric/`)
+- Đã chừa sẵn thư mục [client-fabric/](client-fabric/) với tag riêng `client-v*` — sẽ triển khai sau mà không ảnh hưởng 2 bản Server.
+
+## Build trên Termux + `proot-distro` Ubuntu (Java 17 bytecode)
 
 ```bash
 proot-distro login ubuntu
+# 1. Build Bot Controller Server Plugin
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge clean build
+# 2. Build Bedrock UI Plugin
+/opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/bedrock-ui clean build
 ```
-
-- Bytecode: **Java 17** (`spigot-api:1.20.4-R0.1-SNAPSHOT`, `floodgate:api:2.2.3-SNAPSHOT`), chạy tốt trên Paper/Spigot **1.21.4 (Java 21)**.
-- File xuất ra: **`build/libs/TouchSmpBotBridge-Server-4.4.0.jar`**.

@@ -1,0 +1,28 @@
+# =========================================================
+# TouchSmpBedrockUI v1.0.0 - Ngôn ngữ Tiếng Việt (vi.yml)
+# KHÔNG dùng emoji Unicode dễ lỗi ô vuông trên PE.
+# =========================================================
+
+prefix: "&b[TSUI] &f"
+
+messages:
+  no-permission: "&cBạn không có quyền thực hiện thao tác này!"
+  player-only: "&eLệnh này chỉ dành cho người chơi trong game."
+  player-not-found: "&cKhông tìm thấy người chơi: &e{player}"
+  menu-not-found: "&cKhông tìm thấy menu: &e{menu}"
+  reloaded: "&aĐã tải lại config, lang ({lang}) và &e{count} &amenu YAML!"
+  pack-built: "&aĐã xuất Resource Pack: &e{file} &7(v{version}, {menus} menu, {variants} layout)."
+  pack-copied-geyser: "&aĐã tự động chép vào thư mục Geyser: &e{path}&a. &7(Chạy /geyser reload hoặc restart server; người chơi PE vào lại sẽ nhận giao diện mới.)"
+  pack-geyser-missing: "&eKhông thấy thư mục Geyser packs/ — hãy chép thủ công &f{file} &evào &fplugins/Geyser-Spigot/packs/&e."
+  pack-api-registered: "&aĐã đăng ký pack qua Geyser API thành công!"
+  pack-api-fallback: "&7Bỏ qua đăng ký trực tiếp Geyser API ({reason}) — dùng file .mcpack trong thư mục packs/."
+  pack-failed: "&cLỗi khi tạo file .mcpack: &f{error}"
+  menu-opened: "&aĐã mở menu &e{menu} &acho &f{player}&a."
+  menu-list-header: "&bDanh sách menu hiện có ({count}):"
+  menu-list-item: "&7- &e{id} &7(lệnh: &f/{command}&7, nền tảng: &b{platform}&7, nút: &a{buttons}&7)"
+  command-conflict: "&eLệnh /{cmd} đang được plugin khác dùng — vẫn mở được bằng /tsui open {menu} hoặc đổi command/aliases trong YAML."
+  floodgate-missing: "&eKhông thấy Floodgate! Chỉ mở được giao diện Chest GUI bên Java."
+  usage: "&eCách dùng: /tsui <reload|pack|open <menu> [player]|list>"
+  bedrock-unsupported: "&eMenu này chỉ dành cho người chơi Java."
+  java-unsupported: "&eMenu này chỉ dành cho người chơi Bedrock/MCPE."
+  close-button: "&c&lĐóng Menu"
