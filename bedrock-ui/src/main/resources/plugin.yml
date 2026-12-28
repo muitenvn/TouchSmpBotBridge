@@ -1,5 +1,5 @@
 name: TouchSmpBedrockUI
-version: 1.0.0
+version: 1.0.1
 main: com.touchsmp.ui.TouchSmpBedrockUIPlugin
 api-version: '1.20'
 author: TouchSMP
@@ -18,7 +18,4 @@ commands:
 permissions:
   touchsmp.ui.admin:
     description: Allows /tsui reload, /tsui pack, and opening menus for other players
-    default: op
-  touchsmp.bot:
-    description: Allows viewing the /bot button in menu_nhanh (synced with TouchSmpBotBridge)
     default: op

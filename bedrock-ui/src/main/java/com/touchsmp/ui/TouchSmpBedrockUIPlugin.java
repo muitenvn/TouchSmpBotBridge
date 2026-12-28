@@ -42,7 +42,7 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
         this.actionExecutor = new ActionExecutor(this, langManager, this::openMenuById);
         this.menuRenderer = new MenuRenderer(pluginConfig, langManager, actionExecutor, floodgateEnabled);
         this.menuManager = new MenuManager(this, pluginConfig, langManager, menuRenderer::open);
-        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig);
+        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
         this.geyserBridge = new GeyserPackBridge(this, pluginConfig, langManager);
 
         this.menuManager.reload();
@@ -80,7 +80,7 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
         pluginConfig.reload();
         langManager.reload();
         menuManager.reload();
-        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig);
+        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
     }
 
     public BedrockPackGenerator.BuildResult rebuildPack(boolean manualTrigger) throws IOException {

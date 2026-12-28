@@ -42,15 +42,17 @@ public class BedrockPackGenerator {
             String packDescription,
             String outputFile,
             int[] minEngineVersion,
-            String permissionHideMode
+            String permissionHideMode,
+            String pluginVersion
     ) {
-        public static PackOptions fromConfig(PluginConfig cfg) {
+        public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion) {
             return new PackOptions(
                     cfg.getPackName(),
                     cfg.getPackDescription(),
                     cfg.getPackOutputFile(),
                     cfg.getMinEngineVersion(),
-                    cfg.getPermissionHideMode()
+                    cfg.getPermissionHideMode(),
+                    pluginVersion == null ? "" : pluginVersion.trim()
             );
         }
     }
@@ -61,7 +63,11 @@ public class BedrockPackGenerator {
     private final PackOptions options;
 
     public BedrockPackGenerator(File dataFolder, PluginConfig config) {
-        this(dataFolder, PackOptions.fromConfig(config));
+        this(dataFolder, PackOptions.fromConfig(config, ""));
+    }
+
+    public BedrockPackGenerator(File dataFolder, PluginConfig config, String pluginVersion) {
+        this(dataFolder, PackOptions.fromConfig(config, pluginVersion));
     }
 
     public BedrockPackGenerator(File dataFolder, PackOptions options) {
@@ -82,14 +88,24 @@ public class BedrockPackGenerator {
         if (isInvalidUuid(headerUuid)) headerUuid = UUID.randomUUID().toString();
         if (isInvalidUuid(moduleUuid) || moduleUuid.equals(headerUuid)) moduleUuid = UUID.randomUUID().toString();
 
+        String lastPluginVer = meta.getProperty("last-plugin-version", "");
+        boolean pluginUpgraded = !options.pluginVersion().isEmpty() && !options.pluginVersion().equals(lastPluginVer);
+
         int patch = parseInt(meta.getProperty("patch-version"), 0);
-        if (bumpVersion || patch <= 0) {
+        if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
+        }
+        // Guarantee v1.0.2+ when upgrading from older v1.0.1 cached packs
+        if (pluginUpgraded && patch < 2) {
+            patch = 2;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
         meta.setProperty("module-uuid", moduleUuid);
         meta.setProperty("patch-version", String.valueOf(patch));
+        if (!options.pluginVersion().isEmpty()) {
+            meta.setProperty("last-plugin-version", options.pluginVersion());
+        }
         saveMeta(meta);
 
         // Filter Bedrock-enabled menus
@@ -492,12 +508,13 @@ public class BedrockPackGenerator {
     }
 
     private JsonObject buildButtonCell(MenuCell cell, int collectionIndex, int widthPx, boolean hasIcon) {
-        // Outer wrapper pins exact slot size and supports per-button offset_x / offset_y
+        // Outer wrapper pins exact slot size and carries collection_index
         JsonObject holder = new JsonObject();
         holder.addProperty("type", "panel");
         holder.add("size", arr(widthPx, cell.height()));
         holder.addProperty("anchor_from", "center");
         holder.addProperty("anchor_to", "center");
+        holder.addProperty("collection_index", collectionIndex);
 
         JsonObject btn = new JsonObject();
         btn.addProperty("type", "button");
@@ -542,11 +559,13 @@ public class BedrockPackGenerator {
         bindings.add(visBind);
         btn.add("bindings", bindings);
 
+        // CRITICAL FIX for Bedrock 1.21+/1.26+:
+        // Place button content INSIDE each state (default, hover, pressed) with strictly higher layer!
+        // Sibling controls outside default/hover/pressed are ignored/hidden by Bedrock's button renderer.
         JsonArray btnControls = new JsonArray();
-        btnControls.add(named("default", buildButtonStateVisual(cell.bgColor(), cell.borderColor(), cell.opacity())));
-        btnControls.add(named("hover", buildButtonStateVisual(cell.hoverColor(), cell.borderColor(), 1.0)));
-        btnControls.add(named("pressed", buildButtonStateVisual(cell.pressedColor(), cell.borderColor(), 1.0)));
-        btnControls.add(named("content", buildButtonContent(cell, hasIcon)));
+        btnControls.add(named("default", buildButtonStateVisual(cell, cell.bgColor(), cell.borderColor(), cell.opacity(), collectionIndex, hasIcon, 0)));
+        btnControls.add(named("hover", buildButtonStateVisual(cell, cell.hoverColor(), cell.borderColor(), 1.0, collectionIndex, hasIcon, 0)));
+        btnControls.add(named("pressed", buildButtonStateVisual(cell, cell.pressedColor(), cell.borderColor(), 1.0, collectionIndex, hasIcon, 1)));
         btn.add("controls", btnControls);
 
         JsonArray hc = new JsonArray();
@@ -555,10 +574,19 @@ public class BedrockPackGenerator {
         return holder;
     }
 
-    private JsonObject buildButtonStateVisual(String fillHex, String borderHex, double opacity) {
+    private JsonObject buildButtonStateVisual(
+            MenuCell cell,
+            String fillHex,
+            String borderHex,
+            double opacity,
+            int collectionIndex,
+            boolean hasIcon,
+            int pressOffsetY
+    ) {
         JsonObject state = new JsonObject();
         state.addProperty("type", "panel");
         state.add("size", strArr("100%", "100%"));
+        state.addProperty("collection_index", collectionIndex);
         JsonArray c = new JsonArray();
 
         JsonObject fill = new JsonObject();
@@ -581,11 +609,13 @@ public class BedrockPackGenerator {
         border.addProperty("layer", 2);
         c.add(named("border", border));
 
+        c.add(named("content", buildButtonContent(cell, collectionIndex, hasIcon, pressOffsetY)));
+
         state.add("controls", c);
         return state;
     }
 
-    private JsonObject buildButtonContent(MenuCell cell, boolean hasIcon) {
+    private JsonObject buildButtonContent(MenuCell cell, int collectionIndex, boolean hasIcon, int pressOffsetY) {
         boolean vertical = "vertical".equals(cell.style());
         JsonObject stack = new JsonObject();
         stack.addProperty("type", "stack_panel");
@@ -593,7 +623,11 @@ public class BedrockPackGenerator {
         stack.addProperty("anchor_from", "center");
         stack.addProperty("anchor_to", "center");
         stack.add("size", vertical ? mixedArr("100% - 4px", "100%c") : mixedArr("100% - 8px", "100% - 4px"));
-        stack.addProperty("layer", 5);
+        if (pressOffsetY != 0) {
+            stack.add("offset", arr(0, pressOffsetY));
+        }
+        stack.addProperty("collection_index", collectionIndex);
+        stack.addProperty("layer", 6);
 
         JsonArray c = new JsonArray();
 
@@ -601,16 +635,17 @@ public class BedrockPackGenerator {
             JsonObject iconWrap = new JsonObject();
             iconWrap.addProperty("type", "panel");
             int iconSz = Math.max(12, Math.min(36, cell.iconSize()));
-            iconWrap.add("size", vertical ? mixedArr("100%", iconSz + 2) : arr(iconSz + 4, iconSz));
-            iconWrap.addProperty("anchor_from", vertical ? "top_middle" : "left_middle");
-            iconWrap.addProperty("anchor_to", vertical ? "top_middle" : "left_middle");
+            iconWrap.add("size", vertical ? mixedArr("100%", iconSz + 2) : mixedArr(iconSz + 4, "100%"));
+            iconWrap.addProperty("collection_index", collectionIndex);
+            iconWrap.addProperty("layer", 7);
 
             JsonObject img = new JsonObject();
             img.addProperty("type", "image");
             img.add("size", arr(iconSz, iconSz));
             img.addProperty("anchor_from", "center");
             img.addProperty("anchor_to", "center");
-            img.addProperty("layer", 6);
+            img.addProperty("collection_index", collectionIndex);
+            img.addProperty("layer", 8);
             JsonArray ib = new JsonArray();
             JsonObject bTex = new JsonObject();
             bTex.addProperty("binding_name", "#form_button_texture");
@@ -644,6 +679,8 @@ public class BedrockPackGenerator {
         JsonObject labelWrap = new JsonObject();
         labelWrap.addProperty("type", "panel");
         labelWrap.add("size", vertical ? mixedArr("100%", "100%c") : strArr("fill", "100%"));
+        labelWrap.addProperty("collection_index", collectionIndex);
+        labelWrap.addProperty("layer", 7);
 
         JsonObject label = new JsonObject();
         label.addProperty("type", "label");
@@ -652,9 +689,11 @@ public class BedrockPackGenerator {
         label.addProperty("anchor_from", vertical ? "center" : "left_middle");
         label.addProperty("anchor_to", vertical ? "center" : "left_middle");
         label.add("size", mixedArr("100%", "default"));
+        label.add("color", arrF(1.0, 1.0, 1.0));
         label.addProperty("shadow", true);
         label.addProperty("font_scale_factor", vertical ? 0.78 : 0.85);
-        label.addProperty("layer", 6);
+        label.addProperty("collection_index", collectionIndex);
+        label.addProperty("layer", 8);
         if (!vertical && hasIcon) {
             label.add("offset", arr(3, 0));
         }
