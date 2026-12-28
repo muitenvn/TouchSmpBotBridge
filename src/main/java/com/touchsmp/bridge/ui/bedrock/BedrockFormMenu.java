@@ -22,10 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Touch-first Floodgate Cumulus UI designed specifically for Bedrock/MCPE players:
- * - Zero typing required for Kits, Custom Give, Directional Walk, TPA, Mining, Live Settings & Owners
- * - Native Bedrock texture icons on the left of every button (no cluttered neon style)
- * - Emergency 1-tap Quick Menu on Sneak+Tap Remote
+ * Touch-first Floodgate Cumulus UI for Bedrock/MCPE (runs on Server Plugin, zero pack needed).
+ * Covers ALL 74 Bot commands across clean submenus + Server-Native Kits & Custom Give.
  */
 public class BedrockFormMenu {
     private final PluginConfig config;
@@ -57,13 +55,8 @@ public class BedrockFormMenu {
         this.onReload = onReload;
     }
 
-    private String cmd(String key, String fallback) {
-        return config.getMappedCommand(key, fallback);
-    }
-
-    private String icon(String key, String fallback) {
-        return config.getBedrockIcon(key, fallback);
-    }
+    private String cmd(String key, String fallback) { return config.getMappedCommand(key, fallback); }
+    private String icon(String key, String fallback) { return config.getBedrockIcon(key, fallback); }
 
     public void openMainMenu(Player player) {
         if (!guard.isAuthorized(player, true, "bedrock.main")) return;
@@ -91,10 +84,10 @@ public class BedrockFormMenu {
                 .button(lang.get("menus.main.btn-quick"), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
                 .button(lang.get("menus.main.btn-kits"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
                 .button(lang.get("menus.main.btn-tp"), FormImage.Type.PATH, icon("tp", "textures/items/ender_pearl.png"))
-                .button(lang.get("menus.main.btn-players"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
-                .button(lang.get("menus.main.btn-pvp"), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
                 .button(lang.get("menus.main.btn-mine"), FormImage.Type.PATH, icon("pickaxe", "textures/items/diamond_pickaxe.png"))
                 .button(lang.get("menus.main.btn-inv"), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button(lang.get("menus.main.btn-pvp"), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
+                .button(lang.get("menus.main.btn-players"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
                 .button(lang.get("menus.main.btn-chat"), FormImage.Type.PATH, icon("book", "textures/items/book_writable.png"))
                 .button(lang.get("menus.main.btn-power"), FormImage.Type.PATH, icon("redstone-torch", "textures/blocks/redstone_torch_on.png"))
                 .button(lang.get("menus.main.btn-security"), FormImage.Type.PATH, icon("name-tag", "textures/items/name_tag.png"))
@@ -106,30 +99,26 @@ public class BedrockFormMenu {
                     switch (resp.clickedButtonId()) {
                         case 0 -> openQuickMenu(player);
                         case 1 -> openKitsMenu(player);
-                        case 2 -> openTeleportMenu(player);
-                        case 3 -> openPlayerListMenu(player);
-                        case 4 -> openPvpMenu(player);
-                        case 5 -> openMineMenu(player);
-                        case 6 -> openInventoryMenu(player);
-                        case 7 -> openChatAndPresetsMenu(player);
+                        case 2 -> openMoveMenu(player);
+                        case 3 -> openGatherSurvivalMenu(player);
+                        case 4 -> openInventoryMenu(player);
+                        case 5 -> openCombatMenu(player);
+                        case 6 -> openPlayerListMenu(player);
+                        case 7 -> openSystemChatMenu(player);
                         case 8 -> openPowerMenu(player);
                         case 9 -> openSecurityMenu(player);
-                        case 10 -> {
-                            hud.toggle(player);
-                            showMainHub(player);
-                        }
+                        case 10 -> { hud.toggle(player); showMainHub(player); }
                         case 11 -> api.handshake(player, ok -> showMainHub(player));
                         default -> {}
                     }
                 })
                 .build();
-
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
     /** Emergency 1-tap menu (Sneak + Tap Remote on MCPE). */
     private void openQuickMenu(Player player) {
-        String cStop = cmd("stop", "!stop");
+        String cStop = cmd("stop", "!dung");
         String cResume = cmd("resume", "!tiep");
         String cGuard = cmd("guard", "!hove");
         String cCome = cmd("come", "!den");
@@ -142,7 +131,11 @@ public class BedrockFormMenu {
                 .title(lang.get("menus.quick.title"))
                 .content(lang.get("menus.quick.content"))
                 .button(lang.get("menus.quick.btn-stop", "cmd", cStop), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
+                .button(lang.get("menus.quick.btn-unstuck"), FormImage.Type.PATH, icon("slime", "textures/items/slimeball.png"))
                 .button(lang.get("menus.quick.btn-guard", "cmd", cGuard), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.quick.btn-totem"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.quick.btn-shield"), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"))
+                .button(lang.get("menus.quick.btn-retreat"), FormImage.Type.PATH, icon("feather", "textures/items/feather.png"))
                 .button(lang.get("menus.quick.btn-kit-totem"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
                 .button(lang.get("menus.quick.btn-kit-supply"), FormImage.Type.PATH, icon("apple-gold", "textures/items/apple_golden.png"))
                 .button(lang.get("menus.quick.btn-kit-pvp"), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
@@ -152,27 +145,29 @@ public class BedrockFormMenu {
                 .button(lang.get("menus.quick.btn-eat", "cmd", cEat), FormImage.Type.PATH, icon("apple-gold", "textures/items/apple_golden.png"))
                 .button(lang.get("menus.quick.btn-equip", "cmd", cEquip), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"))
                 .button(lang.get("menus.quick.btn-return", "cmd", cReturn), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button(lang.get("menus.quick.btn-respawn"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
                 .button(lang.get("menus.quick.btn-status", "cmd", cStatus), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
-                .button(lang.get("menus.quick.btn-sneak"), FormImage.Type.PATH, icon("clock", "textures/items/clock_item.png"))
-                .button(lang.get("menus.quick.btn-jump"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
                     switch (resp.clickedButtonId()) {
                         case 0 -> api.sendCommand(player, cStop);
-                        case 1 -> api.sendCommand(player, cGuard);
-                        case 2 -> kits.giveKit(player, "quick-totem");
-                        case 3 -> kits.giveKit(player, "supply");
-                        case 4 -> kits.giveKit(player, "pvp-full");
-                        case 5 -> actions.teleportBotToPlayer(player);
-                        case 6 -> api.sendCommand(player, cResume);
-                        case 7 -> api.sendCommand(player, cCome);
-                        case 8 -> api.sendCommand(player, cEat);
-                        case 9 -> api.sendCommand(player, cEquip);
-                        case 10 -> api.sendCommand(player, cReturn);
-                        case 11 -> api.sendCommand(player, cStatus);
-                        case 12 -> api.sendCommand(player, actions.getSneakCommand());
-                        case 13 -> api.sendCommand(player, actions.getJumpCommand());
+                        case 1 -> api.sendCommand(player, actions.getUnstuckCommand());
+                        case 2 -> api.sendCommand(player, cGuard);
+                        case 3 -> api.sendCommand(player, actions.getTotemCommand());
+                        case 4 -> api.sendCommand(player, actions.getShieldCommand("on"));
+                        case 5 -> api.sendCommand(player, actions.getRetreatCommand(24));
+                        case 6 -> kits.giveKit(player, "quick-totem");
+                        case 7 -> kits.giveKit(player, "supply");
+                        case 8 -> kits.giveKit(player, "pvp-full");
+                        case 9 -> actions.teleportBotToPlayer(player);
+                        case 10 -> api.sendCommand(player, cResume);
+                        case 11 -> api.sendCommand(player, cCome);
+                        case 12 -> api.sendCommand(player, cEat);
+                        case 13 -> api.sendCommand(player, cEquip);
+                        case 14 -> api.sendCommand(player, cReturn);
+                        case 15 -> api.sendCommand(player, actions.getRespawnCommand());
+                        case 16 -> api.sendCommand(player, cStatus);
                         default -> showMainHub(player);
                     }
                 })
@@ -180,7 +175,7 @@ public class BedrockFormMenu {
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    /** 1-tap Kit & Custom Give menu (zero typing needed on Bedrock). */
+    /** Server-Native Kits & Custom Give (11 kits + direct/drop + 2-step clear confirm). */
     private void openKitsMenu(Player player) {
         List<BotKitService.KitDefinition> kitList = kits.getKits();
         BotKitService.DeliveryMode mode = kits.getPlayerMode(player);
@@ -196,27 +191,19 @@ public class BedrockFormMenu {
                 .button(lang.get("kits.btn-toggle-equip", "state", eqLbl), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"));
 
         for (BotKitService.KitDefinition k : kitList) {
-            String text = k.description().isEmpty() ? k.label() : (k.label() + "\n" + k.description());
-            builder.button(text, FormImage.Type.PATH, k.icon());
+            builder.button(k.description().isEmpty() ? k.label() : (k.label() + "\n" + k.description()),
+                    FormImage.Type.PATH, k.icon());
         }
         builder.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
 
         builder.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
-            if (id == 0) {
-                openCustomGiveGroupMenu(player);
-            } else if (id == 1) {
-                kits.togglePlayerMode(player);
-                openKitsMenu(player);
-            } else if (id == 2) {
-                kits.togglePlayerAutoEquip(player);
-                openKitsMenu(player);
-            } else if (id >= 3 && id < 3 + kitList.size()) {
-                kits.giveKit(player, kitList.get(id - 3).id());
-            } else {
-                showMainHub(player);
-            }
+            if (id == 0) openCustomGiveGroupMenu(player);
+            else if (id == 1) { kits.togglePlayerMode(player); openKitsMenu(player); }
+            else if (id == 2) { kits.togglePlayerAutoEquip(player); openKitsMenu(player); }
+            else if (id >= 3 && id < 3 + kitList.size()) kits.giveKit(player, kitList.get(id - 3).id());
+            else showMainHub(player);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
@@ -224,11 +211,9 @@ public class BedrockFormMenu {
     private void openCustomGiveGroupMenu(Player player) {
         Map<String, List<String>> groups = kits.getQuickGroups();
         List<String> keys = new ArrayList<>(groups.keySet());
-
         SimpleForm.Builder builder = SimpleForm.builder()
                 .title(lang.get("kits.custom-title"))
                 .content(lang.get("kits.custom-group-content"));
-
         for (String key : keys) {
             String lbl = lang.getOrDefault("kits.groups." + key, "&e&l" + key.toUpperCase(Locale.ROOT));
             String tex = switch (key) {
@@ -240,18 +225,12 @@ public class BedrockFormMenu {
         }
         builder.button(lang.get("kits.btn-type-item"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));
         builder.button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
-
         builder.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
-            if (id >= 0 && id < keys.size()) {
-                String grp = keys.get(id);
-                openCustomGiveForm(player, groups.get(grp), false);
-            } else if (id == keys.size()) {
-                openCustomGiveForm(player, List.of("TOTEM_OF_UNDYING"), true);
-            } else {
-                openKitsMenu(player);
-            }
+            if (id >= 0 && id < keys.size()) openCustomGiveForm(player, groups.get(keys.get(id)), false);
+            else if (id == keys.size()) openCustomGiveForm(player, List.of("TOTEM_OF_UNDYING"), true);
+            else openKitsMenu(player);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
@@ -259,10 +238,8 @@ public class BedrockFormMenu {
     private void openCustomGiveForm(Player player, List<String> choices, boolean forceCustomInput) {
         List<String> amounts = Arrays.asList("1", "8", "16", "32", "64");
         CustomForm.Builder b = CustomForm.builder().title(lang.get("kits.custom-title"));
-        if (!forceCustomInput) {
-            b.dropdown(lang.get("kits.custom-dropdown-item"), choices, 0);
-        }
-        b.input(lang.get("kits.custom-input-item"), "VD: MACE, WIND_CHARGE", forceCustomInput ? "" : "");
+        if (!forceCustomInput) b.dropdown(lang.get("kits.custom-dropdown-item"), choices, 0);
+        b.input(lang.get("kits.custom-input-item"), "VD: MACE, WIND_CHARGE", "");
         b.dropdown(lang.get("kits.custom-dropdown-amount"), amounts, 4);
         b.toggle(lang.get("kits.custom-toggle-enchant"), false);
         b.toggle(lang.get("kits.custom-toggle-equip"), kits.isPlayerAutoEquip(player));
@@ -280,20 +257,14 @@ public class BedrockFormMenu {
             boolean clear = resp.asToggle(idx++);
             BotKitService.DeliveryMode mode = resp.asToggle(idx)
                     ? BotKitService.DeliveryMode.DROP : BotKitService.DeliveryMode.DIRECT;
-
             String finalMat = (typed != null && !typed.trim().isEmpty()) ? typed.trim() : selected;
-            if (clear && kits.isConfirmBeforeClear()) {
-                openClearConfirmForm(player, finalMat, amount, enchant, equip, mode);
-            } else {
-                kits.giveCustomItem(player, finalMat, amount, enchant, clear, equip, mode);
-            }
+            if (clear && kits.isConfirmBeforeClear()) openClearConfirmForm(player, finalMat, amount, enchant, equip, mode);
+            else kits.giveCustomItem(player, finalMat, amount, enchant, clear, equip, mode);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), b.build());
     }
 
-    private void openClearConfirmForm(
-            Player player, String mat, int amount, boolean enchant, boolean equip, BotKitService.DeliveryMode mode
-    ) {
+    private void openClearConfirmForm(Player player, String mat, int amount, boolean enchant, boolean equip, BotKitService.DeliveryMode mode) {
         SimpleForm form = SimpleForm.builder()
                 .title(lang.get("kits.confirm-clear-title"))
                 .content(lang.get("kits.confirm-clear-content", "bot", actions.getActiveBotName(), "item", mat, "amount", String.valueOf(amount)))
@@ -312,7 +283,10 @@ public class BedrockFormMenu {
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openTeleportMenu(Player player) {
+    // =========================================================================
+    // Group 1: Movement & Teleport (All 21 commands)
+    // =========================================================================
+    private void openMoveMenu(Player player) {
         String myCoords = actions.formatCoords(player.getLocation());
         Player botEntity = actions.findOnlineBot();
         String botStatus = (botEntity != null)
@@ -328,11 +302,19 @@ public class BedrockFormMenu {
                 .button(lang.get("menus.tp.btn-walk-dir"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
                 .button(lang.get("menus.tp.btn-walk", "cmd", cGoto, "coords", myCoords), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
                 .button(lang.get("menus.tp.btn-goto-input"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
-                .button(lang.get("menus.tp.btn-tpa-me", "player", player.getName()), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
-                .button(lang.get("menus.tp.btn-tpaccept"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
-                .button(lang.get("menus.tp.btn-tpdeny"), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
-                .button(lang.get("menus.tp.btn-tpcancel"), FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
+                .button(lang.get("menus.tp.btn-come", "cmd", cmd("come", "!den")), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.tp.btn-follow"), FormImage.Type.PATH, icon("name-tag", "textures/items/name_tag.png"))
+                .button(lang.get("menus.tp.btn-home-menu"), FormImage.Type.PATH, icon("bed", "textures/items/bed_red.png"))
+                .button(lang.get("menus.tp.btn-patrol-circle"), FormImage.Type.PATH, icon("clock", "textures/items/clock_item.png"))
+                .button(lang.get("menus.tp.btn-tpa-menu"), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
+                .button(lang.get("menus.tp.btn-unstuck"), FormImage.Type.PATH, icon("slime", "textures/items/slimeball.png"))
+                .button(lang.get("menus.tp.btn-back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .button(lang.get("menus.tp.btn-look"), FormImage.Type.PATH, icon("tp-eye", "textures/items/ender_eye.png"))
+                .button(lang.get("menus.tp.btn-sprint"), FormImage.Type.PATH, icon("feather", "textures/items/feather.png"))
+                .button(lang.get("menus.tp.btn-sneak-jump"), FormImage.Type.PATH, icon("slime", "textures/items/slimeball.png"))
+                .button(lang.get("menus.tp.btn-pos"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
                 .button(lang.get("menus.tp.btn-spawn"), FormImage.Type.PATH, icon("redstone-torch", "textures/blocks/redstone_torch_on.png"))
+                .button(lang.get("menus.tp.btn-warp"), FormImage.Type.PATH, icon("book", "textures/items/book_writable.png"))
                 .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
@@ -342,12 +324,82 @@ public class BedrockFormMenu {
                         case 2 -> openWalkDirForm(player);
                         case 3 -> api.sendCommand(player, cGoto + " " + myCoords);
                         case 4 -> openGotoForm(player, myCoords);
-                        case 5 -> api.sendCommand(player, actions.getTpaCommand(player));
-                        case 6 -> api.sendCommand(player, actions.getTpAcceptCommand());
-                        case 7 -> api.sendCommand(player, actions.getTpDenyCommand());
-                        case 8 -> api.sendCommand(player, actions.getTpCancelCommand());
-                        case 9 -> api.sendCommand(player, actions.getSpawnCommand());
+                        case 5 -> api.sendCommand(player, cmd("come", "!den") + " " + player.getName());
+                        case 6 -> openFollowForm(player);
+                        case 7 -> openHomeMenu(player);
+                        case 8 -> openPatrolCircleForm(player);
+                        case 9 -> openTpaMenu(player);
+                        case 10 -> api.sendCommand(player, actions.getUnstuckCommand());
+                        case 11 -> api.sendCommand(player, actions.getBackCommand());
+                        case 12 -> openLookForm(player);
+                        case 13 -> openToggleForm(player, "Sprint (!sprint)", "sprint");
+                        case 14 -> openPoseMenu(player);
+                        case 15 -> api.sendCommand(player, actions.getPosCommand());
+                        case 16 -> api.sendCommand(player, actions.getSpawnCommand());
+                        case 17 -> openSingleInputForm(player, lang.get("menus.tp.btn-warp"), "Warp:", "spawn",
+                                val -> api.sendCommand(player, actions.getWarpCommand(val)));
                         default -> showMainHub(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openHomeMenu(Player player) {
+        SimpleForm form = SimpleForm.builder()
+                .title(lang.get("menus.tp.home-title"))
+                .button(lang.get("menus.tp.btn-sethome"), FormImage.Type.PATH, icon("bed", "textures/items/bed_red.png"))
+                .button(lang.get("menus.tp.btn-home-go"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.tp.btn-home-named"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, actions.getSetHomeCommand());
+                        case 1 -> api.sendCommand(player, actions.getHomeCommand(null));
+                        case 2 -> openSingleInputForm(player, lang.get("menus.tp.home-title"), "Home name:", "base",
+                                val -> api.sendCommand(player, actions.getHomeCommand(val)));
+                        default -> openMoveMenu(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openTpaMenu(Player player) {
+        SimpleForm form = SimpleForm.builder()
+                .title("TPA (!tpa / !tpaccept / !tpdeny / !tpcancel)")
+                .button(lang.get("menus.tp.btn-tpa-me", "player", player.getName()), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
+                .button(lang.get("menus.tp.btn-tpaccept"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.tp.btn-tpdeny"), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
+                .button(lang.get("menus.tp.btn-tpcancel"), FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, actions.getTpaCommand(player));
+                        case 1 -> api.sendCommand(player, actions.getTpAcceptCommand());
+                        case 2 -> api.sendCommand(player, actions.getTpDenyCommand());
+                        case 3 -> api.sendCommand(player, actions.getTpCancelCommand());
+                        default -> openMoveMenu(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openPoseMenu(Player player) {
+        SimpleForm form = SimpleForm.builder()
+                .title("!ngoi / !nhay")
+                .button(lang.get("menus.quick.btn-sneak"), FormImage.Type.PATH, icon("clock", "textures/items/clock_item.png"))
+                .button(lang.get("menus.quick.btn-jump"), FormImage.Type.PATH, icon("slime", "textures/items/slimeball.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, actions.getSneakCommand());
+                        case 1 -> api.sendCommand(player, actions.getJumpCommand());
+                        default -> openMoveMenu(player);
                     }
                 })
                 .build();
@@ -356,110 +408,408 @@ public class BedrockFormMenu {
 
     private void openWalkDirForm(Player player) {
         List<String> dirs = Arrays.asList("bac", "nam", "dong", "tay");
-        List<String> labels = Arrays.asList(
-                lang.get("menus.tp.dir-north"),
-                lang.get("menus.tp.dir-south"),
-                lang.get("menus.tp.dir-east"),
-                lang.get("menus.tp.dir-west")
-        );
+        List<String> labels = Arrays.asList(lang.get("menus.tp.dir-north"), lang.get("menus.tp.dir-south"), lang.get("menus.tp.dir-east"), lang.get("menus.tp.dir-west"));
         CustomForm form = CustomForm.builder()
                 .title(lang.get("menus.tp.dir-form-title"))
                 .dropdown(lang.get("menus.tp.dir-dropdown"), labels, 0)
                 .slider(lang.get("menus.tp.dir-slider"), 2, 128, 2, 24)
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    String dir = dirs.get(resp.asDropdown(0));
-                    int dist = Math.round(resp.asSlider(1));
-                    api.sendCommand(player, actions.getWalkDirCommand(dir, dist));
+                    api.sendCommand(player, actions.getWalkDirCommand(dirs.get(resp.asDropdown(0)), Math.round(resp.asSlider(1))));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openFollowForm(Player player) {
+        SimpleForm form = SimpleForm.builder()
+                .title("!follow")
+                .button("&a&lFollow Me (" + player.getName() + ")", FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button("&e&lPick Online Player", FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button("&c&lStop Following (!follow off)", FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, actions.getFollowCommand(player.getName()));
+                        case 1 -> openPlayerListMenu(player);
+                        case 2 -> api.sendCommand(player, actions.getFollowCommand("off"));
+                        default -> openMoveMenu(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openPatrolCircleForm(Player player) {
+        List<String> modes = Arrays.asList("patrol", "patrol_off", "circle", "circle_off");
+        List<String> labels = Arrays.asList("Tuần tra (!patrol <r>)", "Tắt tuần tra (!patrol off)", "Đi vòng tròn (!circle <r>)", "Tắt vòng tròn (!circle off)");
+        CustomForm form = CustomForm.builder()
+                .title("!patrol / !circle")
+                .dropdown("Chế độ:", labels, 0)
+                .slider("Bán kính (block):", 4, 48, 2, 12)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String m = modes.get(resp.asDropdown(0));
+                    int r = Math.round(resp.asSlider(1));
+                    switch (m) {
+                        case "patrol" -> api.sendCommand(player, actions.getPatrolCommand(String.valueOf(r)));
+                        case "patrol_off" -> api.sendCommand(player, actions.getPatrolCommand("off"));
+                        case "circle" -> api.sendCommand(player, actions.getCircleCommand(String.valueOf(r)));
+                        default -> api.sendCommand(player, actions.getCircleCommand("off"));
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openLookForm(Player player) {
+        List<String> dirs = Arrays.asList("bac", "nam", "dong", "tay", player.getName());
+        List<String> labels = Arrays.asList(lang.get("menus.tp.dir-north"), lang.get("menus.tp.dir-south"), lang.get("menus.tp.dir-east"), lang.get("menus.tp.dir-west"), "Nhìn tôi (" + player.getName() + ")");
+        CustomForm form = CustomForm.builder()
+                .title("!look")
+                .dropdown("Hướng / mục tiêu:", labels, 4)
+                .input("Hoặc nhập tọa độ / tên người chơi:", "VD: 100 64 -20", "")
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String custom = resp.asInput(1);
+                    String target = (custom != null && !custom.trim().isEmpty()) ? custom.trim() : dirs.get(resp.asDropdown(0));
+                    api.sendCommand(player, actions.getLookCommand(target));
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
     private void openGotoForm(Player player, String defaultCoords) {
-        String cGoto = cmd("goto", "!goto");
+        openSingleInputForm(player, lang.get("menus.tp.goto-form-title"), lang.get("menus.tp.goto-form-label"), defaultCoords,
+                coords -> api.sendCommand(player, cmd("goto", "!goto") + " " + coords));
+    }
+
+    // =========================================================================
+    // Group 2: Gather, Farm & Survival (All 18 commands)
+    // =========================================================================
+    private void openGatherSurvivalMenu(Player player) {
+        List<BotActionService.QuickFarmEntry> farms = actions.getQuickFarms();
+        SimpleForm.Builder b = SimpleForm.builder()
+                .title(lang.get("menus.mine.title"))
+                .content(lang.get("menus.mine.content"))
+                .button(lang.get("menus.mine.btn-custom"), FormImage.Type.PATH, icon("pickaxe", "textures/items/diamond_pickaxe.png"))
+                .button(lang.get("menus.gather.btn-chop"), FormImage.Type.PATH, icon("axe", "textures/items/iron_axe.png"))
+                .button(lang.get("menus.gather.btn-farm"), FormImage.Type.PATH, icon("wheat", "textures/items/wheat.png"))
+                .button(lang.get("menus.gather.btn-plant"), FormImage.Type.PATH, icon("seeds", "textures/items/seeds_wheat.png"))
+                .button(lang.get("menus.gather.btn-hunt"), FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"))
+                .button(lang.get("menus.gather.btn-fish"), FormImage.Type.PATH, icon("fishing-rod", "textures/items/fishing_rod_uncast.png"))
+                .button(lang.get("menus.gather.btn-pickup"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.gather.btn-craft"), FormImage.Type.PATH, icon("crafting-table", "textures/blocks/crafting_table_front.png"))
+                .button(lang.get("menus.gather.btn-smelt"), FormImage.Type.PATH, icon("furnace", "textures/blocks/furnace_front_off.png"))
+                .button(lang.get("menus.gather.btn-tunnel"), FormImage.Type.PATH, icon("pickaxe", "textures/items/diamond_pickaxe.png"))
+                .button(lang.get("menus.gather.btn-pillar"), FormImage.Type.PATH, icon("cobblestone", "textures/blocks/cobblestone.png"))
+                .button(lang.get("menus.gather.btn-scan"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.gather.btn-use"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
+                .button(lang.get("menus.gather.btn-sleep"), FormImage.Type.PATH, icon("bed", "textures/items/bed_red.png"))
+                .button(lang.get("menus.gather.btn-respawn"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.gather.btn-afk"), FormImage.Type.PATH, icon("clock", "textures/items/clock_item.png"))
+                .button(lang.get("menus.gather.btn-attack-mob"), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
+                .button(lang.get("menus.gather.btn-wander"), FormImage.Type.PATH, icon("feather", "textures/items/feather.png"));
+
+        for (BotActionService.QuickFarmEntry f : farms) {
+            b.button(f.label() + "\n§f" + f.command(), FormImage.Type.PATH, f.icon());
+        }
+        b.button(lang.get("menus.mine.btn-return", "cmd", cmd("return_home", "!ve")), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"));
+        b.button(lang.get("menus.mine.btn-cancel", "cmd", cmd("cancel_task", "!dung")), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"));
+        b.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
+
+        b.validResultHandler(resp -> {
+            if (!guard.isAuthorized(player)) return;
+            int id = resp.clickedButtonId();
+            if (id < 18) {
+                switch (id) {
+                    case 0 -> openMineForm(player);
+                    case 1 -> openChopForm(player);
+                    case 2 -> openFarmForm(player);
+                    case 3 -> openSingleInputForm(player, "!plant", "Loại hạt / số lượng (bỏ trống = tự động):", "",
+                            val -> api.sendCommand(player, actions.getPlantCommand(val)), true);
+                    case 4 -> openHuntForm(player);
+                    case 5 -> openToggleForm(player, "Câu cá (!fish)", "fish");
+                    case 6 -> openSliderForm(player, "!pickup", "Bán kính nhặt đồ (block):", 2, 48, 16,
+                            r -> api.sendCommand(player, actions.getPickupCommand(r)));
+                    case 7 -> openItemCountForm(player, "!craft", "craft");
+                    case 8 -> openItemCountForm(player, "!smelt", "smelt");
+                    case 9 -> openTunnelForm(player);
+                    case 10 -> openSliderForm(player, "!pillar", "Chiều cao leo (!pillar):", 1, 16, 3,
+                            h -> api.sendCommand(player, actions.getPillarCommand(h)));
+                    case 11 -> openScanForm(player);
+                    case 12 -> openSingleInputForm(player, "!use", "Tọa độ X Y Z (bỏ trống = dùng tay/trước mặt):", "",
+                            val -> api.sendCommand(player, actions.getUseCommand(val)), true);
+                    case 13 -> api.sendCommand(player, actions.getSleepCommand());
+                    case 14 -> api.sendCommand(player, actions.getRespawnCommand());
+                    case 15 -> openToggleForm(player, "AFK An Toàn (!afk)", "afk");
+                    case 16 -> openToggleForm(player, "Tự Đánh Quái (!attack_mob)", "attack_mob");
+                    case 17 -> openToggleForm(player, "Tự Lang Thang (!wander)", "wander");
+                }
+                return;
+            }
+            int fIdx = id - 18;
+            if (fIdx < farms.size()) api.sendCommand(player, farms.get(fIdx).command());
+            else if (fIdx == farms.size()) api.sendCommand(player, cmd("return_home", "!ve"));
+            else if (fIdx == farms.size() + 1) api.sendCommand(player, cmd("cancel_task", "!dung"));
+            else showMainHub(player);
+        });
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), b.build());
+    }
+
+    private void openMineForm(Player player) {
+        List<String> blocks = config.getMiningBlocks();
+        List<String> counts = new ArrayList<>(config.getMiningCounts());
+        counts.add(0, lang.get("menus.mine.unlimited-label"));
+        String cMine = cmd("mine", "!dao");
         CustomForm form = CustomForm.builder()
-                .title(lang.get("menus.tp.goto-form-title"))
-                .input(lang.get("menus.tp.goto-form-label"), "120 64 -45", defaultCoords)
+                .title(lang.get("menus.mine.form-title"))
+                .dropdown(lang.get("menus.mine.form-dropdown-block"), blocks, 0)
+                .input(lang.get("menus.mine.form-input-block"), lang.get("menus.mine.form-input-placeholder"), "")
+                .dropdown(lang.get("menus.mine.form-dropdown-count"), counts, Math.min(2, counts.size() - 1))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    String coords = resp.asInput(0);
-                    if (coords != null && !coords.trim().isEmpty()) {
-                        api.sendCommand(player, cGoto + " " + coords.trim());
-                    }
+                    String custom = resp.asInput(1);
+                    String block = (custom != null && !custom.trim().isEmpty()) ? custom.trim() : blocks.get(resp.asDropdown(0));
+                    int idx = resp.asDropdown(2);
+                    api.sendCommand(player, idx == 0 ? (cMine + " " + block) : (cMine + " " + block + " " + counts.get(idx)));
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openPlayerListMenu(Player player) {
-        List<Player> targets = actions.getOnlineTargetPlayers();
-        SimpleForm.Builder builder = SimpleForm.builder()
-                .title(lang.get("menus.players.title"))
-                .content(lang.get("menus.players.content", "count", String.valueOf(targets.size())));
-
-        for (Player target : targets) {
-            String pos = actions.formatCoords(target.getLocation());
-            builder.button(lang.get("menus.players.item-format", "player", target.getName(), "coords", pos),
-                    FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"));
-        }
-        builder.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
-
-        builder.validResultHandler(resp -> {
-            if (!guard.isAuthorized(player)) return;
-            int id = resp.clickedButtonId();
-            if (id >= 0 && id < targets.size()) {
-                Player chosen = targets.get(id);
-                if (chosen.isOnline()) openPlayerActionMenu(player, chosen);
-                else player.sendMessage(lang.msg("player-offline"));
-            } else {
-                showMainHub(player);
-            }
-        });
-        FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
+    private void openChopForm(Player player) {
+        List<String> logs = Arrays.asList("auto", "oak_log", "spruce_log", "birch_log", "jungle_log", "acacia_log", "dark_oak_log");
+        List<String> counts = Arrays.asList("", "16", "32", "64", "128");
+        CustomForm form = CustomForm.builder()
+                .title("!chop")
+                .dropdown("Loại gỗ:", logs, 0)
+                .dropdown("Số lượng (trống = mặc định):", Arrays.asList("Mặc định", "16", "32", "64", "128"), 0)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String l = resp.asDropdown(0) == 0 ? null : logs.get(resp.asDropdown(0));
+                    String cnt = counts.get(resp.asDropdown(1));
+                    api.sendCommand(player, actions.getChopCommand(l, cnt));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openPlayerActionMenu(Player player, Player target) {
-        String coords = actions.formatCoords(target.getLocation());
-        String attackName = actions.formatTargetForAttack(target);
-        String guardName = actions.formatTargetForGuard(target);
-        String cAttack = cmd("attack", "!danh");
-        String cGuard = cmd("guard", "!hove");
-        String cGoto = cmd("goto", "!goto");
-        String cReturn = cmd("return_home", "!ve");
+    private void openFarmForm(Player player) {
+        List<String> crops = Arrays.asList("", "wheat", "carrots", "potatoes", "beetroots", "sugar_cane", "nether_wart");
+        CustomForm form = CustomForm.builder()
+                .title("!farm")
+                .dropdown("Nông sản:", Arrays.asList("Tự động", "wheat", "carrots", "potatoes", "beetroots", "sugar_cane", "nether_wart"), 0)
+                .input("Hoặc mã block / số lượng:", "VD: 64", "")
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String crop = crops.get(resp.asDropdown(0));
+                    String extra = resp.asInput(1);
+                    api.sendCommand(player, actions.getFarmCommand(crop, extra));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openHuntForm(Player player) {
+        List<String> mobs = Arrays.asList("hostile", "zombie", "skeleton", "creeper", "spider", "cow", "pig", "sheep", "chicken", "off");
+        CustomForm form = CustomForm.builder()
+                .title("!hunt")
+                .dropdown("Mục tiêu săn:", mobs, 0)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    api.sendCommand(player, actions.getHuntCommand(mobs.get(resp.asDropdown(0))));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openTunnelForm(Player player) {
+        List<String> dirs = Arrays.asList("bac", "nam", "dong", "tay");
+        CustomForm form = CustomForm.builder()
+                .title("!tunnel (1x2)")
+                .dropdown(lang.get("menus.tp.dir-dropdown"), Arrays.asList(lang.get("menus.tp.dir-north"), lang.get("menus.tp.dir-south"), lang.get("menus.tp.dir-east"), lang.get("menus.tp.dir-west")), 0)
+                .slider("Độ dài hầm (block):", 2, 64, 2, 16)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    api.sendCommand(player, actions.getTunnelCommand(dirs.get(resp.asDropdown(0)), Math.round(resp.asSlider(1))));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openScanForm(Player player) {
+        List<String> blocks = config.getMiningBlocks();
+        CustomForm form = CustomForm.builder()
+                .title("!scan")
+                .dropdown("Chọn khối cần quét:", blocks, 0)
+                .input("Hoặc nhập mã khối khác:", "diamond_ore", "")
+                .slider("Bán kính quét:", 8, 64, 4, 24)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String custom = resp.asInput(1);
+                    String block = (custom != null && !custom.trim().isEmpty()) ? custom.trim() : blocks.get(resp.asDropdown(0));
+                    api.sendCommand(player, actions.getScanCommand(block, Math.round(resp.asSlider(2))));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openItemCountForm(Player player, String title, String type) {
+        CustomForm form = CustomForm.builder()
+                .title(title)
+                .input("Mã vật phẩm:", type.equals("smelt") ? "iron_ore / raw_beef" : "torch / oak_planks", "")
+                .input("Số lượng (tùy chọn):", "16", "")
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String item = resp.asInput(0);
+                    String cnt = resp.asInput(1);
+                    if (item == null || item.trim().isEmpty()) return;
+                    String cmdStr = switch (type) {
+                        case "smelt" -> actions.getSmeltCommand(item, cnt);
+                        case "craft" -> actions.getCraftCommand(item, cnt);
+                        default -> actions.getTakeCommand(item, cnt);
+                    };
+                    api.sendCommand(player, cmdStr);
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    // =========================================================================
+    // Group 3: Inventory & Delivery (All 13 commands + Server Kit/Inv)
+    // =========================================================================
+    private void openInventoryMenu(Player player) {
+        String cEquip = cmd("equip", "!macdo");
+        String cEat = cmd("eat", "!an");
+        String cInv = cmd("inventory", "!tui");
         String cDrop = cmd("drop", "!vutdo");
+        String cStore = cmd("store", "!catdo");
+        String cReturn = cmd("return_home", "!ve");
 
         SimpleForm form = SimpleForm.builder()
-                .title(lang.get("menus.players.action-title", "player", target.getName()))
-                .content(lang.get("menus.players.action-content", "player", target.getName(), "coords", coords))
-                .button(lang.get("menus.players.btn-attack", "cmd", cAttack, "player", attackName), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
-                .button(lang.get("menus.players.btn-guard", "cmd", cGuard, "clean_player", guardName), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
-                .button(lang.get("menus.players.btn-deliver", "cmd", cReturn, "player", guardName), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
-                .button(lang.get("menus.players.btn-dump", "cmd", cDrop, "player", guardName), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
-                .button(lang.get("menus.players.btn-tpa-target", "player", target.getName()), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
-                .button(lang.get("menus.players.btn-walk", "cmd", cGoto, "coords", coords), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
-                .button(lang.get("menus.players.btn-tp"), FormImage.Type.PATH, icon("tp", "textures/items/ender_pearl.png"))
-                .button(lang.get("menus.players.btn-add-owner", "player", guardName), FormImage.Type.PATH, icon("name-tag", "textures/items/name_tag.png"))
-                .button(lang.get("menus.players.btn-other"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .title(lang.get("menus.inv.title"))
+                .content(lang.get("menus.inv.content"))
+                .button(lang.get("menus.inv.btn-kits"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.inv.btn-open"), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button(lang.get("menus.inv.btn-equip", "cmd", cEquip), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"))
+                .button(lang.get("menus.inv.btn-eat", "cmd", cEat), FormImage.Type.PATH, icon("apple-gold", "textures/items/apple_golden.png"))
+                .button(lang.get("menus.inv.btn-totem"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.inv.btn-swap"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .button(lang.get("menus.inv.btn-hotbar"), FormImage.Type.PATH, icon("clock", "textures/items/clock_item.png"))
+                .button(lang.get("menus.inv.btn-hold"), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
+                .button(lang.get("menus.inv.btn-sort"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.inv.btn-report", "cmd", cInv), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
+                .button(lang.get("menus.inv.btn-return", "cmd", cReturn), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.inv.btn-drop", "cmd", cDrop), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
+                .button(lang.get("menus.inv.btn-store", "cmd", cStore), FormImage.Type.PATH, icon("cobblestone", "textures/blocks/cobblestone.png"))
+                .button(lang.get("menus.inv.btn-take"), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button(lang.get("menus.inv.btn-bot-give"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
                     switch (resp.clickedButtonId()) {
-                        case 0 -> api.sendCommand(player, cAttack + " " + attackName);
-                        case 1 -> api.sendCommand(player, cGuard + " on " + guardName);
-                        case 2 -> api.sendCommand(player, cReturn + " " + guardName);
-                        case 3 -> api.sendCommand(player, cDrop + " " + guardName);
-                        case 4 -> api.sendCommand(player, actions.getTpaCommandFor(target.getName()));
-                        case 5 -> api.sendCommand(player, cGoto + " " + coords);
-                        case 6 -> actions.teleportBotToTarget(player, target);
-                        case 7 -> api.sendCommand(player, actions.getOwnerAddCommand(guardName));
-                        default -> openPlayerListMenu(player);
+                        case 0 -> openKitsMenu(player);
+                        case 1 -> actions.openBotInventory(player);
+                        case 2 -> api.sendCommand(player, cEquip);
+                        case 3 -> api.sendCommand(player, cEat);
+                        case 4 -> api.sendCommand(player, actions.getTotemCommand());
+                        case 5 -> api.sendCommand(player, actions.getSwapCommand());
+                        case 6 -> openHotbarForm(player);
+                        case 7 -> openSingleInputForm(player, "!cam", "Tên vật phẩm muốn cầm:", "diamond_sword",
+                                val -> api.sendCommand(player, actions.getHoldItemCommand(val)));
+                        case 8 -> api.sendCommand(player, actions.getSortCommand());
+                        case 9 -> api.sendCommand(player, cInv);
+                        case 10 -> api.sendCommand(player, cReturn + " " + actions.formatTargetForGuard(player));
+                        case 11 -> openDropMenu(player);
+                        case 12 -> openStoreMenu(player);
+                        case 13 -> openItemCountForm(player, "!take", "take");
+                        case 14 -> openBotGiveForm(player, player.getName());
+                        default -> showMainHub(player);
                     }
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openPvpMenu(Player player) {
+    private void openHotbarForm(Player player) {
+        List<String> slots = Arrays.asList("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        CustomForm form = CustomForm.builder()
+                .title("!hotbar (1-9)")
+                .dropdown("Chọn ô thanh công cụ:", slots, 0)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    api.sendCommand(player, actions.getHotbarCommand(resp.asDropdown(0) + 1));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openDropMenu(Player player) {
+        String cDrop = cmd("drop", "!vutdo");
+        SimpleForm form = SimpleForm.builder()
+                .title("!vutdo")
+                .button("&e&lVứt Đồ Dư (giữ đồ xịn)", FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button("&c&lVứt TẤT CẢ (!vutdo all)", FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
+                .button("&b&lVứt Theo Tên Vật Phẩm", FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, cDrop);
+                        case 1 -> api.sendCommand(player, cDrop + " all");
+                        case 2 -> openSingleInputForm(player, "!vutdo", "Nhập vật phẩm [số lượng]:", "cobblestone 64",
+                                val -> api.sendCommand(player, cDrop + " " + val));
+                        default -> openInventoryMenu(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openStoreMenu(Player player) {
+        String cStore = cmd("store", "!catdo");
+        SimpleForm form = SimpleForm.builder()
+                .title("!catdo")
+                .button("&a&lCất Đồ Dư Vào Rương", FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button("&c&lCất TẤT CẢ (!catdo all)", FormImage.Type.PATH, icon("cobblestone", "textures/blocks/cobblestone.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, cStore);
+                        case 1 -> api.sendCommand(player, cStore + " all");
+                        default -> openInventoryMenu(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openBotGiveForm(Player player, String defaultTarget) {
+        CustomForm form = CustomForm.builder()
+                .title("!give (Bot ném đồ)")
+                .input("Người nhận (có dấu . nếu là PE):", defaultTarget, defaultTarget)
+                .input("Tên vật phẩm:", "totem_of_undying", "")
+                .input("Số lượng (tùy chọn):", "1", "")
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String target = resp.asInput(0);
+                    String item = resp.asInput(1);
+                    String cnt = resp.asInput(2);
+                    if (target != null && !target.isBlank() && item != null && !item.isBlank()) {
+                        api.sendCommand(player, actions.getBotGiveCommand(target, item, cnt));
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    // =========================================================================
+    // Group 4: Combat & Support (All 7 commands + 5 styles + 9 live toggles)
+    // =========================================================================
+    private void openCombatMenu(Player player) {
         BotStateSnapshot st = api.getCachedState();
         String cPvpOn = cmd("pvp_on", "!pvp on");
         String cPvpOff = cmd("pvp_off", "!pvp off");
@@ -474,7 +824,10 @@ public class BedrockFormMenu {
                 .button(lang.get("menus.pvp.btn-off", "cmd", cPvpOff), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
                 .button(lang.get("menus.pvp.btn-clean-stop"), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
                 .button(lang.get("menus.pvp.btn-guard-off"), FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
-                .button(lang.get("menus.pvp.btn-pick-target"), FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"))
+                .button(lang.get("menus.pvp.btn-assist"), FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"))
+                .button(lang.get("menus.pvp.btn-retreat"), FormImage.Type.PATH, icon("feather", "textures/items/feather.png"))
+                .button(lang.get("menus.pvp.btn-shield"), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"))
+                .button(lang.get("menus.pvp.btn-pick-target"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
                 .button(lang.get("menus.pvp.btn-style"), FormImage.Type.PATH, icon("bow", "textures/items/bow_standby.png"))
                 .button(lang.get("menus.pvp.btn-skills"), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
                 .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
@@ -485,10 +838,34 @@ public class BedrockFormMenu {
                         case 1 -> api.sendCommand(player, cPvpOff);
                         case 2 -> actions.sendCleanPvpStop(player);
                         case 3 -> api.sendCommand(player, cGuard + " off");
-                        case 4 -> openPlayerListMenu(player);
-                        case 5 -> openPvpStyleMenu(player);
-                        case 6 -> openLiveSettingsForm(player);
+                        case 4 -> openAssistMenu(player);
+                        case 5 -> openSliderForm(player, "!retreat", "Số block rút lui:", 8, 96, 24,
+                                dist -> api.sendCommand(player, actions.getRetreatCommand(dist)));
+                        case 6 -> openToggleForm(player, "Giơ Khiên (!shield)", "shield");
+                        case 7 -> openPlayerListMenu(player);
+                        case 8 -> openPvpStyleMenu(player);
+                        case 9 -> openLiveSettingsForm(player);
                         default -> showMainHub(player);
+                    }
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openAssistMenu(Player player) {
+        SimpleForm form = SimpleForm.builder()
+                .title("!assist")
+                .button("&a&lAssist Me (" + player.getName() + ")", FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
+                .button("&e&lPick Ally Player", FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button("&c&lDisable Assist (!assist off)", FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
+                .button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    switch (resp.clickedButtonId()) {
+                        case 0 -> api.sendCommand(player, actions.getAssistCommand(player.getName()));
+                        case 1 -> openPlayerListMenu(player);
+                        case 2 -> api.sendCommand(player, actions.getAssistCommand("off"));
+                        default -> openCombatMenu(player);
                     }
                 })
                 .build();
@@ -506,27 +883,21 @@ public class BedrockFormMenu {
                 icon("bow", "textures/items/bow_standby.png"),
                 icon("totem", "textures/items/totem.png")
         };
-
         for (int i = 0; i < styles.size(); i++) {
             String code = styles.get(i);
-            String label = lang.getOrDefault("pvp-styles." + code, "&f&l" + code.toUpperCase(Locale.ROOT));
-            builder.button(label, FormImage.Type.PATH, defaultIcons[i % defaultIcons.length]);
+            builder.button(lang.getOrDefault("pvp-styles." + code, "&f&l" + code.toUpperCase(Locale.ROOT)),
+                    FormImage.Type.PATH, defaultIcons[i % defaultIcons.length]);
         }
         builder.button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
-
         builder.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
-            if (id >= 0 && id < styles.size()) {
-                api.sendCommand(player, cStyle + " " + styles.get(id));
-            } else {
-                openPvpMenu(player);
-            }
+            if (id >= 0 && id < styles.size()) api.sendCommand(player, cStyle + " " + styles.get(id));
+            else openCombatMenu(player);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
 
-    /** 9 live toggles (6 PvP skills + 3 b-tver behavior flags) sent in 1 single batch call! */
     private void openLiveSettingsForm(Player player) {
         BotStateSnapshot st = api.getCachedState();
         String cSkill = cmd("pvp_skill", "!caidat");
@@ -534,8 +905,7 @@ public class BedrockFormMenu {
 
         CustomForm.Builder builder = CustomForm.builder().title(lang.get("menus.pvp.skills-title"));
         for (String skill : skills) {
-            String label = lang.getOrDefault("pvp-skills." + skill, skill.toUpperCase(Locale.ROOT));
-            builder.toggle(label, st.isSkillEnabled(skill));
+            builder.toggle(lang.getOrDefault("pvp-skills." + skill, skill.toUpperCase(Locale.ROOT)), st.isSkillEnabled(skill));
         }
         builder.toggle(lang.get("forms.behavior.wander"), config.getSessionBoolean("enable-wander", true));
         builder.toggle(lang.get("forms.behavior.mob-combat"), config.getSessionBoolean("enable-mob-combat", true));
@@ -564,158 +934,153 @@ public class BedrockFormMenu {
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
 
-    private void openMineMenu(Player player) {
-        List<BotActionService.QuickFarmEntry> farms = actions.getQuickFarms();
-        String cReturn = cmd("return_home", "!ve");
-        String cCancel = cmd("cancel_task", "!dung");
-
+    // =========================================================================
+    // Players Picker (1-tap access into Attack, Guard, Assist, Follow, TPA, Deliver, Dump, Give, Msg, Look, TP, Owner)
+    // =========================================================================
+    private void openPlayerListMenu(Player player) {
+        List<Player> targets = actions.getOnlineTargetPlayers();
         SimpleForm.Builder builder = SimpleForm.builder()
-                .title(lang.get("menus.mine.title"))
-                .content(lang.get("menus.mine.content"))
-                .button(lang.get("menus.mine.btn-custom"), FormImage.Type.PATH, icon("pickaxe", "textures/items/diamond_pickaxe.png"));
-
-        for (BotActionService.QuickFarmEntry farm : farms) {
-            builder.button(farm.label() + "\n§f" + farm.command(), FormImage.Type.PATH, farm.icon());
+                .title(lang.get("menus.players.title"))
+                .content(lang.get("menus.players.content", "count", String.valueOf(targets.size())));
+        for (Player target : targets) {
+            builder.button(lang.get("menus.players.item-format", "player", target.getName(), "coords", actions.formatCoords(target.getLocation())),
+                    FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"));
         }
-
-        builder.button(lang.get("menus.mine.btn-return", "cmd", cReturn), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"));
-        builder.button(lang.get("menus.mine.btn-cancel", "cmd", cCancel), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"));
         builder.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
-
         builder.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
-            if (id == 0) {
-                openMineForm(player);
-            } else if (id >= 1 && id <= farms.size()) {
-                api.sendCommand(player, farms.get(id - 1).command());
-            } else if (id == farms.size() + 1) {
-                api.sendCommand(player, cReturn);
-            } else if (id == farms.size() + 2) {
-                api.sendCommand(player, cCancel);
-            } else {
-                showMainHub(player);
-            }
+            if (id >= 0 && id < targets.size()) {
+                Player chosen = targets.get(id);
+                if (chosen.isOnline()) openPlayerActionMenu(player, chosen);
+                else player.sendMessage(lang.msg("player-offline"));
+            } else showMainHub(player);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
 
-    private void openMineForm(Player player) {
-        List<String> blocks = config.getMiningBlocks();
-        List<String> counts = new ArrayList<>(config.getMiningCounts());
-        counts.add(0, lang.get("menus.mine.unlimited-label"));
-        String cMine = cmd("mine", "!dao");
-
-        CustomForm form = CustomForm.builder()
-                .title(lang.get("menus.mine.form-title"))
-                .dropdown(lang.get("menus.mine.form-dropdown-block"), blocks, 0)
-                .input(lang.get("menus.mine.form-input-block"), lang.get("menus.mine.form-input-placeholder"), "")
-                .dropdown(lang.get("menus.mine.form-dropdown-count"), counts, Math.min(2, counts.size() - 1))
-                .validResultHandler(resp -> {
-                    if (!guard.isAuthorized(player)) return;
-                    String preset = blocks.get(resp.asDropdown(0));
-                    String custom = resp.asInput(1);
-                    int countIdx = resp.asDropdown(2);
-                    String block = (custom != null && !custom.trim().isEmpty()) ? custom.trim() : preset;
-                    if (countIdx == 0) {
-                        api.sendCommand(player, cMine + " " + block);
-                    } else {
-                        api.sendCommand(player, cMine + " " + block + " " + counts.get(countIdx));
-                    }
-                })
-                .build();
-        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
-    }
-
-    private void openInventoryMenu(Player player) {
-        String cEquip = cmd("equip", "!macdo");
-        String cEat = cmd("eat", "!an");
-        String cInv = cmd("inventory", "!tui");
+    private void openPlayerActionMenu(Player player, Player target) {
+        String coords = actions.formatCoords(target.getLocation());
+        String attackName = actions.formatTargetForAttack(target);
+        String guardName = actions.formatTargetForGuard(target);
+        String cAttack = cmd("attack", "!danh");
+        String cGuard = cmd("guard", "!hove");
+        String cGoto = cmd("goto", "!goto");
+        String cReturn = cmd("return_home", "!ve");
         String cDrop = cmd("drop", "!vutdo");
-        String cStore = cmd("store", "!catdo");
 
         SimpleForm form = SimpleForm.builder()
-                .title(lang.get("menus.inv.title"))
-                .content(lang.get("menus.inv.content"))
-                .button(lang.get("menus.inv.btn-kits"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
-                .button(lang.get("menus.inv.btn-open"), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
-                .button(lang.get("menus.inv.btn-equip", "cmd", cEquip), FormImage.Type.PATH, icon("chestplate", "textures/items/diamond_chestplate.png"))
-                .button(lang.get("menus.inv.btn-eat", "cmd", cEat), FormImage.Type.PATH, icon("apple-gold", "textures/items/apple_golden.png"))
-                .button(lang.get("menus.inv.btn-report", "cmd", cInv), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"))
-                .button(lang.get("menus.inv.btn-drop", "cmd", cDrop), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
-                .button(lang.get("menus.inv.btn-store", "cmd", cStore), FormImage.Type.PATH, icon("cobblestone", "textures/blocks/cobblestone.png"))
-                .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
+                .title(lang.get("menus.players.action-title", "player", target.getName()))
+                .content(lang.get("menus.players.action-content", "player", target.getName(), "coords", coords))
+                .button(lang.get("menus.players.btn-attack", "cmd", cAttack, "player", attackName), FormImage.Type.PATH, icon("sword-diamond", "textures/items/diamond_sword.png"))
+                .button(lang.get("menus.players.btn-guard", "cmd", cGuard, "clean_player", guardName), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
+                .button(lang.get("menus.players.btn-assist-target", "player", guardName), FormImage.Type.PATH, icon("sword-iron", "textures/items/iron_sword.png"))
+                .button(lang.get("menus.players.btn-follow-target", "player", guardName), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.players.btn-deliver", "cmd", cReturn, "player", guardName), FormImage.Type.PATH, icon("chest", "textures/blocks/chest_front.png"))
+                .button(lang.get("menus.players.btn-dump", "cmd", cDrop, "player", guardName), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.players.btn-bot-give", "player", target.getName()), FormImage.Type.PATH, icon("apple-gold", "textures/items/apple_golden.png"))
+                .button(lang.get("menus.players.btn-tpa-target", "player", target.getName()), FormImage.Type.PATH, icon("quick", "textures/items/nether_star.png"))
+                .button(lang.get("menus.players.btn-walk", "cmd", cGoto, "coords", coords), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.players.btn-tp"), FormImage.Type.PATH, icon("tp", "textures/items/ender_pearl.png"))
+                .button(lang.get("menus.players.btn-look-target", "player", target.getName()), FormImage.Type.PATH, icon("tp-eye", "textures/items/ender_eye.png"))
+                .button(lang.get("menus.players.btn-msg-target", "player", target.getName()), FormImage.Type.PATH, icon("sign", "textures/items/sign.png"))
+                .button(lang.get("menus.players.btn-add-owner", "player", guardName), FormImage.Type.PATH, icon("name-tag", "textures/items/name_tag.png"))
+                .button(lang.get("menus.players.btn-other"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
                     switch (resp.clickedButtonId()) {
-                        case 0 -> openKitsMenu(player);
-                        case 1 -> actions.openBotInventory(player);
-                        case 2 -> api.sendCommand(player, cEquip);
-                        case 3 -> api.sendCommand(player, cEat);
-                        case 4 -> api.sendCommand(player, cInv);
-                        case 5 -> api.sendCommand(player, cDrop);
-                        case 6 -> api.sendCommand(player, cStore);
-                        default -> showMainHub(player);
+                        case 0 -> api.sendCommand(player, cAttack + " " + attackName);
+                        case 1 -> api.sendCommand(player, cGuard + " on " + guardName);
+                        case 2 -> api.sendCommand(player, actions.getAssistCommand(guardName));
+                        case 3 -> api.sendCommand(player, actions.getFollowCommand(target.getName()));
+                        case 4 -> api.sendCommand(player, cReturn + " " + guardName);
+                        case 5 -> api.sendCommand(player, cDrop + " " + guardName);
+                        case 6 -> openBotGiveForm(player, target.getName());
+                        case 7 -> api.sendCommand(player, actions.getTpaCommandFor(target.getName()));
+                        case 8 -> api.sendCommand(player, cGoto + " " + coords);
+                        case 9 -> actions.teleportBotToTarget(player, target);
+                        case 10 -> api.sendCommand(player, actions.getLookCommand(target.getName()));
+                        case 11 -> openSingleInputForm(player, "!msg -> " + target.getName(), "Nội dung tin nhắn riêng:", "",
+                                msg -> api.sendCommand(player, actions.getMsgCommand(target.getName(), msg)));
+                        case 12 -> api.sendCommand(player, actions.getOwnerAddCommand(guardName));
+                        default -> openPlayerListMenu(player);
                     }
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openChatAndPresetsMenu(Player player) {
+    // =========================================================================
+    // Group 5: Control, Comms & System (All 15 commands + Combo presets)
+    // =========================================================================
+    private void openSystemChatMenu(Player player) {
         List<BotActionService.PresetEntry> presets = actions.getPresets();
-        String cChat = cmd("chat", "!chat");
-
-        SimpleForm.Builder builder = SimpleForm.builder()
+        SimpleForm.Builder b = SimpleForm.builder()
                 .title(lang.get("menus.chat.title"))
                 .content(lang.get("menus.chat.content"))
                 .button(lang.get("menus.chat.btn-custom"), FormImage.Type.PATH, icon("command-block", "textures/blocks/command_block.png"))
-                .button(lang.get("menus.chat.btn-bot-chat", "cmd", cChat), FormImage.Type.PATH, icon("sign", "textures/items/sign.png"));
+                .button(lang.get("menus.chat.btn-bot-chat", "cmd", cmd("chat", "!chat")), FormImage.Type.PATH, icon("sign", "textures/items/sign.png"))
+                .button(lang.get("menus.chat.btn-server-cmd"), FormImage.Type.PATH, icon("command-block", "textures/blocks/command_block.png"))
+                .button(lang.get("menus.chat.btn-msg"), FormImage.Type.PATH, icon("book", "textures/items/book_writable.png"))
+                .button(lang.get("menus.chat.btn-players"), FormImage.Type.PATH, icon("players", "textures/items/compass_item.png"))
+                .button(lang.get("menus.chat.btn-auth"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button(lang.get("menus.chat.btn-help"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));
 
-        for (BotActionService.PresetEntry preset : presets) {
-            builder.button("§e§l" + preset.label() + "\n§f" + preset.rawCommands(),
-                    FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));
+        for (BotActionService.PresetEntry p : presets) {
+            b.button("§e§l" + p.label() + "\n§f" + p.rawCommands(), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));
         }
-        builder.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
+        b.button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
 
-        builder.validResultHandler(resp -> {
+        b.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
-            if (id == 0) {
-                openCustomCmdForm(player);
-            } else if (id == 1) {
-                openBotChatForm(player);
-            } else if (id >= 2 && id < 2 + presets.size()) {
-                actions.executePreset(player, presets.get(id - 2));
-            } else {
-                showMainHub(player);
+            if (id < 7) {
+                switch (id) {
+                    case 0 -> openSingleInputForm(player, lang.get("menus.chat.custom-title"), lang.get("menus.chat.custom-label"), "",
+                            c -> api.sendCommand(player, c));
+                    case 1 -> openSingleInputForm(player, lang.get("menus.chat.bot-chat-title"), lang.get("menus.chat.bot-chat-label"), "",
+                            m -> api.sendCommand(player, cmd("chat", "!chat") + " " + m));
+                    case 2 -> openSingleInputForm(player, "!server", "Lệnh slash trên server:", "/home",
+                            s -> api.sendCommand(player, actions.getServerCmd(s)));
+                    case 3 -> openMsgForm(player);
+                    case 4 -> api.sendCommand(player, actions.getPlayersListCommand());
+                    case 5 -> api.sendCommand(player, actions.getAuthCommand());
+                    case 6 -> openHelpGroupForm(player);
+                }
+                return;
             }
+            int pIdx = id - 7;
+            if (pIdx < presets.size()) actions.executePreset(player, presets.get(pIdx));
+            else showMainHub(player);
         });
-        FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), b.build());
     }
 
-    private void openCustomCmdForm(Player player) {
+    private void openMsgForm(Player player) {
         CustomForm form = CustomForm.builder()
-                .title(lang.get("menus.chat.custom-title"))
-                .input(lang.get("menus.chat.custom-label"), lang.get("menus.chat.custom-placeholder"), "")
+                .title("!msg")
+                .input("Người nhận (có dấu . nếu là PE):", player.getName(), player.getName())
+                .input("Nội dung tin nhắn:", "hello", "")
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    String c = resp.asInput(0);
-                    if (c != null && !c.trim().isEmpty()) api.sendCommand(player, c.trim());
+                    String t = resp.asInput(0);
+                    String m = resp.asInput(1);
+                    if (t != null && !t.isBlank() && m != null && !m.isBlank()) {
+                        api.sendCommand(player, actions.getMsgCommand(t, m));
+                    }
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openBotChatForm(Player player) {
-        String cChat = cmd("chat", "!chat");
+    private void openHelpGroupForm(Player player) {
+        List<String> groups = Arrays.asList("", "move", "farm", "items", "pvp", "core");
         CustomForm form = CustomForm.builder()
-                .title(lang.get("menus.chat.bot-chat-title"))
-                .input(lang.get("menus.chat.bot-chat-label"), lang.get("menus.chat.bot-chat-placeholder"), "")
+                .title("!help")
+                .dropdown("Chọn nhóm lệnh:", Arrays.asList("Tất cả", "Di chuyển (move)", "Farm (farm)", "Túi đồ (items)", "PvP (pvp)", "Hệ thống (core)"), 0)
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    String m = resp.asInput(0);
-                    if (m != null && !m.trim().isEmpty()) api.sendCommand(player, cChat + " " + m.trim());
+                    api.sendCommand(player, actions.getHelpCommand(groups.get(resp.asDropdown(0))));
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
@@ -728,7 +1093,6 @@ public class BedrockFormMenu {
         String name = actions.getActiveBotName();
         String host = config.getSessionString("host", "crossplayvn.seedloaf.gg");
         String ver = config.getSessionString("version", "1.21.4");
-
         String botDisplay = rand ? ("§e" + lang.get("messages.random-name")) : ("§a§l" + name);
         String onLbl = lang.get("menus.power.on-label");
         String offLbl = lang.get("menus.power.off-label");
@@ -736,11 +1100,8 @@ public class BedrockFormMenu {
         SimpleForm form = SimpleForm.builder()
                 .title(lang.get("menus.power.title"))
                 .content(lang.get("menus.power.content",
-                        "bot", botDisplay,
-                        "host", host,
-                        "version", ver,
-                        "autostart", autoStart ? onLbl : offLbl,
-                        "autostop", autoStop ? onLbl : offLbl))
+                        "bot", botDisplay, "host", host, "version", ver,
+                        "autostart", autoStart ? onLbl : offLbl, "autostop", autoStop ? onLbl : offLbl))
                 .button(lang.get("menus.power.btn-start"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
                 .button(lang.get("menus.power.btn-stop"), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
                 .button(lang.get("menus.power.btn-quit-bot"), FormImage.Type.PATH, icon("barrier", "textures/blocks/barrier.png"))
@@ -771,15 +1132,12 @@ public class BedrockFormMenu {
     private void openSwitchBotMenu(Player player) {
         List<String> known = new ArrayList<>(config.getKnownBots());
         for (String live : api.getCachedState().activeBots) {
-            boolean exists = known.stream().anyMatch(s -> s.equalsIgnoreCase(live));
-            if (!exists) known.add(live);
+            if (known.stream().noneMatch(s -> s.equalsIgnoreCase(live))) known.add(live);
         }
         String current = actions.getActiveBotName();
-
         SimpleForm.Builder builder = SimpleForm.builder()
                 .title(lang.get("menus.power.switch-title"))
                 .content(lang.get("menus.power.switch-content", "bot", current));
-
         for (String bName : known) {
             boolean online = Bukkit.getPlayerExact(bName) != null;
             builder.button((bName.equalsIgnoreCase(current) ? "§a§l★ " : "§f§l") + bName
@@ -788,75 +1146,46 @@ public class BedrockFormMenu {
         }
         builder.button(lang.get("menus.power.switch-add"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));
         builder.button(lang.get("menus.back"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"));
-
         builder.validResultHandler(resp -> {
             if (!guard.isAuthorized(player)) return;
             int id = resp.clickedButtonId();
             if (id >= 0 && id < known.size()) {
-                String picked = known.get(id);
-                actions.setActiveBotName(picked);
-                player.sendMessage(lang.msg("switched-bot", "bot", picked));
+                actions.setActiveBotName(known.get(id));
+                player.sendMessage(lang.msg("switched-bot", "bot", known.get(id)));
                 openPowerMenu(player);
             } else if (id == known.size()) {
-                openAddBotNameForm(player);
-            } else {
-                openPowerMenu(player);
-            }
+                openSingleInputForm(player, lang.get("menus.power.add-bot-title"), lang.get("menus.power.add-bot-label"), "",
+                        newName -> {
+                            actions.setActiveBotName(newName);
+                            player.sendMessage(lang.msg("added-bot", "bot", newName));
+                            openPowerMenu(player);
+                        });
+            } else openPowerMenu(player);
         });
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), builder.build());
     }
 
-    private void openAddBotNameForm(Player player) {
-        CustomForm form = CustomForm.builder()
-                .title(lang.get("menus.power.add-bot-title"))
-                .input(lang.get("menus.power.add-bot-label"), "BotFarm01", "")
-                .validResultHandler(resp -> {
-                    if (!guard.isAuthorized(player)) return;
-                    String newName = resp.asInput(0);
-                    if (newName != null && !newName.trim().isEmpty()) {
-                        actions.setActiveBotName(newName.trim());
-                        player.sendMessage(lang.msg("added-bot", "bot", newName.trim()));
-                    }
-                    openPowerMenu(player);
-                })
-                .build();
-        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
-    }
-
     private void openIdentityServerForm(Player player) {
-        boolean rand = config.getSessionBoolean("random-username", false);
-        String customName = config.getSessionString("custom-username", "HuyHoangVN");
-        String host = config.getSessionString("host", "crossplayvn.seedloaf.gg");
-        String port = config.getSessionString("port", "25565");
-        String ver = config.getSessionString("version", "1.21.4");
-        String owners = config.getSessionString("command-owners", "Muitenvn,Ngocmuiten");
-        String curMins = config.getSessionString("play-minutes", "720");
         List<String> playTimes = config.getPlayTimeOptions();
-        int minIdx = Math.max(0, playTimes.indexOf(curMins));
-
+        String curMins = config.getSessionString("play-minutes", "720");
         CustomForm form = CustomForm.builder()
                 .title(lang.get("menus.power.identity-title"))
-                .toggle(lang.get("forms.identity.random-user"), rand)
-                .input(lang.get("forms.identity.custom-user"), "HuyHoangVN", customName)
-                .input(lang.get("forms.identity.host"), "crossplayvn.seedloaf.gg", host)
-                .input(lang.get("forms.identity.port"), "25565", port)
-                .input(lang.get("forms.identity.version"), "1.21.4", ver)
-                .dropdown(lang.get("forms.identity.play-minutes"), playTimes, minIdx)
-                .input(lang.get("forms.identity.owners"), "Muitenvn,Ngocmuiten", owners)
+                .toggle(lang.get("forms.identity.random-user"), config.getSessionBoolean("random-username", false))
+                .input(lang.get("forms.identity.custom-user"), "HuyHoangVN", config.getSessionString("custom-username", "HuyHoangVN"))
+                .input(lang.get("forms.identity.host"), "crossplayvn.seedloaf.gg", config.getSessionString("host", "crossplayvn.seedloaf.gg"))
+                .input(lang.get("forms.identity.port"), "25565", config.getSessionString("port", "25565"))
+                .input(lang.get("forms.identity.version"), "1.21.4", config.getSessionString("version", "1.21.4"))
+                .dropdown(lang.get("forms.identity.play-minutes"), playTimes, Math.max(0, playTimes.indexOf(curMins)))
+                .input(lang.get("forms.identity.owners"), "Muitenvn,Ngocmuiten", config.getSessionString("command-owners", "Muitenvn,Ngocmuiten"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
                     config.setSessionOverride("random-username", resp.asToggle(0));
-                    String n = resp.asInput(1);
-                    if (n != null && !n.trim().isEmpty()) actions.setActiveBotName(n.trim());
-                    String h = resp.asInput(2);
-                    if (h != null && !h.trim().isEmpty()) config.setSessionOverride("host", h.trim());
-                    String p = resp.asInput(3);
-                    if (p != null && !p.trim().isEmpty()) config.setSessionOverride("port", p.trim());
-                    String v = resp.asInput(4);
-                    if (v != null && !v.trim().isEmpty()) config.setSessionOverride("version", v.trim());
+                    String n = resp.asInput(1); if (n != null && !n.trim().isEmpty()) actions.setActiveBotName(n.trim());
+                    String h = resp.asInput(2); if (h != null && !h.trim().isEmpty()) config.setSessionOverride("host", h.trim());
+                    String p = resp.asInput(3); if (p != null && !p.trim().isEmpty()) config.setSessionOverride("port", p.trim());
+                    String v = resp.asInput(4); if (v != null && !v.trim().isEmpty()) config.setSessionOverride("version", v.trim());
                     config.setSessionOverride("play-minutes", playTimes.get(resp.asDropdown(5)));
-                    String o = resp.asInput(6);
-                    config.setSessionOverride("command-owners", o == null ? "" : o.trim());
+                    String o = resp.asInput(6); config.setSessionOverride("command-owners", o == null ? "" : o.trim());
                     player.sendMessage(lang.msg("saved-config"));
                     openPowerMenu(player);
                 })
@@ -897,14 +1226,12 @@ public class BedrockFormMenu {
         List<String> blocked = guard.getBlockedPlayers();
         List<String> botOwners = api.getCachedState().owners;
         String empty = lang.get("messages.empty-list");
-
         SimpleForm form = SimpleForm.builder()
                 .title(lang.get("menus.security.title"))
                 .content(lang.get("menus.security.content",
                         "allowed", allowed.isEmpty() ? empty : String.join(", ", allowed),
                         "blocked", blocked.isEmpty() ? empty : String.join(", ", blocked))
-                        + "\n" + lang.get("menus.security.bot-owners",
-                        "owners", botOwners.isEmpty() ? empty : String.join(", ", botOwners)))
+                        + "\n" + lang.get("menus.security.bot-owners", "owners", botOwners.isEmpty() ? empty : String.join(", ", botOwners)))
                 .button(lang.get("menus.security.btn-allow"), FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
                 .button(lang.get("menus.security.btn-block"), FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
                 .button(lang.get("menus.security.btn-unblock"), FormImage.Type.PATH, icon("totem", "textures/items/totem.png"))
@@ -915,16 +1242,17 @@ public class BedrockFormMenu {
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
                     switch (resp.clickedButtonId()) {
-                        case 0 -> openSecurityInputForm(player, 0);
-                        case 1 -> openSecurityInputForm(player, 1);
-                        case 2 -> openSecurityInputForm(player, 2);
-                        case 3 -> openSecurityInputForm(player, 3);
-                        case 4 -> openSecurityInputForm(player, 4);
-                        case 5 -> {
-                            onReload.run();
-                            player.sendMessage(lang.msg("reloaded", "lang", lang.getActiveLang()));
-                            openSecurityMenu(player);
-                        }
+                        case 0 -> openSingleInputForm(player, lang.get("menus.security.allow-title"), lang.get("menus.security.input-label"), "",
+                                s -> { guard.allowPlayer(s); player.sendMessage(lang.msg("allowed-added", "target", s)); openSecurityMenu(player); });
+                        case 1 -> openSingleInputForm(player, lang.get("menus.security.block-title"), lang.get("menus.security.input-label"), "",
+                                s -> { guard.blockPlayer(s); player.sendMessage(lang.msg("blocked-added", "target", s)); openSecurityMenu(player); });
+                        case 2 -> openSingleInputForm(player, lang.get("menus.security.unblock-title"), lang.get("menus.security.input-label"), "",
+                                s -> { boolean ok = guard.unblockPlayer(s); player.sendMessage(lang.msg(ok ? "unblocked-ok" : "unblocked-missing", "target", s)); openSecurityMenu(player); });
+                        case 3 -> openSingleInputForm(player, lang.get("menus.security.owner-add-title"), lang.get("menus.security.input-label"), "",
+                                s -> { api.sendCommand(player, actions.getOwnerAddCommand(s)); openSecurityMenu(player); });
+                        case 4 -> openSingleInputForm(player, lang.get("menus.security.owner-remove-title"), lang.get("menus.security.input-label"), "",
+                                s -> { api.sendCommand(player, actions.getOwnerRemoveCommand(s)); openSecurityMenu(player); });
+                        case 5 -> { onReload.run(); player.sendMessage(lang.msg("reloaded", "lang", lang.getActiveLang())); openSecurityMenu(player); }
                         default -> showMainHub(player);
                     }
                 })
@@ -932,40 +1260,49 @@ public class BedrockFormMenu {
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
     }
 
-    private void openSecurityInputForm(Player player, int mode) {
-        String titleKey = switch (mode) {
-            case 0 -> "menus.security.allow-title";
-            case 1 -> "menus.security.block-title";
-            case 2 -> "menus.security.unblock-title";
-            case 3 -> "menus.security.owner-add-title";
-            default -> "menus.security.owner-remove-title";
-        };
-        CustomForm form = CustomForm.builder()
-                .title(lang.get(titleKey))
-                .input(lang.get("menus.security.input-label"), "Muitenvn / .Ngocmuiten", "")
+    // ---- Reusable compact Form helpers ----
+    private void openToggleForm(Player player, String title, String key) {
+        SimpleForm form = SimpleForm.builder()
+                .title(title)
+                .button("&a&lBẬT (on)", FormImage.Type.PATH, icon("emerald", "textures/items/emerald.png"))
+                .button("&c&lTẮT (off)", FormImage.Type.PATH, icon("redstone-dust", "textures/items/redstone_dust.png"))
+                .button(lang.get("menus.back-main"), FormImage.Type.PATH, icon("arrow", "textures/items/arrow.png"))
                 .validResultHandler(resp -> {
                     if (!guard.isAuthorized(player)) return;
-                    String target = resp.asInput(0);
-                    if (target != null && !target.trim().isEmpty()) {
-                        String clean = target.trim();
-                        switch (mode) {
-                            case 0 -> {
-                                guard.allowPlayer(clean);
-                                player.sendMessage(lang.msg("allowed-added", "target", clean));
-                            }
-                            case 1 -> {
-                                guard.blockPlayer(clean);
-                                player.sendMessage(lang.msg("blocked-added", "target", clean));
-                            }
-                            case 2 -> {
-                                boolean ok = guard.unblockPlayer(clean);
-                                player.sendMessage(lang.msg(ok ? "unblocked-ok" : "unblocked-missing", "target", clean));
-                            }
-                            case 3 -> api.sendCommand(player, actions.getOwnerAddCommand(clean));
-                            default -> api.sendCommand(player, actions.getOwnerRemoveCommand(clean));
-                        }
-                    }
-                    openSecurityMenu(player);
+                    if (resp.clickedButtonId() == 0) api.sendCommand(player, cmd(key, "!" + key) + " on");
+                    else if (resp.clickedButtonId() == 1) api.sendCommand(player, cmd(key, "!" + key) + " off");
+                    else showMainHub(player);
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openSliderForm(Player player, String title, String label, int min, int max, int def, java.util.function.IntConsumer cb) {
+        CustomForm form = CustomForm.builder()
+                .title(title)
+                .slider(label, min, max, 1, def)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    cb.accept(Math.round(resp.asSlider(0)));
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+    }
+
+    private void openSingleInputForm(Player player, String title, String label, String def, java.util.function.Consumer<String> cb) {
+        openSingleInputForm(player, title, label, def, cb, false);
+    }
+
+    private void openSingleInputForm(Player player, String title, String label, String def, java.util.function.Consumer<String> cb, boolean allowEmpty) {
+        CustomForm form = CustomForm.builder()
+                .title(title)
+                .input(label, def == null ? "" : def, def == null ? "" : def)
+                .validResultHandler(resp -> {
+                    if (!guard.isAuthorized(player)) return;
+                    String v = resp.asInput(0);
+                    String clean = v == null ? "" : v.trim();
+                    if (!allowEmpty && clean.isEmpty()) return;
+                    cb.accept(clean);
                 })
                 .build();
         FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);

@@ -13,8 +13,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Shared business logic used identically by Bedrock Forms, Java Chest GUI, and /bot commands.
- * Guarantees 100% parity across all platforms and makes future Java Client Mod integration trivial.
+ * Shared business logic and command builder for ALL 74 Bot commands across 5 groups,
+ * used identically by Bedrock Touch-First Forms, Java Chest GUI, and /bot commands.
  */
 public class BotActionService {
     private final PluginConfig config;
@@ -30,6 +30,10 @@ public class BotActionService {
         this.lang = lang;
         this.guard = guard;
         this.api = api;
+    }
+
+    public String c(String key, String fallback) {
+        return config.getMappedCommand(key, fallback);
     }
 
     public String getActiveBotName() {
@@ -56,9 +60,7 @@ public class BotActionService {
         String activeBot = getActiveBotName();
         List<Player> out = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (!p.getName().equalsIgnoreCase(activeBot)) {
-                out.add(p);
-            }
+            if (!p.getName().equalsIgnoreCase(activeBot)) out.add(p);
         }
         return out;
     }
@@ -69,19 +71,15 @@ public class BotActionService {
 
     public String formatTargetForGuard(Player target) {
         String name = target.getName();
-        if (config.isStripBedrockDotForGuard() && name.startsWith(".")) {
-            return name.substring(1);
-        }
-        return name;
+        return (config.isStripBedrockDotForGuard() && name.startsWith(".")) ? name.substring(1) : name;
     }
 
     public String formatTargetForAttack(Player target) {
         String name = target.getName();
-        if (config.isStripBedrockDotForAttack() && name.startsWith(".")) {
-            return name.substring(1);
-        }
-        return name;
+        return (config.isStripBedrockDotForAttack() && name.startsWith(".")) ? name.substring(1) : name;
     }
+
+    // ---- Server-Native Direct Actions ----
 
     public void teleportBotToPlayer(Player player) {
         if (!guard.isAuthorized(player, true, "server.tp-bot-here")) return;
@@ -131,84 +129,133 @@ public class BotActionService {
         player.sendMessage(lang.msg("open-bot-inv", "bot", bot.getName()));
     }
 
+    // ---- Batch & Skill Helpers ----
+
     public void sendCleanPvpStop(Player player) {
-        String cPvpOff = config.getMappedCommand("pvp_off", "!pvp off");
-        String cStop = config.getMappedCommand("stop", "!stop");
-        api.sendBatch(player, Arrays.asList(cPvpOff, cStop));
+        api.sendBatch(player, Arrays.asList(c("pvp_off", "!pvp off"), c("stop", "!dung")));
     }
 
     public void togglePvpSkill(Player player, String skillId) {
         boolean current = api.getCachedState().isSkillEnabled(skillId);
         boolean next = !current;
         api.getCachedState().setSkillEnabled(skillId, next);
-        String cSkill = config.getMappedCommand("pvp_skill", "!caidat");
-        api.sendCommand(player, cSkill + " " + skillId + " " + (next ? "on" : "off"));
+        api.sendCommand(player, c("pvp_skill", "!caidat") + " " + skillId + " " + (next ? "on" : "off"));
     }
 
     public void executePreset(Player player, PresetEntry preset) {
         if (preset == null || preset.commands().isEmpty()) return;
-        if (preset.commands().size() == 1) {
-            api.sendCommand(player, preset.commands().get(0));
-        } else {
-            api.sendBatch(player, preset.commands());
-        }
+        if (preset.commands().size() == 1) api.sendCommand(player, preset.commands().get(0));
+        else api.sendBatch(player, preset.commands());
     }
 
-    public String getTpaCommand(Player player) {
-        String template = config.getMappedCommand("tpa", "!tpa {player}");
-        return template.replace("{player}", player.getName());
+    // ---- Group 1: Movement & Teleport (21 commands) ----
+    public String getWalkDirCommand(String dir, int blocks) {
+        return c("walk_dir", "!di") + " " + dir + " " + Math.max(2, Math.min(256, blocks));
     }
-
+    public String getTpaCommand(Player player) { return getTpaCommandFor(player.getName()); }
     public String getTpaCommandFor(String targetName) {
-        String template = config.getMappedCommand("tpa", "!tpa {player}");
-        return template.replace("{player}", targetName);
+        String template = c("tpa", "!tpa {player}");
+        return template.contains("{player}") ? template.replace("{player}", targetName) : (template + " " + targetName);
+    }
+    public String getTpAcceptCommand() { return c("tpaccept", "!tpaccept"); }
+    public String getTpDenyCommand() { return c("tpdeny", "!tpdeny"); }
+    public String getTpCancelCommand() { return c("tpcancel", "!tpcancel"); }
+    public String getSpawnCommand() { return c("spawn", "!spawn"); }
+    public String getWarpCommand(String warp) { return c("warp", "!warp") + " " + warp.trim(); }
+    public String getFollowCommand(String arg) { return arg == null || arg.isBlank() ? c("follow", "!follow") : c("follow", "!follow") + " " + arg.trim(); }
+    public String getSetHomeCommand() { return c("sethome", "!sethome"); }
+    public String getHomeCommand(String name) { return name == null || name.isBlank() ? c("home", "!home") : c("home", "!home") + " " + name.trim(); }
+    public String getPatrolCommand(String arg) { return arg == null || arg.isBlank() ? c("patrol", "!patrol") : c("patrol", "!patrol") + " " + arg.trim(); }
+    public String getUnstuckCommand() { return c("unstuck", "!unstuck"); }
+    public String getSneakCommand() { return c("sneak", "!ngoi"); }
+    public String getJumpCommand() { return c("jump", "!nhay"); }
+    public String getPosCommand() { return c("pos", "!pos"); }
+    public String getLookCommand(String arg) { return c("look", "!look") + " " + arg.trim(); }
+    public String getCircleCommand(String arg) { return arg == null || arg.isBlank() ? c("circle", "!circle") : c("circle", "!circle") + " " + arg.trim(); }
+    public String getBackCommand() { return c("back", "!back"); }
+    public String getSprintCommand(String mode) { return c("sprint", "!sprint") + " " + mode; }
+
+    // ---- Group 2: Gather, Farm & Survival (18 commands) ----
+    public String getChopCommand(String log, String count) {
+        String base = c("chop", "!chop");
+        if (log != null && !log.isBlank()) base += " " + log.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getFarmCommand(String target, String count) {
+        String base = c("farm", "!farm");
+        if (target != null && !target.isBlank()) base += " " + target.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getHuntCommand(String arg) { return arg == null || arg.isBlank() ? c("hunt", "!hunt") : c("hunt", "!hunt") + " " + arg.trim(); }
+    public String getFishCommand(String arg) { return arg == null || arg.isBlank() ? c("fish", "!fish") : c("fish", "!fish") + " " + arg.trim(); }
+    public String getPickupCommand(int radius) { return c("pickup", "!pickup") + " " + Math.max(2, Math.min(64, radius)); }
+    public String getSmeltCommand(String item, String count) {
+        String base = c("smelt", "!smelt") + " " + item.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getCraftCommand(String item, String count) {
+        String base = c("craft", "!craft") + " " + item.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getSleepCommand() { return c("sleep", "!sleep"); }
+    public String getRespawnCommand() { return c("respawn", "!respawn"); }
+    public String getAfkCommand(String mode) { return mode == null || mode.isBlank() ? c("afk", "!afk") : c("afk", "!afk") + " " + mode; }
+    public String getTunnelCommand(String dir, int length) {
+        return c("tunnel", "!tunnel") + " " + dir + " " + Math.max(2, Math.min(64, length));
+    }
+    public String getPillarCommand(int height) { return c("pillar", "!pillar") + " " + Math.max(1, Math.min(16, height)); }
+    public String getScanCommand(String block, int radius) {
+        return c("scan", "!scan") + " " + block.trim() + " " + Math.max(4, Math.min(64, radius));
+    }
+    public String getPlantCommand(String arg) { return arg == null || arg.isBlank() ? c("plant", "!plant") : c("plant", "!plant") + " " + arg.trim(); }
+    public String getUseCommand(String coords) { return coords == null || coords.isBlank() ? c("use", "!use") : c("use", "!use") + " " + coords.trim(); }
+    public String getAttackMobCommand(String mode) { return c("attack_mob", "!attack_mob") + " " + mode; }
+    public String getWanderCommand(String mode) { return c("wander", "!wander") + " " + mode; }
+
+    // ---- Group 3: Inventory & Delivery (13 commands) ----
+    public String getTotemCommand() { return c("totem", "!totem"); }
+    public String getHoldItemCommand(String item) { return c("hold_item", "!cam") + " " + item.trim(); }
+    public String getHotbarCommand(int slot) { return c("hotbar", "!hotbar") + " " + Math.max(1, Math.min(9, slot)); }
+    public String getBotGiveCommand(String target, String item, String count) {
+        String base = c("bot_give", "!give") + " " + target.trim() + " " + item.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getTakeCommand(String item, String count) {
+        String base = c("take", "!take") + " " + item.trim();
+        if (count != null && !count.isBlank()) base += " " + count.trim();
+        return base;
+    }
+    public String getSortCommand() { return c("sort", "!sort"); }
+    public String getSwapCommand() { return c("swap", "!swap"); }
+
+    // ---- Group 4: Combat & Support (7 commands) ----
+    public String getAssistCommand(String arg) { return arg == null || arg.isBlank() ? c("assist", "!assist") : c("assist", "!assist") + " " + arg.trim(); }
+    public String getRetreatCommand(int blocks) { return c("retreat", "!retreat") + " " + Math.max(4, Math.min(128, blocks)); }
+    public String getShieldCommand(String mode) { return mode == null || mode.isBlank() ? c("shield", "!shield") : c("shield", "!shield") + " " + mode; }
+
+    // ---- Group 5: Control, Comms & System (15 commands) ----
+    public String getOwnerAddCommand(String targetName) { return c("owner_add", "!themchu") + " " + targetName.trim(); }
+    public String getOwnerRemoveCommand(String targetName) { return c("owner_remove", "!xoachu") + " " + targetName.trim(); }
+    public String getBotQuitCommand() { return c("bot_quit", "!thoat"); }
+    public String getSyncCommand() { return c("sync", "!hud"); }
+    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.3.0"; }
+    public String getPlayersListCommand() { return c("players", "!players"); }
+    public String getMsgCommand(String target, String text) { return c("msg", "!msg") + " " + target.trim() + " " + text.trim(); }
+    public String getServerCmd(String slashCmd) {
+        String clean = slashCmd.trim();
+        if (!clean.startsWith("/")) clean = "/" + clean;
+        return c("server_cmd", "!server") + " " + clean;
+    }
+    public String getHelpCommand(String group) {
+        return (group == null || group.isBlank()) ? c("help", "!help") : (c("help", "!help") + " " + group.trim());
     }
 
-    public String getTpAcceptCommand() {
-        return config.getMappedCommand("tpaccept", "!tpaccept");
-    }
-
-    public String getTpDenyCommand() {
-        return config.getMappedCommand("tpdeny", "!tpdeny");
-    }
-
-    public String getTpCancelCommand() {
-        return config.getMappedCommand("tpcancel", "!tpcancel");
-    }
-
-    public String getSpawnCommand() {
-        return config.getMappedCommand("spawn", config.getMappedCommand("chat", "!chat") + " /spawn");
-    }
-
-    public String getWalkDirCommand(String direction, int blocks) {
-        int safe = Math.max(2, Math.min(256, blocks));
-        return config.getMappedCommand("walk_dir", "!di") + " " + direction + " " + safe;
-    }
-
-    public String getOwnerAddCommand(String targetName) {
-        return config.getMappedCommand("owner_add", "!themchu") + " " + targetName;
-    }
-
-    public String getOwnerRemoveCommand(String targetName) {
-        return config.getMappedCommand("owner_remove", "!xoachu") + " " + targetName;
-    }
-
-    public String getSneakCommand() {
-        return config.getMappedCommand("sneak", "!ngoi");
-    }
-
-    public String getJumpCommand() {
-        return config.getMappedCommand("jump", "!nhay");
-    }
-
-    public String getBotQuitCommand() {
-        return config.getMappedCommand("bot_quit", "!thoat");
-    }
-
-    public String getSyncCommand() {
-        return config.getMappedCommand("sync", "!hud");
-    }
-
+    // ---- Lists ----
     public List<QuickFarmEntry> getQuickFarms() {
         List<QuickFarmEntry> out = new ArrayList<>();
         String defaultIcon = config.getBedrockIcon("pickaxe", "textures/items/diamond_pickaxe.png");
@@ -235,9 +282,7 @@ public class BotActionService {
             for (String c : expanded.split(";")) {
                 if (!c.trim().isEmpty()) cmds.add(c.trim());
             }
-            if (!cmds.isEmpty()) {
-                out.add(new PresetEntry(lang.color(parts[0].trim()), expanded, cmds));
-            }
+            if (!cmds.isEmpty()) out.add(new PresetEntry(lang.color(parts[0].trim()), expanded, cmds));
         }
         return out;
     }

@@ -1,5 +1,7 @@
 # =========================================================
-# TouchSmpBotBridge v4.2.0 - Main Configuration
+# TouchSmpBotBridge SERVER PLUGIN v4.3.0 - Main Configuration
+# Runs on Paper/Spigot 1.21.4 + Floodgate (Bedrock Forms + Java Chest GUI).
+# Separate from Java Client Mod (client-v*).
 # Run /bot reload after editing to apply changes immediately.
 # NOTE:
 # - Put MOD_API_KEY in secrets.yml (or env var TSMP_MOD_API_KEY).
@@ -37,15 +39,11 @@ api:
   timeout-seconds: 15
   wakeup-timeout-seconds: 55
   state-timeout-seconds: 10
-  # Matches b-tver POST /api/mod/batch max limit (10 commands per request)
   batch-chunk-size: 10
   max-command-length: 160
-  # JSON "sender" and "playerName" strip leading '.' and enforce ^[A-Za-z0-9_]{3,16}$.
   send-extended-metadata: false
-  # Target-name formatting for in-game bot commands (b-tver handles both with & without '.'):
   strip-bedrock-dot-for-guard: true
   strip-bedrock-dot-for-attack: false
-  # Sends camelCase "botName" (POST) & "?bot=<name>" (GET /state) matching b-tver server.ts
   multi-bot-param: false
   endpoints:
     ping: "/api/mod/ping"
@@ -73,42 +71,96 @@ bots:
   known-names:
     - "HuyHoangVN"
 
-# Command mapping synchronized directly with muitenvn/b-tver bot/commandEngine.js
+# =========================================================
+# Full 74-Command Mapping (5 groups, editable without recompiling)
+# =========================================================
 commands-map:
-  stop: "!stop"
-  resume: "!tiep"
-  guard: "!hove"
-  come: "!den"
-  eat: "!an"
-  equip: "!macdo"
-  return_home: "!ve"
-  status: "!trangthai"
-  cancel_task: "!dung"
-  pvp_on: "!pvp on"
-  pvp_off: "!pvp off"
-  pvp_style: "!kieupvp"
-  pvp_skill: "!caidat"
-  attack: "!danh"
-  mine: "!dao"
-  goto: "!goto"
+  # --- 1. Di chuyen va Dich chuyen (21 lenh) ---
   walk_dir: "!di"
-  inventory: "!tui"
-  drop: "!vutdo"
-  store: "!catdo"
-  chat: "!chat"
-  # Native b-tver TPA commands:
+  goto: "!goto"
+  come: "!den"
+  follow: "!follow"
+  sethome: "!sethome"
+  home: "!home"
+  patrol: "!patrol"
+  unstuck: "!unstuck"
   tpa: "!tpa {player}"
   tpaccept: "!tpaccept"
   tpdeny: "!tpdeny"
   tpcancel: "!tpcancel"
-  spawn: "!chat /spawn"
-  # Owner sync & utility commands:
-  owner_add: "!themchu"
-  owner_remove: "!xoachu"
   sneak: "!ngoi"
   jump: "!nhay"
-  bot_quit: "!thoat"
+  pos: "!pos"
+  look: "!look"
+  circle: "!circle"
+  back: "!back"
+  sprint: "!sprint"
+  spawn: "!spawn"
+  warp: "!warp"
+
+  # --- 2. Thu thap, Farm va Sinh ton (18 lenh) ---
+  mine: "!dao"
+  chop: "!chop"
+  farm: "!farm"
+  hunt: "!hunt"
+  fish: "!fish"
+  pickup: "!pickup"
+  smelt: "!smelt"
+  craft: "!craft"
+  sleep: "!sleep"
+  respawn: "!respawn"
+  afk: "!afk"
+  tunnel: "!tunnel"
+  pillar: "!pillar"
+  scan: "!scan"
+  plant: "!plant"
+  use: "!use"
+  attack_mob: "!attack_mob"
+  wander: "!wander"
+
+  # --- 3. Tui do va Giao nhan (13 lenh) ---
+  inventory: "!tui"
+  return_home: "!ve"
+  drop: "!vutdo"
+  store: "!catdo"
+  eat: "!an"
+  equip: "!macdo"
+  totem: "!totem"
+  hold_item: "!cam"
+  hotbar: "!hotbar"
+  bot_give: "!give"
+  take: "!take"
+  sort: "!sort"
+  swap: "!swap"
+
+  # --- 4. Chien dau va Ho tro (7 lenh) ---
+  pvp: "!pvp"
+  pvp_on: "!pvp on"
+  pvp_off: "!pvp off"
+  attack: "!danh"
+  pvp_style: "!kieupvp"
+  guard: "!hove"
+  assist: "!assist"
+  retreat: "!retreat"
+  shield: "!shield"
+
+  # --- 5. Dieu khien, Giao tiep va He thong (15 lenh) ---
+  stop: "!dung"
+  cancel_task: "!dung"
+  resume: "!tiep"
+  chat: "!chat"
+  status: "!trangthai"
+  ping: "!ping"
   sync: "!hud"
+  pvp_skill: "!caidat"
+  owner_add: "!themchu"
+  owner_remove: "!xoachu"
+  bot_quit: "!thoat"
+  auth: "!auth"
+  players: "!players"
+  msg: "!msg"
+  server_cmd: "!server"
+  help: "!help"
 
 pvp:
   styles:
@@ -146,15 +198,18 @@ mining:
     - "128"
     - "256"
   quick-farms:
-    - "&6&lĐào Nhanh: 64 Gỗ Sồi::{cmd.mine} oak_log 64::textures/blocks/log_oak.png"
-    - "&f&lĐào Nhanh: 32 Quặng Sắt::{cmd.mine} iron_ore 32::textures/blocks/iron_ore.png"
-    - "&b&lĐào Nhanh: 16 Kim Cương::{cmd.mine} diamond_ore 16::textures/blocks/diamond_ore.png"
-    - "&5&lĐào Nhanh: 16 Hắc Diện Thạch::{cmd.mine} obsidian 16::textures/blocks/obsidian.png"
+    - "&6&lĐào 64 Gỗ Sồi::{cmd.mine} oak_log 64::textures/blocks/log_oak.png"
+    - "&f&lĐào 32 Quặng Sắt::{cmd.mine} iron_ore 32::textures/blocks/iron_ore.png"
+    - "&b&lĐào 16 Kim Cương::{cmd.mine} diamond_ore 16::textures/blocks/diamond_ore.png"
+    - "&5&lĐào 16 Hắc Diện Thạch::{cmd.mine} obsidian 16::textures/blocks/obsidian.png"
+    - "&e&lChặt 64 Gỗ Tự Động::{cmd.chop}::textures/items/iron_axe.png"
+    - "&a&lThu Hoạch Nông Sản::{cmd.farm}::textures/items/wheat.png"
 
 presets:
   - "Dừng & Tắt PvP::{cmd.pvp_off};{cmd.stop}"
   - "Về nhà & Mặc giáp::{cmd.return_home};{cmd.equip}"
-  - "Hộ vệ & Ăn hồi máu::{cmd.guard};{cmd.eat}"
+  - "Hộ vệ & Ăn & Khiên::{cmd.guard};{cmd.eat};{cmd.shield} on"
+  - "Gỡ kẹt & Chạy tiếp::{cmd.unstuck};{cmd.resume}"
 
 session:
   host: "crossplayvn.seedloaf.gg"
@@ -186,6 +241,14 @@ bedrock-icons:
   sword-diamond: "textures/items/diamond_sword.png"
   sword-iron: "textures/items/iron_sword.png"
   pickaxe: "textures/items/diamond_pickaxe.png"
+  axe: "textures/items/iron_axe.png"
+  hoe: "textures/items/iron_hoe.png"
+  fishing-rod: "textures/items/fishing_rod_uncast.png"
+  bed: "textures/items/bed_red.png"
+  furnace: "textures/blocks/furnace_front_off.png"
+  crafting-table: "textures/blocks/crafting_table_front.png"
+  wheat: "textures/items/wheat.png"
+  seeds: "textures/items/seeds_wheat.png"
   chest: "textures/blocks/chest_front.png"
   book: "textures/items/book_writable.png"
   redstone-torch: "textures/blocks/redstone_torch_on.png"
@@ -203,3 +266,9 @@ bedrock-icons:
   sign: "textures/items/sign.png"
   cobblestone: "textures/blocks/cobblestone.png"
   clock: "textures/items/clock_item.png"
+  feather: "textures/items/feather.png"
+  slime: "textures/items/slimeball.png"
+  shears: "textures/items/shears.png"
+  bucket-water: "textures/items/bucket_water.png"
+  shield: "textures/items/totem.png"
+  fireworks: "textures/items/fireworks.png"
