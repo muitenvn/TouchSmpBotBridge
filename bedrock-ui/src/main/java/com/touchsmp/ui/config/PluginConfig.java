@@ -62,6 +62,13 @@ public class PluginConfig {
         return (f == null || f.trim().isEmpty()) ? "TouchSmpBedrockUI.mcpack" : f.trim();
     }
 
+    public String getPackBindMode() {
+        String m = raw().getString("pack.bind-mode", "static");
+        if (m == null) return "static";
+        m = m.trim().toLowerCase(Locale.ROOT);
+        return m.equals("dynamic") ? "dynamic" : "static";
+    }
+
     public boolean isAutoBumpVersion() {
         return raw().getBoolean("pack.auto-bump-version", true);
     }

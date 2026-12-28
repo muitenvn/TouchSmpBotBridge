@@ -43,7 +43,8 @@ public class BedrockPackGenerator {
             String outputFile,
             int[] minEngineVersion,
             String permissionHideMode,
-            String pluginVersion
+            String pluginVersion,
+            String bindMode
     ) {
         public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion) {
             return new PackOptions(
@@ -52,8 +53,13 @@ public class BedrockPackGenerator {
                     cfg.getPackOutputFile(),
                     cfg.getMinEngineVersion(),
                     cfg.getPermissionHideMode(),
-                    pluginVersion == null ? "" : pluginVersion.trim()
+                    pluginVersion == null ? "" : pluginVersion.trim(),
+                    cfg.getPackBindMode()
             );
+        }
+
+        public boolean isStaticBind() {
+            return !"dynamic".equalsIgnoreCase(bindMode);
         }
     }
 
@@ -95,9 +101,9 @@ public class BedrockPackGenerator {
         if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
         }
-        // Guarantee v1.0.2+ when upgrading from older v1.0.1 cached packs
-        if (pluginUpgraded && patch < 2) {
-            patch = 2;
+        // Guarantee v1.0.3+ when upgrading from older v1.0.1/v1.0.2 cached packs
+        if (pluginUpgraded && patch < 3) {
+            patch = 3;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
@@ -361,6 +367,14 @@ public class BedrockPackGenerator {
         rowsStack.addProperty("orientation", "vertical");
         rowsStack.add("size", mixedArr("100%", "100%c"));
         rowsStack.addProperty("collection_name", "form_buttons");
+        if (!options.isStaticBind()) {
+            JsonArray rcb = new JsonArray();
+            JsonObject lenBind = new JsonObject();
+            lenBind.addProperty("binding_name", "#form_button_contents");
+            lenBind.addProperty("binding_name_override", "#collection_length");
+            rcb.add(lenBind);
+            rowsStack.add("bindings", rcb);
+        }
 
         JsonArray rowControls = new JsonArray();
         Map<String, Integer> btnIndexMap = new HashMap<>();
@@ -495,8 +509,7 @@ public class BedrockPackGenerator {
             }
 
             MenuButton btn = menu.buttons().get(cell.buttonId());
-            boolean hasIcon = btn != null && btn.icon() != null && !btn.icon().trim().isEmpty();
-            JsonObject slotCtrl = buildButtonCell(cell, colIdx, cellWidthPx, hasIcon);
+            JsonObject slotCtrl = buildButtonCell(cell, btn, colIdx, cellWidthPx);
             hControls.add(named("cell_" + rowIdx + "_" + i, slotCtrl));
         }
 
@@ -507,7 +520,9 @@ public class BedrockPackGenerator {
         return wrapper;
     }
 
-    private JsonObject buildButtonCell(MenuCell cell, int collectionIndex, int widthPx, boolean hasIcon) {
+    private JsonObject buildButtonCell(MenuCell cell, MenuButton menuBtn, int collectionIndex, int widthPx) {
+        boolean staticBind = options.isStaticBind();
+
         // Outer wrapper pins exact slot size and carries collection_index
         JsonObject holder = new JsonObject();
         holder.addProperty("type", "panel");
@@ -539,33 +554,35 @@ public class BedrockPackGenerator {
         maps.add(buttonMapping("button.menu_ok", "button.form_button_click", "focused"));
         btn.add("button_mappings", maps);
 
-        // Bindings: forward exact collection index to Floodgate/Geyser & auto-hide empty slot
+        // Always keep collection_details so click sends exact index (0..N) to Floodgate/Geyser
         JsonArray bindings = new JsonArray();
         JsonObject colDetails = new JsonObject();
         colDetails.addProperty("binding_type", "collection_details");
         colDetails.addProperty("binding_collection_name", "form_buttons");
         bindings.add(colDetails);
 
-        JsonObject txtBind = new JsonObject();
-        txtBind.addProperty("binding_name", "#form_button_text");
-        txtBind.addProperty("binding_type", "collection");
-        txtBind.addProperty("binding_collection_name", "form_buttons");
-        bindings.add(txtBind);
+        // Only attach dynamic #visible filtering in dynamic/slot mode (compact static variants already exclude hidden buttons!)
+        if (!staticBind || "slot".equals(options.permissionHideMode())) {
+            JsonObject txtBind = new JsonObject();
+            txtBind.addProperty("binding_name", "#form_button_text");
+            txtBind.addProperty("binding_type", "collection");
+            txtBind.addProperty("binding_collection_name", "form_buttons");
+            bindings.add(txtBind);
 
-        JsonObject visBind = new JsonObject();
-        visBind.addProperty("binding_type", "view");
-        visBind.addProperty("source_property_name", "(not (#form_button_text = ''))");
-        visBind.addProperty("target_property_name", "#visible");
-        bindings.add(visBind);
+            JsonObject visBind = new JsonObject();
+            visBind.addProperty("binding_type", "view");
+            visBind.addProperty("source_property_name", "(not (#form_button_text = ''))");
+            visBind.addProperty("target_property_name", "#visible");
+            bindings.add(visBind);
+        }
         btn.add("bindings", bindings);
 
-        // CRITICAL FIX for Bedrock 1.21+/1.26+:
-        // Place button content INSIDE each state (default, hover, pressed) with strictly higher layer!
-        // Sibling controls outside default/hover/pressed are ignored/hidden by Bedrock's button renderer.
+        // Embed flat panel content INSIDE each button state (default, hover, pressed) with strict layer order:
+        // fill (1) < border (2) < content panel (6) < icon & label (10)
         JsonArray btnControls = new JsonArray();
-        btnControls.add(named("default", buildButtonStateVisual(cell, cell.bgColor(), cell.borderColor(), cell.opacity(), collectionIndex, hasIcon, 0)));
-        btnControls.add(named("hover", buildButtonStateVisual(cell, cell.hoverColor(), cell.borderColor(), 1.0, collectionIndex, hasIcon, 0)));
-        btnControls.add(named("pressed", buildButtonStateVisual(cell, cell.pressedColor(), cell.borderColor(), 1.0, collectionIndex, hasIcon, 1)));
+        btnControls.add(named("default", buildButtonStateVisual(cell, menuBtn, widthPx, cell.bgColor(), cell.borderColor(), cell.opacity(), collectionIndex, 0)));
+        btnControls.add(named("hover", buildButtonStateVisual(cell, menuBtn, widthPx, cell.hoverColor(), cell.borderColor(), 1.0, collectionIndex, 0)));
+        btnControls.add(named("pressed", buildButtonStateVisual(cell, menuBtn, widthPx, cell.pressedColor(), cell.borderColor(), 1.0, collectionIndex, 1)));
         btn.add("controls", btnControls);
 
         JsonArray hc = new JsonArray();
@@ -576,11 +593,12 @@ public class BedrockPackGenerator {
 
     private JsonObject buildButtonStateVisual(
             MenuCell cell,
+            MenuButton menuBtn,
+            int widthPx,
             String fillHex,
             String borderHex,
             double opacity,
             int collectionIndex,
-            boolean hasIcon,
             int pressOffsetY
     ) {
         JsonObject state = new JsonObject();
@@ -609,110 +627,148 @@ public class BedrockPackGenerator {
         border.addProperty("layer", 2);
         c.add(named("border", border));
 
-        c.add(named("content", buildButtonContent(cell, collectionIndex, hasIcon, pressOffsetY)));
+        c.add(named("content", buildButtonContent(cell, menuBtn, widthPx, collectionIndex, pressOffsetY)));
 
         state.add("controls", c);
         return state;
     }
 
-    private JsonObject buildButtonContent(MenuCell cell, int collectionIndex, boolean hasIcon, int pressOffsetY) {
+    /**
+     * Builds button content using a flat "type": "panel" with explicit integer pixel sizes & offsets.
+     * Avoids Bedrock 1.26+ stack_panel / "fill" width-collapse bugs AND supports both:
+     * - static mode (default): YAML-baked text & native texture (guaranteed frame-0 rendering on Bedrock 1.26+)
+     * - dynamic mode: #form_button_text / #form_button_texture collection bindings
+     */
+    private JsonObject buildButtonContent(MenuCell cell, MenuButton menuBtn, int widthPx, int collectionIndex, int pressOffsetY) {
+        boolean staticBind = options.isStaticBind();
         boolean vertical = "vertical".equals(cell.style());
-        JsonObject stack = new JsonObject();
-        stack.addProperty("type", "stack_panel");
-        stack.addProperty("orientation", vertical ? "vertical" : "horizontal");
-        stack.addProperty("anchor_from", "center");
-        stack.addProperty("anchor_to", "center");
-        stack.add("size", vertical ? mixedArr("100% - 4px", "100%c") : mixedArr("100% - 8px", "100% - 4px"));
+        boolean hasIcon = menuBtn != null && menuBtn.icon() != null && !menuBtn.icon().trim().isEmpty();
+        int heightPx = cell.height();
+        int iconSz = Math.max(12, Math.min(36, cell.iconSize()));
+
+        JsonObject panel = new JsonObject();
+        panel.addProperty("type", "panel");
+        panel.add("size", arr(widthPx, heightPx));
+        panel.addProperty("anchor_from", "center");
+        panel.addProperty("anchor_to", "center");
         if (pressOffsetY != 0) {
-            stack.add("offset", arr(0, pressOffsetY));
+            panel.add("offset", arr(0, pressOffsetY));
         }
-        stack.addProperty("collection_index", collectionIndex);
-        stack.addProperty("layer", 6);
+        panel.addProperty("collection_index", collectionIndex);
+        panel.addProperty("layer", 6);
 
         JsonArray c = new JsonArray();
 
         if (hasIcon) {
-            JsonObject iconWrap = new JsonObject();
-            iconWrap.addProperty("type", "panel");
-            int iconSz = Math.max(12, Math.min(36, cell.iconSize()));
-            iconWrap.add("size", vertical ? mixedArr("100%", iconSz + 2) : mixedArr(iconSz + 4, "100%"));
-            iconWrap.addProperty("collection_index", collectionIndex);
-            iconWrap.addProperty("layer", 7);
-
             JsonObject img = new JsonObject();
             img.addProperty("type", "image");
             img.add("size", arr(iconSz, iconSz));
-            img.addProperty("anchor_from", "center");
-            img.addProperty("anchor_to", "center");
+            img.addProperty("layer", 10);
             img.addProperty("collection_index", collectionIndex);
-            img.addProperty("layer", 8);
-            JsonArray ib = new JsonArray();
-            JsonObject bTex = new JsonObject();
-            bTex.addProperty("binding_name", "#form_button_texture");
-            bTex.addProperty("binding_name_override", "#texture");
-            bTex.addProperty("binding_type", "collection");
-            bTex.addProperty("binding_collection_name", "form_buttons");
-            ib.add(bTex);
-            JsonObject bFs = new JsonObject();
-            bFs.addProperty("binding_name", "#form_button_texture_file_system");
-            bFs.addProperty("binding_name_override", "#texture_file_system");
-            bFs.addProperty("binding_type", "collection");
-            bFs.addProperty("binding_collection_name", "form_buttons");
-            ib.add(bFs);
-            JsonObject bVis = new JsonObject();
-            bVis.addProperty("binding_type", "view");
-            bVis.addProperty("source_property_name", "(not ((#texture = '') or (#texture = 'loading')))");
-            bVis.addProperty("target_property_name", "#visible");
-            ib.add(bVis);
-            img.add("bindings", ib);
-
-            JsonArray iwc = new JsonArray();
-            iwc.add(named("icon", img));
-            iconWrap.add("controls", iwc);
-            c.add(named("icon_wrap", iconWrap));
 
             if (vertical) {
-                c.add(named("icon_gap", spacerPanel("100%", 2)));
+                int topPad = Math.max(3, (heightPx - iconSz - 20) / 2);
+                img.addProperty("anchor_from", "top_middle");
+                img.addProperty("anchor_to", "top_middle");
+                img.add("offset", arr(0, topPad));
+            } else {
+                int leftPad = widthPx >= 100 ? 7 : 5;
+                img.addProperty("anchor_from", "left_middle");
+                img.addProperty("anchor_to", "left_middle");
+                img.add("offset", arr(leftPad, 0));
             }
+
+            if (staticBind) {
+                img.addProperty("texture", normalizeBedrockTexturePath(menuBtn.icon()));
+            } else {
+                JsonArray ib = new JsonArray();
+                JsonObject bTex = new JsonObject();
+                bTex.addProperty("binding_name", "#form_button_texture");
+                bTex.addProperty("binding_name_override", "#texture");
+                bTex.addProperty("binding_type", "collection");
+                bTex.addProperty("binding_collection_name", "form_buttons");
+                ib.add(bTex);
+                JsonObject bFs = new JsonObject();
+                bFs.addProperty("binding_name", "#form_button_texture_file_system");
+                bFs.addProperty("binding_name_override", "#texture_file_system");
+                bFs.addProperty("binding_type", "collection");
+                bFs.addProperty("binding_collection_name", "form_buttons");
+                ib.add(bFs);
+                img.add("bindings", ib);
+            }
+            c.add(named("icon", img));
         }
 
-        JsonObject labelWrap = new JsonObject();
-        labelWrap.addProperty("type", "panel");
-        labelWrap.add("size", vertical ? mixedArr("100%", "100%c") : strArr("fill", "100%"));
-        labelWrap.addProperty("collection_index", collectionIndex);
-        labelWrap.addProperty("layer", 7);
-
+        // Label with explicit pixel width/height and crisp white base color
         JsonObject label = new JsonObject();
         label.addProperty("type", "label");
-        label.addProperty("text", "#form_button_text");
-        label.addProperty("text_alignment", vertical ? "center" : "left");
-        label.addProperty("anchor_from", vertical ? "center" : "left_middle");
-        label.addProperty("anchor_to", vertical ? "center" : "left_middle");
-        label.add("size", mixedArr("100%", "default"));
         label.add("color", arrF(1.0, 1.0, 1.0));
         label.addProperty("shadow", true);
-        label.addProperty("font_scale_factor", vertical ? 0.78 : 0.85);
         label.addProperty("collection_index", collectionIndex);
-        label.addProperty("layer", 8);
-        if (!vertical && hasIcon) {
-            label.add("offset", arr(3, 0));
+        label.addProperty("layer", 10);
+
+        if (vertical) {
+            int lblW = Math.max(24, widthPx - 4);
+            label.addProperty("anchor_from", "bottom_middle");
+            label.addProperty("anchor_to", "bottom_middle");
+            label.addProperty("text_alignment", "center");
+            label.add("offset", arr(0, -4));
+            label.add("size", arr(lblW, 20));
+            label.addProperty("font_scale_factor", widthPx >= 72 ? 0.78 : 0.70);
+        } else {
+            int leftPad = hasIcon ? ((widthPx >= 100 ? 7 : 5) + iconSz + 4) : 6;
+            int lblW = Math.max(24, widthPx - leftPad - 4);
+            int lblH = Math.max(14, heightPx - 6);
+            label.addProperty("anchor_from", "left_middle");
+            label.addProperty("anchor_to", "left_middle");
+            label.addProperty("text_alignment", hasIcon ? "left" : "center");
+            label.add("offset", arr(leftPad, 0));
+            label.add("size", arr(lblW, lblH));
+            label.addProperty("font_scale_factor", widthPx >= 110 ? 0.82 : (widthPx >= 86 ? 0.74 : 0.68));
         }
 
-        JsonArray lb = new JsonArray();
-        JsonObject lbo = new JsonObject();
-        lbo.addProperty("binding_name", "#form_button_text");
-        lbo.addProperty("binding_type", "collection");
-        lbo.addProperty("binding_collection_name", "form_buttons");
-        lb.add(lbo);
-        label.add("bindings", lb);
+        if (staticBind && menuBtn != null) {
+            String text = translateLegacyColors(menuBtn.label());
+            if (menuBtn.subtext() != null && !menuBtn.subtext().trim().isEmpty()) {
+                text = text + "\n" + translateLegacyColors(menuBtn.subtext());
+            }
+            label.addProperty("text", text);
+        } else {
+            label.addProperty("text", "#form_button_text");
+            JsonArray lb = new JsonArray();
+            JsonObject lbo = new JsonObject();
+            lbo.addProperty("binding_name", "#form_button_text");
+            lbo.addProperty("binding_type", "collection");
+            lbo.addProperty("binding_collection_name", "form_buttons");
+            lb.add(lbo);
+            label.add("bindings", lb);
+        }
 
-        JsonArray lwc = new JsonArray();
-        lwc.add(named("label", label));
-        labelWrap.add("controls", lwc);
-        c.add(named("label_wrap", labelWrap));
+        c.add(named("label", label));
+        panel.add("controls", c);
+        return panel;
+    }
 
-        stack.add("controls", c);
-        return stack;
+    private static String normalizeBedrockTexturePath(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().replace('\\', '/');
+        if (s.toLowerCase(Locale.ROOT).endsWith(".png")) {
+            s = s.substring(0, s.length() - 4);
+        }
+        return s;
+    }
+
+    private static String translateLegacyColors(String raw) {
+        if (raw == null) return "";
+        String s = raw.replace("\\n", "\n");
+        char[] chars = s.toCharArray();
+        for (int i = 0; i < chars.length - 1; i++) {
+            if (chars[i] == '&' && "0123456789AaBbCcDdEeFfKkLlMmNnOoRrGgHhIiJjPpQqSsTtUu".indexOf(chars[i + 1]) >= 0) {
+                chars[i] = '§';
+                chars[i + 1] = Character.toLowerCase(chars[i + 1]);
+            }
+        }
+        return new String(chars);
     }
 
     private JsonObject buildCloseButton() {

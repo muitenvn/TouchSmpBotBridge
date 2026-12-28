@@ -22,6 +22,11 @@ pack:
   try-geyser-api-register: true
   # Ten file xuat ra
   output-file: "TouchSmpBedrockUI.mcpack"
+  # Che do gan chu & icon tren nut Bedrock:
+  #   static  = (Khuyen dung) Ghi thang text/icon tu YAML vao JSON UI, bam nut van dung collection_index.
+  #             Khac phuc triet de loi o nut trong / mat binding tren Bedrock 1.26+.
+  #   dynamic = Dung binding dong #form_button_text / #form_button_texture (can ho tro cua client).
+  bind-mode: "static"
   # Tu dong tang patch version [1, 0, N] moi khi chay /tsui pack de may khach PE tai lai cache moi
   auto-bump-version: true
   # Phien ban engine toi thieu (1.20.0 tuong thich tat ca may Bedrock 1.21.x)
