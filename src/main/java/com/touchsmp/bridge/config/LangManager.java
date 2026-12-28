@@ -12,10 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Multi-language loader supporting lang/vi.yml, lang/en.yml, and custom lang files
- * with hot-reload and safe fallback to bundled Vietnamese/English strings.
+ * with hot-reload, zero-data-loss auto-migration, and same-language bundled fallback.
  */
 public class LangManager {
     private final JavaPlugin plugin;
@@ -36,15 +37,13 @@ public class LangManager {
             //noinspection ResultOfMethodCallIgnored
             langFolder.mkdirs();
         }
-        saveIfMissing("lang/vi.yml");
-        saveIfMissing("lang/en.yml");
+        migrateBundled("lang/vi.yml");
+        migrateBundled("lang/en.yml");
     }
 
-    private void saveIfMissing(String resourcePath) {
+    private void migrateBundled(String resourcePath) {
         File outFile = new File(plugin.getDataFolder(), resourcePath);
-        if (!outFile.exists()) {
-            plugin.saveResource(resourcePath, false);
-        }
+        YamlMigrationHelper.ensureAndMigrate(plugin, resourcePath, outFile, Set.of());
     }
 
     public void reload() {
@@ -63,7 +62,11 @@ public class LangManager {
         }
         this.langConfig = YamlConfiguration.loadConfiguration(langFile);
 
-        InputStream defStream = plugin.getResource("lang/vi.yml");
+        // Prefer bundled file matching activeLang (fixes en.yml falling back to vi.yml)
+        InputStream defStream = plugin.getResource("lang/" + activeLang + ".yml");
+        if (defStream == null) {
+            defStream = plugin.getResource("lang/vi.yml");
+        }
         if (defStream != null) {
             this.fallbackConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defStream, StandardCharsets.UTF_8));
         } else {

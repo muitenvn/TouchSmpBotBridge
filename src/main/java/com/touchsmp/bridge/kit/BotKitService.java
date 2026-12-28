@@ -87,9 +87,9 @@ public class BotKitService {
 
     public void reload() {
         this.kitsFile = new File(plugin.getDataFolder(), "kits.yml");
-        if (!kitsFile.exists()) {
-            plugin.saveResource("kits.yml", false);
-        }
+        com.touchsmp.bridge.config.YamlMigrationHelper.ensureAndMigrate(
+                plugin, "kits.yml", kitsFile, Set.of("kits", "quick-give-groups")
+        );
         this.kitsConfig = YamlConfiguration.loadConfiguration(kitsFile);
         this.kits.clear();
         this.quickGroups.clear();

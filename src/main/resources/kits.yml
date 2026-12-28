@@ -1,12 +1,15 @@
 # =========================================================
-# TouchSmpBotBridge v4.2.0 - Kits & Custom Give Config
+# TouchSmpBotBridge Server Plugin v4.4.0 - Kits & Custom Give Config
 # Chinh sua xong go /bot reload trong game de ap dung ngay!
 # Dinh dang dong vat pham:
 #   "MATERIAL:SO_LUONG"
 #   "MATERIAL:SO_LUONG:ENCHANT=LEVEL,ENCHANT=LEVEL"
 # Ho tro day du vat pham/phu phep MC 1.21+ (MACE, WIND_CHARGE, DENSITY, BREACH, WIND_BURST)
 # tu dong bo qua an toan neu server chay phien ban cu hon.
+# Auto-migration CHI bo sung khoa settings.* con thieu, KHONG ghi de kit ban da sua.
 # =========================================================
+
+config-version: 2
 
 settings:
   # Che do trao do mac dinh:

@@ -1,4 +1,4 @@
-# Hợp đồng API Đồng bộ: TouchSmpBotBridge Server Plugin `v4.3.0` ↔ `muitenvn/b-tver`
+# Hợp đồng API Đồng bộ: TouchSmpBotBridge Server Plugin `v4.4.0` ↔ `muitenvn/b-tver`
 
 Đối chiếu trực tiếp với mã nguồn thật **`muitenvn/b-tver`** (`server.ts`, `bot/commandEngine.js`, `bot/bot.js`).
 
@@ -29,10 +29,11 @@
 | **Điều khiển, Giao tiếp & Hệ thống** | 15 | `!dung`, `!tiep`, `!chat`, `!trangthai`, `!ping`, `!hud`, `!caidat`, `!themchu`, `!xoachu`, `!thoat`, `!auth`, `!players`, `!msg`, `!server`, `!help` |
 
 - Tổng cộng: **74 lệnh**, toàn bộ đều cấu hình được tên lệnh trong `config.yml` (`commands-map`) mà không cần sửa code Java.
-- Lệnh `!auth` gửi mặc định: **`!auth TouchSMP 4.3.0`**.
+- Lệnh `!auth` gửi mặc định: **`!auth TouchSMP 4.4.0`**.
 - **9 công tắc sống (`!caidat`)**: `langthang`, `danhquai`, `ruongspawn`, cùng 6 kỹ năng PvP (`crystal`, `pearl`, `ninja`, `bow`/`cung`, `mace`, `cobweb`).
 
-## 4. Quy chuẩn Release phục vụ Auto-Updater tương lai
-- Tag Release của Server Plugin: **`server-v<version>`** (vd: `server-v4.3.0`).
+## 4. Auto-Updater & Zero-Loss Migration (Repo Public)
+- Tag Release của Server Plugin: **`server-v<version>`** (vd: `server-v4.4.0`).
 - Asset JAR của Server Plugin: **`TouchSmpBotBridge-Server-<version>.jar`**.
-- Auto-Updater phía Server lọc duy nhất tag `server-v*`, tải về `plugins/update/` và chờ lần khởi động lại tiếp theo.
+- Auto-Updater lọc duy nhất tag `server-v*` qua `https://api.github.com/repos/muitenvn/TouchSmpBotBridge/releases?per_page=30`, xác thực **SHA-256 `digest`** + `plugin.yml`, tải vào `plugins/update/` và chờ lần khởi động lại tiếp theo.
+- Khi khởi động bản mới, `YamlMigrationHelper` tự sao lưu file cũ vào `backups/` và chèn thêm key mới còn thiếu — không mất cấu hình hay dữ liệu.

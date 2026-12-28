@@ -1,15 +1,15 @@
 name: TouchSmpBotBridge
-version: 4.3.0
+version: 4.4.0
 main: com.touchsmp.bridge.TouchSmpBotPlugin
 api-version: '1.20'
 author: TouchSMP
-description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (74 Bot commands + kits.yml + b-tver sync). Distinct from Java Client Mod.
+description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (74 Bot commands + kits.yml + zero-loss config migration + safe server-v* auto-updater).
 softdepend:
   - floodgate
 commands:
   bot:
     description: Open TouchSMP Bot control menu or run whitelisted subcommands
-    usage: /bot [quick|kit <id> [direct|drop]|give <item> [amount]|item|ping|status|hud|tp|here|inv|switch <bot>|allow <player>|block <player>|unblock <player>|unbind <player>|list|cmd <cmd>|chat <msg>|reload]
+    usage: /bot [quick|kit <id> [direct|drop]|give <item> [amount]|item|ping|status|hud|tp|here|inv|switch <bot>|allow <player>|block <player>|unblock <player>|unbind <player>|list|cmd <cmd>|chat <msg>|update [check|download|status]|reload]
     aliases: [tsmp, botmenu, b]
 permissions:
   touchsmp.bot:

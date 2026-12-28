@@ -1,7 +1,9 @@
 # =========================================================
-# TouchSmpBotBridge Server Plugin v4.3.0 - English Language File (en.yml)
+# TouchSmpBotBridge Server Plugin v4.4.0 - English Language File (en.yml)
 # Use '&' color codes (e.g., &a green, &c red, &e yellow, &l bold)
 # =========================================================
+
+config-version: 2
 
 prefix: "&a[Bot] &f"
 
@@ -9,6 +11,17 @@ messages:
   no-permission: "&cYou are not authorized to control the Bot!"
   no-permission-remote: "&cYou do not have permission to use this Bot Remote!"
   reloaded: "&aReloaded config.yml, kits.yml, secrets.yml and language file ({lang})!"
+  update-checking: "&7Checking for Server Plugin updates (tag server-v*)..."
+  update-busy: "&eAn update check/download is already in progress."
+  update-invalid-repo: "&cInvalid auto-update.repo setting!"
+  update-check-failed: "&cUpdate check failed: &f{detail}"
+  update-up-to-date: "&aServer Plugin is up to date (&e{version}&a)!"
+  update-available: "&eNew Server Plugin update: &f{current} &7→ &a&l{latest}&e! (Run &f/bot update download&e or wait for auto-download)"
+  update-downloading: "&7Downloading & verifying SHA-256 for &e{version}&7..."
+  update-download-failed: "&cUpdate download failed (&f{detail}&c). Keeping current version safely."
+  update-already-staged: "&aVersion &e{version} &ais already staged in &fplugins/update/&a — restart server to apply!"
+  update-staged: "&aStaged &f{file} &ain &fplugins/update/ &7(SHA-256 & JAR verified)&a. Next restart upgrades to &e{version}&a while preserving all configs & data!"
+  update-status: "&fCurrent: &e{current} &7| &fLatest: &a{available} &7| &fStaged: &b{staged} &7| &fStatus: &f{status}"
   remote-given: "&aGiven &f{item}&a! Tap to open Menu, Sneak+Tap for Emergency Menu."
   remote-drop-blocked: "&eYou cannot drop the Bot Remote item!"
   bot-offline-server: "&cBot &e{bot} &cis not online on this Server!"

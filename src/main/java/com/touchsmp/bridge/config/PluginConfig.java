@@ -12,15 +12,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Typed configuration wrapper that separates:
- * - config.yml: human-edited settings & comments (NEVER overwritten by plugin saves)
- * - secrets.yml: MOD_API_KEY (or TSMP_MOD_API_KEY env var)
+ * - config.yml: human-edited settings & comments (NEVER overwritten by plugin saves; auto-migrated with backup)
+ * - secrets.yml: MOD_API_KEY (+ optional github-token) or TSMP_MOD_API_KEY env var
  * - data.yml: dynamic runtime state (UUID bindings, in-game allow/block edits, active bot, form overrides)
  */
 public class PluginConfig {
     private static final String DEFAULT_KEY_PLACEHOLDER = "CHANGE_ME_MOD_API_KEY";
+    private static final Set<String> CONFIG_SKIP_DEEP_MERGE = Set.of("quick-farms", "presets");
 
     private final JavaPlugin plugin;
     private File secretsFile;
@@ -35,19 +37,37 @@ public class PluginConfig {
     }
 
     public void reload() {
-        plugin.saveDefaultConfig();
+        File configFile = new File(plugin.getDataFolder(), "config.yml");
+        YamlMigrationHelper.ensureAndMigrate(plugin, "config.yml", configFile, CONFIG_SKIP_DEEP_MERGE);
         plugin.reloadConfig();
         ensureSecretsFile();
         ensureDataFile();
         this.secretsConfig = YamlConfiguration.loadConfiguration(secretsFile);
         this.dataConfig = YamlConfiguration.loadConfiguration(dataFile);
+        migrateLegacyApiKeyIfNeeded();
         resolveApiKeySource();
     }
 
     private void ensureSecretsFile() {
         this.secretsFile = new File(plugin.getDataFolder(), "secrets.yml");
-        if (!secretsFile.exists()) {
-            plugin.saveResource("secrets.yml", false);
+        YamlMigrationHelper.ensureAndMigrate(plugin, "secrets.yml", secretsFile, Set.of());
+    }
+
+    private void migrateLegacyApiKeyIfNeeded() {
+        if (secretsConfig == null) return;
+        String env = System.getenv("TSMP_MOD_API_KEY");
+        if (env != null && !env.trim().isEmpty()) return;
+        String secret = secretsConfig.getString("mod-api-key", "");
+        if (isValidKey(secret)) return;
+        String legacy = plugin.getConfig().getString("api.key", "");
+        if (isValidKey(legacy)) {
+            secretsConfig.set("mod-api-key", legacy.trim());
+            try {
+                secretsConfig.save(secretsFile);
+                plugin.getLogger().info("[Migration] Migrated legacy api.key from config.yml into secrets.yml (config.yml left intact).");
+            } catch (IOException e) {
+                plugin.getLogger().warning("[Migration] Could not save migrated key to secrets.yml: " + e.getMessage());
+            }
         }
     }
 
@@ -109,6 +129,13 @@ public class PluginConfig {
 
     public String getApiKeySource() {
         return apiKeySource;
+    }
+
+    public String getGithubToken() {
+        String env = System.getenv("TSMP_GITHUB_TOKEN");
+        if (env != null && !env.trim().isEmpty()) return env.trim();
+        String tok = secretsConfig != null ? secretsConfig.getString("github-token", "") : "";
+        return tok != null ? tok.trim() : "";
     }
 
     /** Read-only view of config.yml (comments remain preserved on disk). */
@@ -344,6 +371,48 @@ public class PluginConfig {
         String clean = value.trim();
         boolean exists = list.stream().anyMatch(s -> s.equalsIgnoreCase(clean));
         if (!exists) list.add(clean);
+    }
+
+    // ---- Server Auto-Updater (strictly server-v* tags) ----
+
+    public boolean isUpdateEnabled() {
+        return raw().getBoolean("auto-update.enabled", true);
+    }
+
+    public boolean isUpdateAutoDownload() {
+        return raw().getBoolean("auto-update.auto-download", true);
+    }
+
+    public int getUpdateCheckDelaySeconds() {
+        return clamp(raw().getInt("auto-update.check-delay-seconds", 25), 10, 600);
+    }
+
+    public int getUpdateCheckIntervalHours() {
+        return clamp(raw().getInt("auto-update.check-interval-hours", 6), 1, 72);
+    }
+
+    public boolean isUpdateNotifyOnJoin() {
+        return raw().getBoolean("auto-update.notify-on-join", true);
+    }
+
+    public String getUpdateRepo() {
+        String r = raw().getString("auto-update.repo", "muitenvn/TouchSmpBotBridge");
+        return r != null ? r.trim() : "muitenvn/TouchSmpBotBridge";
+    }
+
+    public String getUpdateTagPrefix() {
+        String p = raw().getString("auto-update.tag-prefix", "server-v");
+        return (p != null && !p.trim().isEmpty()) ? p.trim() : "server-v";
+    }
+
+    public String getUpdateAssetPrefix() {
+        String p = raw().getString("auto-update.asset-prefix", "TouchSmpBotBridge-Server-");
+        return (p != null && !p.trim().isEmpty()) ? p.trim() : "TouchSmpBotBridge-Server-";
+    }
+
+    public String getUpdateAssetSuffix() {
+        String s = raw().getString("auto-update.asset-suffix", ".jar");
+        return (s != null && !s.trim().isEmpty()) ? s.trim() : ".jar";
     }
 
     private int clamp(int value, int min, int max) {

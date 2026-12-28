@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.touchsmp'
-version = '4.3.0'
+version = '4.4.0'
 
 java {
     // Keep Java 17 bytecode so the Server Plugin builds cleanly on Termux proot-distro (OpenJDK 17)
@@ -35,5 +35,5 @@ jar {
     // Explicitly labeled "Server" so future Server Auto-Updater NEVER confuses this
     // with Java Client Mod builds (TouchSmpBotBridge-Client-Fabric-*.jar).
     archiveBaseName.set('TouchSmpBotBridge-Server')
-    archiveVersion.set('4.3.0')
+    archiveVersion.set(project.version.toString())
 }

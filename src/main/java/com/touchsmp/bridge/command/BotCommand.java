@@ -9,6 +9,7 @@ import com.touchsmp.bridge.hud.BotHudService;
 import com.touchsmp.bridge.item.RemoteItemService;
 import com.touchsmp.bridge.kit.BotKitService;
 import com.touchsmp.bridge.security.AccessGuard;
+import com.touchsmp.bridge.update.ServerAutoUpdater;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -23,12 +24,12 @@ import java.util.Locale;
 
 /**
  * Unified /bot command handler (aliases: /b, /tsmp, /botmenu) with strict whitelist-only
- * enforcement, kit/give commands, and hidden tab completion for unauthorized players.
+ * enforcement, kit/give commands, server-v* auto-update checks, and hidden tab completion.
  */
 public class BotCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = Arrays.asList(
             "quick", "kit", "give", "item", "hud", "ping", "status",
-            "tp", "here", "inv", "switch", "cmd", "chat",
+            "tp", "here", "inv", "switch", "cmd", "chat", "update",
             "allow", "block", "unblock", "unbind", "list", "reload"
     );
 
@@ -41,6 +42,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
     private final BotKitService kits;
     private final RemoteItemService remoteItem;
     private final BotHudService hud;
+    private final ServerAutoUpdater autoUpdater;
 
     public BotCommand(
             TouchSmpBotPlugin plugin,
@@ -51,7 +53,8 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             BotActionService actions,
             BotKitService kits,
             RemoteItemService remoteItem,
-            BotHudService hud
+            BotHudService hud,
+            ServerAutoUpdater autoUpdater
     ) {
         this.plugin = plugin;
         this.config = config;
@@ -62,6 +65,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         this.kits = kits;
         this.remoteItem = remoteItem;
         this.hud = hud;
+        this.autoUpdater = autoUpdater;
     }
 
     @Override
@@ -128,6 +132,22 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                 String target = args[1].trim();
                 actions.setActiveBotName(target);
                 player.sendMessage(lang.msg("switched-bot", "bot", target));
+            }
+            case "update" -> {
+                String mode = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "check";
+                if (mode.equals("status")) {
+                    player.sendMessage(lang.msg("update-status",
+                            "current", autoUpdater.getCurrentVersion(),
+                            "available", autoUpdater.getAvailableVersion().isEmpty() ? "-" : autoUpdater.getAvailableVersion(),
+                            "staged", autoUpdater.getStagedVersion().isEmpty() ? "-" : autoUpdater.getStagedVersion(),
+                            "status", autoUpdater.getLastStatus()));
+                } else if (mode.equals("download") || mode.equals("dl")) {
+                    player.sendMessage(lang.msg("update-checking"));
+                    autoUpdater.checkForUpdates(player, true);
+                } else {
+                    player.sendMessage(lang.msg("update-checking"));
+                    autoUpdater.checkForUpdates(player, config.isUpdateAutoDownload());
+                }
             }
             case "reload" -> {
                 plugin.reloadAll();
@@ -231,7 +251,20 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("[Bot] Active=" + actions.getActiveBotName()
                     + " | ApiState=" + api.getApiState()
                     + " | KeySource=" + config.getApiKeySource()
-                    + " | BotRuntime=" + api.getCachedState().runtimeStatus);
+                    + " | BotRuntime=" + api.getCachedState().runtimeStatus
+                    + " | Update=" + autoUpdater.getLastStatus());
+            return true;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("update")) {
+            String mode = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "check";
+            if (mode.equals("status")) {
+                sender.sendMessage("[AutoUpdate] Current=" + autoUpdater.getCurrentVersion()
+                        + " | Available=" + (autoUpdater.getAvailableVersion().isEmpty() ? "-" : autoUpdater.getAvailableVersion())
+                        + " | Staged=" + (autoUpdater.getStagedVersion().isEmpty() ? "-" : autoUpdater.getStagedVersion())
+                        + " | Status=" + autoUpdater.getLastStatus());
+            } else {
+                autoUpdater.checkForUpdates(sender, mode.equals("download") || mode.equals("dl") || config.isUpdateAutoDownload());
+            }
             return true;
         }
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
@@ -239,7 +272,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("[Bot] Reloaded config.yml, kits.yml, secrets.yml & lang/" + lang.getActiveLang() + ".yml!");
             return true;
         }
-        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | list | status | reload");
+        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | list | status | update [check|download|status] | reload");
         return true;
     }
 
@@ -272,6 +305,13 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                     for (String mat : grp) {
                         if (mat.toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(mat)) out.add(mat);
                     }
+                }
+                return out;
+            }
+            if (sub.equals("update")) {
+                List<String> out = new ArrayList<>();
+                for (String opt : Arrays.asList("check", "download", "status")) {
+                    if (opt.startsWith(prefix)) out.add(opt);
                 }
                 return out;
             }

@@ -12,6 +12,7 @@ import com.touchsmp.bridge.kit.BotKitService;
 import com.touchsmp.bridge.security.AccessGuard;
 import com.touchsmp.bridge.ui.bedrock.BedrockFormMenu;
 import com.touchsmp.bridge.ui.java.JavaGuiMenu;
+import com.touchsmp.bridge.update.ServerAutoUpdater;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
@@ -20,7 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Main plugin entrypoint wiring configuration, data.yml, kits.yml, security guard,
  * backend API client (b-tver synced), shared business actions, live HUD, PDC remote item,
- * Bedrock Touch-First Forms, and Java Chest GUI.
+ * Bedrock Touch-First Forms, Java Chest GUI, and safe server-v* auto-updater.
  */
 public class TouchSmpBotPlugin extends JavaPlugin {
     private PluginConfig pluginConfig;
@@ -32,6 +33,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
     private ChatPromptManager chatPromptManager;
     private BotHudService hudService;
     private RemoteItemService remoteItemService;
+    private ServerAutoUpdater autoUpdater;
     private BedrockFormMenu bedrockMenu;
     private JavaGuiMenu javaMenu;
     private boolean floodgateEnabled = false;
@@ -48,6 +50,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         this.chatPromptManager = new ChatPromptManager(this, langManager);
         this.hudService = new BotHudService(this, pluginConfig, langManager, accessGuard, apiService, actionService);
         this.remoteItemService = new RemoteItemService(this, pluginConfig, langManager, accessGuard, this::openMenuFor);
+        this.autoUpdater = new ServerAutoUpdater(this, pluginConfig, langManager, accessGuard);
         this.javaMenu = new JavaGuiMenu(
                 pluginConfig, langManager, accessGuard, apiService,
                 actionService, kitService, hudService, chatPromptManager, this::reloadAll
@@ -64,10 +67,11 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(javaMenu, this);
         Bukkit.getPluginManager().registerEvents(chatPromptManager, this);
         Bukkit.getPluginManager().registerEvents(hudService, this);
+        Bukkit.getPluginManager().registerEvents(autoUpdater, this);
 
         BotCommand botCommand = new BotCommand(
                 this, pluginConfig, langManager, accessGuard,
-                apiService, actionService, kitService, remoteItemService, hudService
+                apiService, actionService, kitService, remoteItemService, hudService, autoUpdater
         );
         PluginCommand cmd = getCommand("bot");
         if (cmd != null) {
@@ -76,12 +80,14 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         }
 
         hudService.start();
+        autoUpdater.start();
 
         getLogger().info("TouchSmpBotBridge v" + getDescription().getVersion()
                 + " enabled! (lang=" + langManager.getActiveLang()
                 + ", floodgate=" + floodgateEnabled
                 + ", kits=" + kitService.getKits().size()
-                + ", keySource=" + pluginConfig.getApiKeySource() + ")");
+                + ", keySource=" + pluginConfig.getApiKeySource()
+                + ", autoUpdate=" + autoUpdater.isEnabled() + ")");
 
         if (!pluginConfig.hasApiKey()) {
             getLogger().warning("MOD_API_KEY is missing! Please configure plugins/TouchSmpBotBridge/secrets.yml or TSMP_MOD_API_KEY env var.");
@@ -100,6 +106,9 @@ public class TouchSmpBotPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (autoUpdater != null) {
+            autoUpdater.stop();
+        }
         if (hudService != null) {
             hudService.stop();
         }
@@ -115,6 +124,7 @@ public class TouchSmpBotPlugin extends JavaPlugin {
         kitService.reload();
         apiService.rebuildHttpClient();
         hudService.start();
+        autoUpdater.start();
     }
 
     public void openMenuFor(Player player, boolean quick) {
