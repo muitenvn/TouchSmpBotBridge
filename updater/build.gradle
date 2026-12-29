@@ -1,0 +1,33 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.touchsmp'
+version = '1.0.0'
+
+java {
+    // Java 17 bytecode builds cleanly on Termux proot-distro OpenJDK 17
+    // and runs natively on Paper 1.21.4 (Java 21).
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
+}
+
+dependencies {
+    compileOnly 'org.spigotmc:spigot-api:1.20.4-R0.1-SNAPSHOT'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+    options.compilerArgs << '-Xlint:deprecation' << '-Xlint:unchecked'
+}
+
+jar {
+    archiveBaseName.set('TouchSmpAutoUpdater')
+    archiveVersion.set(project.version.toString())
+}

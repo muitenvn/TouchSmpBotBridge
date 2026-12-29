@@ -1,0 +1,17 @@
+name: TouchSmpAutoUpdater
+version: 1.0.0
+main: com.touchsmp.updater.TouchSmpAutoUpdaterPlugin
+api-version: '1.20'
+load: STARTUP
+author: TouchSMP
+description: Standalone install-once GitHub Releases auto-updater for TouchSMP server plugins (TouchSmpBotBridge, TouchSmpBedrockUI + .mcpack, and extensible YAML targets). Never updates or deletes itself.
+commands:
+  tsupdate:
+    description: Manage TouchSmpAutoUpdater (check, download, apply, status, reload)
+    usage: /tsupdate [check|download|status|apply|reload]
+    aliases: [tsu, tsau]
+    permission: touchsmp.updater
+permissions:
+  touchsmp.updater:
+    description: Allows running /tsupdate commands and receiving update notifications
+    default: op

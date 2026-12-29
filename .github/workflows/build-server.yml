@@ -5,15 +5,19 @@ on:
     branches: [ main ]
     paths-ignore:
       - 'bedrock-ui/**'
+      - 'updater/**'
       - 'client-fabric/**'
       - '.github/workflows/build-ui.yml'
+      - '.github/workflows/build-updater.yml'
     tags: [ 'server-v*' ]
   pull_request:
     branches: [ main ]
     paths-ignore:
       - 'bedrock-ui/**'
+      - 'updater/**'
       - 'client-fabric/**'
       - '.github/workflows/build-ui.yml'
+      - '.github/workflows/build-updater.yml'
   workflow_dispatch:
     inputs:
       release_tag:

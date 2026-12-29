@@ -2,6 +2,7 @@ package com.touchsmp.ui.command;
 
 import com.touchsmp.ui.TouchSmpBedrockUIPlugin;
 import com.touchsmp.ui.config.LangManager;
+import com.touchsmp.ui.config.PlayerPrefsStore;
 import com.touchsmp.ui.menu.MenuManager;
 import com.touchsmp.ui.menu.MenuRenderer;
 import com.touchsmp.ui.model.MenuDefinition;
@@ -19,33 +20,84 @@ import java.util.List;
 import java.util.Locale;
 
 public class TsuiCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> SUBS = Arrays.asList("reload", "pack", "open", "list");
+    private static final List<String> ALL_SUBS = Arrays.asList("mode", "reload", "pack", "open", "list");
+    private static final List<String> MODES = Arrays.asList(
+            PlayerPrefsStore.MODE_GRID,
+            PlayerPrefsStore.MODE_CHEST,
+            PlayerPrefsStore.MODE_CLASSIC
+    );
 
     private final TouchSmpBedrockUIPlugin plugin;
     private final LangManager lang;
+    private final PlayerPrefsStore prefs;
     private final MenuManager menus;
     private final MenuRenderer renderer;
 
-    public TsuiCommand(TouchSmpBedrockUIPlugin plugin, LangManager lang, MenuManager menus, MenuRenderer renderer) {
+    public TsuiCommand(
+            TouchSmpBedrockUIPlugin plugin,
+            LangManager lang,
+            PlayerPrefsStore prefs,
+            MenuManager menus,
+            MenuRenderer renderer
+    ) {
         this.plugin = plugin;
         this.lang = lang;
+        this.prefs = prefs;
         this.menus = menus;
         this.renderer = renderer;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("touchsmp.ui.admin") && !(args.length >= 2 && args[0].equalsIgnoreCase("open") && args.length == 2)) {
-            sender.sendMessage(lang.msg("no-permission"));
-            return true;
-        }
         if (args.length == 0) {
-            sender.sendMessage(lang.msg("usage"));
+            if (sender.hasPermission("touchsmp.ui.admin")) {
+                sender.sendMessage(lang.msg("usage"));
+            } else if (sender instanceof Player player) {
+                if (renderer.isBedrockPlayer(player)) {
+                    renderer.openModePicker(player);
+                } else {
+                    String cur = prefs.getMode(player.getUniqueId(), false);
+                    player.sendMessage(lang.msg("mode-current", "mode", renderer.modeLabel(cur)));
+                }
+            } else {
+                sender.sendMessage(lang.msg("usage"));
+            }
             return true;
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "mode" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(lang.msg("player-only"));
+                    return true;
+                }
+                if (!player.hasPermission("touchsmp.ui.mode")) {
+                    sender.sendMessage(lang.msg("no-permission"));
+                    return true;
+                }
+                boolean bedrock = renderer.isBedrockPlayer(player);
+                if (args.length < 2) {
+                    if (bedrock) {
+                        renderer.openModePicker(player);
+                    } else {
+                        String cur = prefs.getMode(player.getUniqueId(), false);
+                        player.sendMessage(lang.msg("mode-current", "mode", renderer.modeLabel(cur)));
+                        player.sendMessage(lang.msg("mode-java-hint"));
+                    }
+                    return true;
+                }
+                String normalized = PlayerPrefsStore.normalizeMode(args[1]);
+                if (normalized == null) {
+                    player.sendMessage(lang.msg("mode-invalid"));
+                    return true;
+                }
+                prefs.setMode(player.getUniqueId(), normalized);
+                player.sendMessage(lang.msg("mode-changed", "mode", renderer.modeLabel(normalized)));
+                if (!bedrock && !PlayerPrefsStore.MODE_CHEST.equals(normalized)) {
+                    player.sendMessage(lang.msg("mode-java-hint"));
+                }
+            }
             case "reload" -> {
                 if (!sender.hasPermission("touchsmp.ui.admin")) {
                     sender.sendMessage(lang.msg("no-permission"));
@@ -113,6 +165,10 @@ public class TsuiCommand implements CommandExecutor, TabCompleter {
                 }
             }
             case "list" -> {
+                if (!sender.hasPermission("touchsmp.ui.admin")) {
+                    sender.sendMessage(lang.msg("no-permission"));
+                    return true;
+                }
                 sender.sendMessage(lang.msg("menu-list-header", "count", String.valueOf(menus.getMenus().size())));
                 for (MenuDefinition m : menus.getMenus()) {
                     sender.sendMessage(lang.get("messages.menu-list-item",
@@ -132,8 +188,18 @@ public class TsuiCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             String p = args[0].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
-            for (String s : SUBS) {
+            boolean admin = sender.hasPermission("touchsmp.ui.admin");
+            for (String s : ALL_SUBS) {
+                if (!admin && !s.equals("mode") && !s.equals("open")) continue;
                 if (s.startsWith(p)) out.add(s);
+            }
+            return out;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("mode")) {
+            String p = args[1].toLowerCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            for (String m : MODES) {
+                if (m.startsWith(p)) out.add(m);
             }
             return out;
         }

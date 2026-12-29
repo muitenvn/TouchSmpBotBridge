@@ -1,6 +1,7 @@
 package com.touchsmp.ui.menu;
 
 import com.touchsmp.ui.config.LangManager;
+import com.touchsmp.ui.config.PlayerPrefsStore;
 import com.touchsmp.ui.config.PluginConfig;
 import com.touchsmp.ui.model.MenuButton;
 import com.touchsmp.ui.model.MenuDefinition;
@@ -23,23 +24,31 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Renders YAML menus natively per platform:
- * - Bedrock (MCPE): Floodgate SimpleForm tagged with an invisible layout flag prefix
- *   so server_form.json transforms it into custom multi-column/grid/staggered UI.
- *   Safely degrades to clean vanilla SimpleForm if client did not download the pack!
- * - Java Edition: Classic Chest GUI (never forces Bedrock Forms on Java).
+ * Renders YAML menus honoring each player's saved UI mode preference (data.yml):
+ * - grid    (default for Bedrock): Custom YAML horizontal/grid JSON UI form
+ * - chest   (default for Java):    Classic Chest GUI (also works on Bedrock via Geyser!)
+ * - classic (Bedrock opt-in):      Single-column vertical SimpleForm (CLASSIC_FLAG)
  */
 public class MenuRenderer implements Listener {
     private final JavaPlugin plugin;
     private final PluginConfig config;
     private final LangManager lang;
+    private final PlayerPrefsStore prefs;
     private final ActionExecutor executor;
     private final boolean floodgateEnabled;
 
-    public MenuRenderer(JavaPlugin plugin, PluginConfig config, LangManager lang, ActionExecutor executor, boolean floodgateEnabled) {
+    public MenuRenderer(
+            JavaPlugin plugin,
+            PluginConfig config,
+            LangManager lang,
+            PlayerPrefsStore prefs,
+            ActionExecutor executor,
+            boolean floodgateEnabled
+    ) {
         this.plugin = plugin;
         this.config = config;
         this.lang = lang;
+        this.prefs = prefs;
         this.executor = executor;
         this.floodgateEnabled = floodgateEnabled;
     }
@@ -51,6 +60,14 @@ public class MenuRenderer implements Listener {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    public String modeLabel(String mode) {
+        return switch (mode) {
+            case PlayerPrefsStore.MODE_CHEST -> lang.get("messages.mode-name-chest");
+            case PlayerPrefsStore.MODE_CLASSIC -> lang.get("messages.mode-name-classic");
+            default -> lang.get("messages.mode-name-grid");
+        };
     }
 
     public void open(Player player, MenuDefinition menu) {
@@ -66,16 +83,69 @@ public class MenuRenderer implements Listener {
             return;
         }
 
-        if (bedrock) {
-            openBedrockForm(player, menu);
-        } else {
+        if (!bedrock) {
             openJavaChest(player, menu);
+            return;
+        }
+
+        String mode = prefs.getMode(player.getUniqueId(), true);
+        if (PlayerPrefsStore.MODE_CHEST.equals(mode)) {
+            openJavaChest(player, menu);
+        } else if (PlayerPrefsStore.MODE_CLASSIC.equals(mode)) {
+            openBedrockForm(player, menu, true);
+        } else {
+            openBedrockForm(player, menu, false);
         }
     }
 
-    private void openBedrockForm(Player player, MenuDefinition menu) {
+    public void openModePicker(Player player) {
+        if (player == null || !isBedrockPlayer(player)) return;
+        String current = prefs.getMode(player.getUniqueId(), true);
+        String activeTag = lang.color(lang.get("messages.mode-active-tag"));
+
+        String gridLabel = lang.color("&b&l" + modeLabel(PlayerPrefsStore.MODE_GRID))
+                + (PlayerPrefsStore.MODE_GRID.equals(current) ? activeTag : "")
+                + "\n" + lang.color("&7/tsui mode grid");
+        String chestLabel = lang.color("&e&l" + modeLabel(PlayerPrefsStore.MODE_CHEST))
+                + (PlayerPrefsStore.MODE_CHEST.equals(current) ? activeTag : "")
+                + "\n" + lang.color("&7/tsui mode chest");
+        String classicLabel = lang.color("&f&l" + modeLabel(PlayerPrefsStore.MODE_CLASSIC))
+                + (PlayerPrefsStore.MODE_CLASSIC.equals(current) ? activeTag : "")
+                + "\n" + lang.color("&7/tsui mode classic");
+
+        SimpleForm.Builder form = SimpleForm.builder()
+                .title(lang.color(lang.get("messages.mode-picker-title")))
+                .content(lang.color(lang.get("messages.mode-picker-subtitle", "mode", modeLabel(current))))
+                .button(gridLabel, FormImage.Type.PATH, "textures/items/map_filled.png")
+                .button(chestLabel, FormImage.Type.PATH, "textures/blocks/chest_front.png")
+                .button(classicLabel, FormImage.Type.PATH, "textures/items/paper.png");
+
+        form.validResultHandler(response -> {
+            String picked = switch (response.clickedButtonId()) {
+                case 0 -> PlayerPrefsStore.MODE_GRID;
+                case 1 -> PlayerPrefsStore.MODE_CHEST;
+                case 2 -> PlayerPrefsStore.MODE_CLASSIC;
+                default -> null;
+            };
+            if (picked == null) return;
+            long delay = Math.max(1L, config.getActionDelayTicks());
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!player.isOnline()) return;
+                prefs.setMode(player.getUniqueId(), picked);
+                player.sendMessage(lang.msg("mode-changed", "mode", modeLabel(picked)));
+            }, delay);
+        });
+
+        try {
+            FloodgateApi.getInstance().sendForm(player.getUniqueId(), form.build());
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to open UI mode picker for " + player.getName() + ": " + t.getMessage());
+        }
+    }
+
+    private void openBedrockForm(Player player, MenuDefinition menu, boolean classicMode) {
         List<String> orderedIds = menu.getOrderedButtonIds();
-        boolean slotMode = "slot".equals(config.getPermissionHideMode());
+        boolean slotMode = !classicMode && "slot".equals(config.getPermissionHideMode());
 
         List<MenuButton> sentButtons = new ArrayList<>();
         List<String> visibleIds = new ArrayList<>();
@@ -88,7 +158,6 @@ public class MenuRenderer implements Listener {
                 sentButtons.add(btn);
                 visibleIds.add(id);
             } else if (slotMode) {
-                // Keep index aligned inside slot mode
                 sentButtons.add(null);
             }
         }
@@ -97,7 +166,8 @@ public class MenuRenderer implements Listener {
                 ? menu.computeVariantKeyForVisible(orderedIds)
                 : menu.computeVariantKeyForVisible(visibleIds);
 
-        String flaggedTitle = menu.getVariantFlag(variantKey) + lang.color(menu.title());
+        String titlePrefix = classicMode ? MenuDefinition.CLASSIC_FLAG : menu.getVariantFlag(variantKey);
+        String flaggedTitle = titlePrefix + lang.color(menu.title());
         SimpleForm.Builder form = SimpleForm.builder().title(flaggedTitle);
 
         if (menu.subtitle() != null && !menu.subtitle().isEmpty()) {
@@ -120,6 +190,16 @@ public class MenuRenderer implements Listener {
             }
         }
 
+        // Optional compact mode-switch button appended at index = sentButtons.size()
+        int modeButtonIndex = -1;
+        if (config.isShowModeButton()) {
+            modeButtonIndex = sentButtons.size();
+            String currentMode = prefs.getMode(player.getUniqueId(), true);
+            String modeBtnText = lang.color(lang.get("messages.mode-footer-button", "mode", modeLabel(currentMode)));
+            form.button(modeBtnText, FormImage.Type.PATH, "textures/items/comparator.png");
+        }
+        final int finalModeBtnIdx = modeButtonIndex;
+
         if (config.isDebugClicks()) {
             StringBuilder mapInfo = new StringBuilder();
             for (int i = 0; i < sentButtons.size(); i++) {
@@ -127,13 +207,23 @@ public class MenuRenderer implements Listener {
                 MenuButton b = sentButtons.get(i);
                 mapInfo.append(i).append('=').append(b != null ? b.id() : "EMPTY");
             }
+            if (finalModeBtnIdx >= 0) {
+                mapInfo.append(", ").append(finalModeBtnIdx).append("=MODE_SWITCH");
+            }
             plugin.getLogger().info("[DEBUG] Sending SimpleForm player=" + player.getName()
+                    + " mode=" + (classicMode ? "classic" : "grid")
                     + " menu=" + menu.id() + " variant=" + variantKey
-                    + " buttons=" + sentButtons.size() + " [" + mapInfo + "]");
+                    + " buttons=" + (sentButtons.size() + (finalModeBtnIdx >= 0 ? 1 : 0))
+                    + " [" + mapInfo + "]");
         }
 
         form.validResultHandler(response -> {
             int idx = response.clickedButtonId();
+            if (finalModeBtnIdx >= 0 && idx == finalModeBtnIdx) {
+                long delay = Math.max(1L, config.getActionDelayTicks());
+                Bukkit.getScheduler().runTaskLater(plugin, () -> openModePicker(player), delay);
+                return;
+            }
             if (idx >= 0 && idx < sentButtons.size()) {
                 MenuButton clicked = sentButtons.get(idx);
                 if (config.isDebugClicks()) {
@@ -172,7 +262,6 @@ public class MenuRenderer implements Listener {
             FloodgateApi.getInstance().sendForm(player.getUniqueId(), form.build());
         } catch (Throwable t) {
             plugin.getLogger().warning("Failed to send Bedrock form for menu=" + menu.id() + ": " + t.getMessage());
-            // Ultra-safe fallback: never leave player stuck
             openJavaChest(player, menu);
         }
     }
@@ -184,7 +273,6 @@ public class MenuRenderer implements Listener {
         Inventory inv = Bukkit.createInventory(holder, size, lang.color(menu.title()));
         holder.setInventory(inv);
 
-        // Fill clean glass border
         ItemStack filler = new ItemStack(config.getJavaFillerMaterial());
         ItemMeta fm = filler.getItemMeta();
         if (fm != null) {

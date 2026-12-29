@@ -23,8 +23,35 @@ public record MenuDefinition(
         List<MenuRow> rows,
         int javaRows,
         Map<String, Integer> javaSlots,
-        Map<String, MenuButton> buttons
+        Map<String, MenuButton> buttons,
+        double fontScaleLabel,    // <= 0 means use config default
+        double fontScaleSubtext   // <= 0 means use config default
 ) {
+    public MenuDefinition(
+            String id,
+            String command,
+            List<String> aliases,
+            String title,
+            String subtitle,
+            String platform,
+            String flagCode,
+            int panelWidth,
+            int panelHeight,
+            String panelBgColor,
+            String panelBorderColor,
+            double panelOpacity,
+            int panelPadding,
+            int rowGap,
+            List<MenuRow> rows,
+            int javaRows,
+            Map<String, Integer> javaSlots,
+            Map<String, MenuButton> buttons
+    ) {
+        this(id, command, aliases, title, subtitle, platform, flagCode,
+                panelWidth, panelHeight, panelBgColor, panelBorderColor, panelOpacity,
+                panelPadding, rowGap, rows, javaRows, javaSlots, buttons, 0.0, 0.0);
+    }
+
     /**
      * Unique layout flag prefix embedded in SimpleForm title:
      *   §r§t§s§u§i§<c0>§<c1>§<mask>§r
@@ -32,6 +59,8 @@ public record MenuDefinition(
      * server_form.json detect both the menu AND its exact permission-filtered variant.
      */
     public static final String GLOBAL_PREFIX = "§r§t§s§u§i";
+    /** Special flag for players who chose /tsui mode classic (single-column vertical SimpleForm). */
+    public static final String CLASSIC_FLAG = GLOBAL_PREFIX + "§c§l§r";
 
     public static String encodeCharsAsSectionCodes(String s) {
         StringBuilder sb = new StringBuilder();

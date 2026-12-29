@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge SERVER PLUGIN v4.4.0 - Main Configuration
+# TouchSmpBotBridge SERVER PLUGIN v4.5.0 - Main Configuration
 # Runs on Paper/Spigot 1.21.4 + Floodgate (Bedrock Forms + Java Chest GUI).
 # Separate from Java Client Mod (client-v*).
 # Run /bot reload after editing to apply changes immediately.
@@ -8,6 +8,7 @@
 # - Configure Kits & Custom Give items in kits.yml.
 # - Runtime changes (UUID bindings, allow/block, active bot,
 #   form overrides) are saved in data.yml so comments here stay intact.
+# - Plugin updates are handled by the standalone TouchSmpAutoUpdater plugin.
 # - On future updates, missing keys are auto-merged with timestamped backups
 #   in backups/ — your existing settings are NEVER overwritten.
 # =========================================================
@@ -15,20 +16,6 @@
 config-version: 2
 
 language: "vi"
-
-# Safe Server Plugin Auto-Updater (public repo, zero token needed).
-# Strictly filters tag "server-v*" and "TouchSmpBotBridge-Server-*.jar".
-# Downloads to plugins/update/ and waits for the NEXT restart (never forces restart).
-auto-update:
-  enabled: true
-  auto-download: true
-  check-delay-seconds: 25
-  check-interval-hours: 6
-  notify-on-join: true
-  repo: "muitenvn/TouchSmpBotBridge"
-  tag-prefix: "server-v"
-  asset-prefix: "TouchSmpBotBridge-Server-"
-  asset-suffix: ".jar"
 
 security:
   # true = ONLY allow players listed in allowed-players (even other OPs are BLOCKED)

@@ -30,6 +30,8 @@ panel:
   opacity: 0.94
   row-gap: 5
   padding: 6
+  font-scale-label: 0.94
+  font-scale-subtext: 0.80
 
 # Mã nhận diện ẩn (2 ký tự sau prefix §r§t§s§u§i) — mỗi menu nên khác nhau!
 flag: "m1"

@@ -47,7 +47,11 @@ public class BedrockPackGenerator {
             String bindMode,
             boolean reskinVanillaForms,
             int vanillaGridColumns,
-            int vanillaButtonHeight
+            int vanillaButtonHeight,
+            double fontScaleLabel,
+            double fontScaleSubtext,
+            double vanillaFontScale,
+            boolean showModeButton
     ) {
         public PackOptions(
                 String packName,
@@ -58,7 +62,25 @@ public class BedrockPackGenerator {
                 String pluginVersion,
                 String bindMode
         ) {
-            this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode, pluginVersion, bindMode, true, 2, 34);
+            this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode,
+                    pluginVersion, bindMode, true, 2, 34, 0.94, 0.80, 0.90, true);
+        }
+
+        public PackOptions(
+                String packName,
+                String packDescription,
+                String outputFile,
+                int[] minEngineVersion,
+                String permissionHideMode,
+                String pluginVersion,
+                String bindMode,
+                boolean reskinVanillaForms,
+                int vanillaGridColumns,
+                int vanillaButtonHeight
+        ) {
+            this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode,
+                    pluginVersion, bindMode, reskinVanillaForms, vanillaGridColumns, vanillaButtonHeight,
+                    0.94, 0.80, 0.90, true);
         }
 
         public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion) {
@@ -72,7 +94,11 @@ public class BedrockPackGenerator {
                     cfg.getPackBindMode(),
                     cfg.isReskinVanillaForms(),
                     cfg.getVanillaGridColumns(),
-                    cfg.getVanillaButtonHeight()
+                    cfg.getVanillaButtonHeight(),
+                    cfg.getDefaultFontScaleLabel(),
+                    cfg.getDefaultFontScaleSubtext(),
+                    cfg.getVanillaFontScale(),
+                    cfg.isShowModeButton()
             );
         }
 
@@ -119,9 +145,9 @@ public class BedrockPackGenerator {
         if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
         }
-        // Guarantee v1.0.5+ when upgrading from older v1.0.1–v1.0.4 cached packs
-        if (pluginUpgraded && patch < 5) {
-            patch = 5;
+        // Guarantee v1.0.6+ when upgrading from older v1.0.1–v1.0.5 cached packs
+        if (pluginUpgraded && patch < 6) {
+            patch = 6;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
@@ -226,7 +252,7 @@ public class BedrockPackGenerator {
         longForm.add("size", strArr("100%", "100%"));
         JsonArray lfControls = new JsonArray();
 
-        // 1. Default vanilla SimpleForm (shown when NO TouchSmpBedrockUI flag matches)
+        // 1. Default SimpleForm (shown when NO TouchSmpBedrockUI flag matches)
         JsonObject defaultWrap = new JsonObject();
         JsonObject defaultCtrl = new JsonObject();
         defaultCtrl.add("bindings", singleBinding(
@@ -236,6 +262,17 @@ public class BedrockPackGenerator {
         ));
         defaultWrap.add("tsui_default_long_form@server_form.tsui_vanilla_long_form", defaultCtrl);
         lfControls.add(defaultWrap);
+
+        // 1b. Classic single-column SimpleForm (shown when player chose /tsui mode classic)
+        JsonObject classicWrap = new JsonObject();
+        JsonObject classicCtrl = new JsonObject();
+        classicCtrl.add("bindings", singleBinding(
+                "#title_text",
+                "(not ((#title_text - '" + MenuDefinition.CLASSIC_FLAG + "') = #title_text))",
+                "#visible"
+        ));
+        classicWrap.add("tsui_classic_long_form_view@server_form.tsui_classic_long_form", classicCtrl);
+        lfControls.add(classicWrap);
 
         // 2. Custom layout panels per menu & permission-visibility variant
         for (MenuDefinition menu : menus) {
@@ -258,8 +295,9 @@ public class BedrockPackGenerator {
         longForm.add("controls", lfControls);
         root.add("long_form", longForm);
 
-        // Add reusable vanilla SimpleForm & CustomForm definitions verbatim from Mojang 1.21+
+        // Add reusable vanilla/reskinned SimpleForm, classic single-column form & CustomForm definitions
         addVanillaLongFormControls(root);
+        addClassicLongFormControls(root);
         addVanillaCustomFormControls(root);
 
         // Add reusable close button control
@@ -269,9 +307,11 @@ public class BedrockPackGenerator {
     }
 
     private JsonObject buildMenuPanel(MenuDefinition menu, List<String> visibleIds, String flag) {
+        int extraFooterH = options.showModeButton() ? 18 : 0;
+        int totalH = menu.panelHeight() + extraFooterH;
         JsonObject panel = new JsonObject();
         panel.addProperty("type", "panel");
-        panel.add("size", arr(menu.panelWidth(), menu.panelHeight()));
+        panel.add("size", arr(menu.panelWidth(), totalH));
         panel.addProperty("anchor_from", "center");
         panel.addProperty("anchor_to", "center");
         panel.addProperty("layer", 5);
@@ -430,11 +470,145 @@ public class BedrockPackGenerator {
         scrollWrap.add("controls", swc);
 
         innerControls.add(named("body_area", scrollWrap));
+
+        if (options.showModeButton()) {
+            int modeIdx = visibleIds.size();
+            innerControls.add(named("footer_gap", spacerPanel("100%", 2)));
+            innerControls.add(named("mode_footer_row", buildModeFooterRow(innerWidthPx, modeIdx)));
+        }
+
         inner.add("controls", innerControls);
         controls.add(named("inner_stack", inner));
 
         panel.add("controls", controls);
         return panel;
+    }
+
+    private JsonObject buildModeFooterRow(int innerWidthPx, int modeBtnIndex) {
+        JsonObject row = new JsonObject();
+        row.addProperty("type", "panel");
+        row.add("size", arr(innerWidthPx, 16));
+        row.addProperty("collection_name", "form_buttons");
+        JsonArray rcb = new JsonArray();
+        JsonObject lenBind = new JsonObject();
+        lenBind.addProperty("binding_name", "#form_button_contents");
+        lenBind.addProperty("binding_name_override", "#collection_length");
+        rcb.add(lenBind);
+        row.add("bindings", rcb);
+
+        int btnW = Math.min(132, Math.max(92, innerWidthPx / 2));
+        int btnH = 15;
+        JsonObject holder = new JsonObject();
+        holder.addProperty("type", "panel");
+        holder.add("size", arr(btnW, btnH));
+        holder.addProperty("anchor_from", "right_middle");
+        holder.addProperty("anchor_to", "right_middle");
+        holder.addProperty("collection_index", modeBtnIndex);
+
+        JsonObject btn = new JsonObject();
+        btn.addProperty("type", "button");
+        btn.addProperty("$pressed_button_name", "button.form_button_click");
+        btn.add("size", arr(btnW, btnH));
+        btn.addProperty("layer", 5);
+        btn.addProperty("collection_index", modeBtnIndex);
+        btn.addProperty("focus_enabled", true);
+        btn.addProperty("focus_magnet_enabled", true);
+        btn.addProperty("focus_wrap_enabled", true);
+        btn.addProperty("sound_name", "random.click");
+        btn.addProperty("sound_volume", 1.0);
+        btn.addProperty("sound_pitch", 1.0);
+        btn.addProperty("default_control", "default");
+        btn.addProperty("hover_control", "hover");
+        btn.addProperty("pressed_control", "pressed");
+
+        JsonArray maps = new JsonArray();
+        maps.add(buttonMapping("button.menu_select", "button.form_button_click", "pressed"));
+        maps.add(buttonMapping("button.menu_ok", "button.form_button_click", "focused"));
+        btn.add("button_mappings", maps);
+
+        JsonArray bb = new JsonArray();
+        JsonObject cd = new JsonObject();
+        cd.addProperty("binding_type", "collection_details");
+        cd.addProperty("binding_collection_name", "form_buttons");
+        bb.add(cd);
+        btn.add("bindings", bb);
+
+        JsonArray bc = new JsonArray();
+        bc.add(named("default", buildModeFooterState(btnW, btnH, "#202633", "#435375", 0)));
+        bc.add(named("hover", buildModeFooterState(btnW, btnH, "#30496B", "#78A7DC", 0)));
+        bc.add(named("pressed", buildModeFooterState(btnW, btnH, "#1A2B42", "#5B88BD", 1)));
+        btn.add("controls", bc);
+
+        JsonArray hc = new JsonArray();
+        hc.add(named("btn@common.button", btn));
+        holder.add("controls", hc);
+
+        JsonArray rc = new JsonArray();
+        rc.add(named("mode_holder", holder));
+        row.add("controls", rc);
+        return row;
+    }
+
+    private JsonObject buildModeFooterState(int btnW, int btnH, String fillHex, String borderHex, int pressOffsetY) {
+        JsonObject state = new JsonObject();
+        state.addProperty("type", "panel");
+        state.add("size", arr(btnW, btnH));
+        JsonArray c = new JsonArray();
+
+        JsonObject fill = new JsonObject();
+        fill.addProperty("type", "image");
+        fill.addProperty("texture", "textures/ui/tsui_fill");
+        fill.add("nineslice_size", singleInt(3));
+        fill.add("size", arr(btnW, btnH));
+        fill.add("color", hexToRgbArray(fillHex));
+        fill.addProperty("alpha", 0.94);
+        fill.addProperty("layer", 1);
+        c.add(named("fill", fill));
+
+        JsonObject border = new JsonObject();
+        border.addProperty("type", "image");
+        border.addProperty("texture", "textures/ui/tsui_border");
+        border.add("nineslice_size", singleInt(3));
+        border.add("size", arr(btnW, btnH));
+        border.add("color", hexToRgbArray(borderHex));
+        border.addProperty("alpha", 0.92);
+        border.addProperty("layer", 2);
+        c.add(named("border", border));
+
+        JsonObject content = new JsonObject();
+        content.addProperty("type", "panel");
+        content.add("size", arr(btnW, btnH));
+        content.addProperty("layer", 6);
+        if (pressOffsetY != 0) content.add("offset", arr(0, pressOffsetY));
+
+        JsonArray cc = new JsonArray();
+        JsonObject icon = new JsonObject();
+        icon.addProperty("type", "image");
+        icon.addProperty("texture", "textures/items/comparator");
+        icon.add("size", arr(10, 10));
+        icon.addProperty("anchor_from", "left_middle");
+        icon.addProperty("anchor_to", "left_middle");
+        icon.add("offset", arr(5, 0));
+        icon.addProperty("layer", 10);
+        cc.add(named("icon", icon));
+
+        JsonObject lbl = new JsonObject();
+        lbl.addProperty("type", "label");
+        lbl.addProperty("text", "§fĐổi kiểu UI §7(grid/chest/dọc)");
+        lbl.add("color", arrF(0.92, 0.95, 1.0));
+        lbl.addProperty("shadow", false);
+        lbl.addProperty("anchor_from", "left_middle");
+        lbl.addProperty("anchor_to", "left_middle");
+        lbl.add("offset", arr(18, 0));
+        lbl.add("size", arr(btnW - 22, 11));
+        lbl.addProperty("font_scale_factor", 0.68);
+        lbl.addProperty("layer", 10);
+        cc.add(named("label", lbl));
+
+        content.add("controls", cc);
+        c.add(named("content", content));
+        state.add("controls", c);
+        return state;
     }
 
     private JsonObject buildRow(
@@ -526,7 +700,7 @@ public class BedrockPackGenerator {
             }
 
             MenuButton btn = menu.buttons().get(cell.buttonId());
-            JsonObject slotCtrl = buildButtonCell(cell, btn, colIdx, cellWidthPx);
+            JsonObject slotCtrl = buildButtonCell(menu, cell, btn, colIdx, cellWidthPx);
             hControls.add(named("cell_" + rowIdx + "_" + i, slotCtrl));
         }
 
@@ -537,7 +711,7 @@ public class BedrockPackGenerator {
         return wrapper;
     }
 
-    private JsonObject buildButtonCell(MenuCell cell, MenuButton menuBtn, int collectionIndex, int widthPx) {
+    private JsonObject buildButtonCell(MenuDefinition menu, MenuCell cell, MenuButton menuBtn, int collectionIndex, int widthPx) {
         boolean staticBind = options.isStaticBind();
 
         // Outer wrapper is a DIRECT child of row_stack (collection_name: "form_buttons")
@@ -600,11 +774,11 @@ public class BedrockPackGenerator {
         btn.add("bindings", bindings);
 
         // Embed flat panel content INSIDE each button state (default, hover, pressed) with strict layer order:
-        // fill (1) < border (2) < content panel (6) < icon & label (10)
+        // fill (1) < border (2) < content panel (6) < icon & label/subtext (10)
         JsonArray btnControls = new JsonArray();
-        btnControls.add(named("default", buildButtonStateVisual(cell, menuBtn, widthPx, cell.bgColor(), cell.borderColor(), cell.opacity(), collectionIndex, 0)));
-        btnControls.add(named("hover", buildButtonStateVisual(cell, menuBtn, widthPx, cell.hoverColor(), cell.borderColor(), 1.0, collectionIndex, 0)));
-        btnControls.add(named("pressed", buildButtonStateVisual(cell, menuBtn, widthPx, cell.pressedColor(), cell.borderColor(), 1.0, collectionIndex, 1)));
+        btnControls.add(named("default", buildButtonStateVisual(menu, cell, menuBtn, widthPx, cell.bgColor(), cell.borderColor(), cell.opacity(), collectionIndex, 0)));
+        btnControls.add(named("hover", buildButtonStateVisual(menu, cell, menuBtn, widthPx, cell.hoverColor(), cell.borderColor(), 1.0, collectionIndex, 0)));
+        btnControls.add(named("pressed", buildButtonStateVisual(menu, cell, menuBtn, widthPx, cell.pressedColor(), cell.borderColor(), 1.0, collectionIndex, 1)));
         btn.add("controls", btnControls);
 
         JsonArray hc = new JsonArray();
@@ -614,6 +788,7 @@ public class BedrockPackGenerator {
     }
 
     private JsonObject buildButtonStateVisual(
+            MenuDefinition menu,
             MenuCell cell,
             MenuButton menuBtn,
             int widthPx,
@@ -649,7 +824,7 @@ public class BedrockPackGenerator {
         border.addProperty("layer", 2);
         c.add(named("border", border));
 
-        c.add(named("content", buildButtonContent(cell, menuBtn, widthPx, collectionIndex, pressOffsetY)));
+        c.add(named("content", buildButtonContent(menu, cell, menuBtn, widthPx, collectionIndex, pressOffsetY)));
 
         state.add("controls", c);
         return state;
@@ -657,16 +832,37 @@ public class BedrockPackGenerator {
 
     /**
      * Builds button content using a flat "type": "panel" with explicit integer pixel sizes & offsets.
-     * Avoids Bedrock 1.26+ stack_panel / "fill" width-collapse bugs AND supports both:
-     * - static mode (default): YAML-baked text & native texture (guaranteed frame-0 rendering on Bedrock 1.26+)
-     * - dynamic mode: #form_button_text / #form_button_texture collection bindings
+     * In static mode, renders separate `label` (larger, default 0.94) and `subtext` (default 0.80)
+     * controls so both scale cleanly on phones without shrinking too small.
      */
-    private JsonObject buildButtonContent(MenuCell cell, MenuButton menuBtn, int widthPx, int collectionIndex, int pressOffsetY) {
+    private JsonObject buildButtonContent(
+            MenuDefinition menu,
+            MenuCell cell,
+            MenuButton menuBtn,
+            int widthPx,
+            int collectionIndex,
+            int pressOffsetY
+    ) {
         boolean staticBind = options.isStaticBind();
         boolean vertical = "vertical".equals(cell.style());
         boolean hasIcon = menuBtn != null && menuBtn.icon() != null && !menuBtn.icon().trim().isEmpty();
+        boolean hasSub = menuBtn != null && menuBtn.subtext() != null && !menuBtn.subtext().trim().isEmpty();
         int heightPx = cell.height();
         int iconSz = Math.max(12, Math.min(36, cell.iconSize()));
+
+        double baseLabelScale = menu.fontScaleLabel() > 0 ? menu.fontScaleLabel() : options.fontScaleLabel();
+        double baseSubScale = menu.fontScaleSubtext() > 0 ? menu.fontScaleSubtext() : options.fontScaleSubtext();
+
+        double labelScale = round2(PluginConfig.clampDouble(
+                vertical
+                        ? (widthPx >= 72 ? baseLabelScale - 0.04 : baseLabelScale - 0.10)
+                        : (widthPx >= 110 ? baseLabelScale : (widthPx >= 84 ? baseLabelScale - 0.08 : baseLabelScale - 0.14)),
+                0.68, 1.35));
+        double subScale = round2(PluginConfig.clampDouble(
+                vertical
+                        ? (widthPx >= 72 ? baseSubScale - 0.02 : baseSubScale - 0.06)
+                        : (widthPx >= 110 ? baseSubScale : (widthPx >= 84 ? baseSubScale - 0.04 : baseSubScale - 0.08)),
+                0.62, 1.20));
 
         JsonObject panel = new JsonObject();
         panel.addProperty("type", "panel");
@@ -689,12 +885,12 @@ public class BedrockPackGenerator {
             img.addProperty("collection_index", collectionIndex);
 
             if (vertical) {
-                int topPad = Math.max(3, (heightPx - iconSz - 20) / 2);
+                int topPad = Math.max(3, (heightPx - iconSz - (hasSub ? 22 : 12)) / 2);
                 img.addProperty("anchor_from", "top_middle");
                 img.addProperty("anchor_to", "top_middle");
                 img.add("offset", arr(0, topPad));
             } else {
-                int leftPad = widthPx >= 100 ? 7 : 5;
+                int leftPad = widthPx >= 100 ? 6 : 4;
                 img.addProperty("anchor_from", "left_middle");
                 img.addProperty("anchor_to", "left_middle");
                 img.add("offset", arr(leftPad, 0));
@@ -721,42 +917,107 @@ public class BedrockPackGenerator {
             c.add(named("icon", img));
         }
 
-        // Label with explicit pixel width/height and crisp white base color
-        JsonObject label = new JsonObject();
-        label.addProperty("type", "label");
-        label.add("color", arrF(1.0, 1.0, 1.0));
-        label.addProperty("shadow", true);
-        label.addProperty("collection_index", collectionIndex);
-        label.addProperty("layer", 10);
-
-        if (vertical) {
-            int lblW = Math.max(24, widthPx - 4);
-            label.addProperty("anchor_from", "bottom_middle");
-            label.addProperty("anchor_to", "bottom_middle");
-            label.addProperty("text_alignment", "center");
-            label.add("offset", arr(0, -4));
-            label.add("size", arr(lblW, 20));
-            label.addProperty("font_scale_factor", widthPx >= 72 ? 0.78 : 0.70);
-        } else {
-            int leftPad = hasIcon ? ((widthPx >= 100 ? 7 : 5) + iconSz + 4) : 6;
-            int lblW = Math.max(24, widthPx - leftPad - 4);
-            int lblH = Math.max(14, heightPx - 6);
-            label.addProperty("anchor_from", "left_middle");
-            label.addProperty("anchor_to", "left_middle");
-            label.addProperty("text_alignment", hasIcon ? "left" : "center");
-            label.add("offset", arr(leftPad, 0));
-            label.add("size", arr(lblW, lblH));
-            label.addProperty("font_scale_factor", widthPx >= 110 ? 0.82 : (widthPx >= 86 ? 0.74 : 0.68));
-        }
-
         if (staticBind && menuBtn != null) {
-            String text = translateLegacyColors(menuBtn.label());
-            if (menuBtn.subtext() != null && !menuBtn.subtext().trim().isEmpty()) {
-                text = text + "\n" + translateLegacyColors(menuBtn.subtext());
+            String mainText = translateLegacyColors(menuBtn.label());
+            String subText = hasSub ? translateLegacyColors(menuBtn.subtext()) : "";
+
+            if (vertical) {
+                int lblW = Math.max(24, widthPx - 4);
+                JsonObject label = new JsonObject();
+                label.addProperty("type", "label");
+                label.addProperty("text", mainText);
+                label.add("color", arrF(1.0, 1.0, 1.0));
+                label.addProperty("shadow", true);
+                label.addProperty("anchor_from", "bottom_middle");
+                label.addProperty("anchor_to", "bottom_middle");
+                label.addProperty("text_alignment", "center");
+                label.add("offset", arr(0, hasSub ? -13 : -6));
+                label.add("size", arr(lblW, 12));
+                label.addProperty("font_scale_factor", labelScale);
+                label.addProperty("collection_index", collectionIndex);
+                label.addProperty("layer", 10);
+                c.add(named("label", label));
+
+                if (hasSub) {
+                    JsonObject sub = new JsonObject();
+                    sub.addProperty("type", "label");
+                    sub.addProperty("text", subText);
+                    sub.add("color", arrF(0.92, 0.94, 0.98));
+                    sub.addProperty("shadow", true);
+                    sub.addProperty("anchor_from", "bottom_middle");
+                    sub.addProperty("anchor_to", "bottom_middle");
+                    sub.addProperty("text_alignment", "center");
+                    sub.add("offset", arr(0, -3));
+                    sub.add("size", arr(lblW, 10));
+                    sub.addProperty("font_scale_factor", subScale);
+                    sub.addProperty("collection_index", collectionIndex);
+                    sub.addProperty("layer", 10);
+                    c.add(named("subtext", sub));
+                }
+            } else {
+                int leftPad = hasIcon ? ((widthPx >= 100 ? 6 : 4) + iconSz + 4) : 6;
+                int lblW = Math.max(24, widthPx - leftPad - 3);
+
+                JsonObject label = new JsonObject();
+                label.addProperty("type", "label");
+                label.addProperty("text", mainText);
+                label.add("color", arrF(1.0, 1.0, 1.0));
+                label.addProperty("shadow", true);
+                label.addProperty("anchor_from", "left_middle");
+                label.addProperty("anchor_to", "left_middle");
+                label.addProperty("text_alignment", hasIcon ? "left" : "center");
+                label.add("offset", arr(leftPad, hasSub ? -5 : 0));
+                label.add("size", arr(lblW, hasSub ? Math.max(12, heightPx - 18) : Math.max(14, heightPx - 6)));
+                label.addProperty("font_scale_factor", labelScale);
+                label.addProperty("collection_index", collectionIndex);
+                label.addProperty("layer", 10);
+                c.add(named("label", label));
+
+                if (hasSub) {
+                    JsonObject sub = new JsonObject();
+                    sub.addProperty("type", "label");
+                    sub.addProperty("text", subText);
+                    sub.add("color", arrF(0.92, 0.94, 0.98));
+                    sub.addProperty("shadow", true);
+                    sub.addProperty("anchor_from", "left_middle");
+                    sub.addProperty("anchor_to", "left_middle");
+                    sub.addProperty("text_alignment", hasIcon ? "left" : "center");
+                    sub.add("offset", arr(leftPad, Math.min(11, Math.max(8, (heightPx / 2) - 10))));
+                    sub.add("size", arr(lblW, 11));
+                    sub.addProperty("font_scale_factor", subScale);
+                    sub.addProperty("collection_index", collectionIndex);
+                    sub.addProperty("layer", 10);
+                    c.add(named("subtext", sub));
+                }
             }
-            label.addProperty("text", text);
         } else {
+            // Dynamic binding fallback
+            JsonObject label = new JsonObject();
+            label.addProperty("type", "label");
             label.addProperty("text", "#form_button_text");
+            label.add("color", arrF(1.0, 1.0, 1.0));
+            label.addProperty("shadow", true);
+            label.addProperty("collection_index", collectionIndex);
+            label.addProperty("layer", 10);
+            if (vertical) {
+                int lblW = Math.max(24, widthPx - 4);
+                label.addProperty("anchor_from", "bottom_middle");
+                label.addProperty("anchor_to", "bottom_middle");
+                label.addProperty("text_alignment", "center");
+                label.add("offset", arr(0, -4));
+                label.add("size", arr(lblW, 22));
+                label.addProperty("font_scale_factor", labelScale);
+            } else {
+                int leftPad = hasIcon ? ((widthPx >= 100 ? 6 : 4) + iconSz + 4) : 6;
+                int lblW = Math.max(24, widthPx - leftPad - 3);
+                int lblH = Math.max(14, heightPx - 6);
+                label.addProperty("anchor_from", "left_middle");
+                label.addProperty("anchor_to", "left_middle");
+                label.addProperty("text_alignment", hasIcon ? "left" : "center");
+                label.add("offset", arr(leftPad, 0));
+                label.add("size", arr(lblW, lblH));
+                label.addProperty("font_scale_factor", labelScale);
+            }
             JsonArray lb = new JsonArray();
             JsonObject lbo = new JsonObject();
             lbo.addProperty("binding_name", "#form_button_text");
@@ -764,9 +1025,9 @@ public class BedrockPackGenerator {
             lbo.addProperty("binding_collection_name", "form_buttons");
             lb.add(lbo);
             label.add("bindings", lb);
+            c.add(named("label", label));
         }
 
-        c.add(named("label", label));
         panel.add("controls", c);
         return panel;
     }
@@ -1025,7 +1286,11 @@ public class BedrockPackGenerator {
         label.addProperty("anchor_to", "left_middle");
         label.add("offset", arr(textLeft, 0));
         label.add("size", arr(lblW, lblH));
-        label.addProperty("font_scale_factor", btnW >= 120 ? 0.80 : (btnW >= 86 ? 0.72 : 0.76));
+        double vScale = round2(PluginConfig.clampDouble(
+                btnW >= 120 ? options.vanillaFontScale()
+                        : (btnW >= 86 ? options.vanillaFontScale() - 0.08 : options.vanillaFontScale() - 0.12),
+                0.68, 1.30));
+        label.addProperty("font_scale_factor", vScale);
         label.addProperty("layer", 10);
         JsonArray lb = new JsonArray();
         JsonObject lbo = new JsonObject();
@@ -1437,6 +1702,102 @@ public class BedrockPackGenerator {
         dLbl.add("$text_bindings", dlbb);
         root.add("dynamic_label@settings_common.option_group_spaced_label", dLbl);
         root.add("dynamic_header@settings_common.option_group_spaced_header", dLbl.deepCopy());
+    }
+
+    private void addClassicLongFormControls(JsonObject root) {
+        // True single-column vertical SimpleForm shown when a player selects /tsui mode classic
+        JsonObject classic = new JsonObject();
+        classic.addProperty("$title_panel", "common_dialogs.standard_title_label");
+        classic.add("$title_size", mixedArr("100% - 15px", 10));
+        classic.add("$title_max_size", mixedArr("100% - 15px", 10));
+        classic.add("size", arr(240, 206));
+        classic.addProperty("$text_name", "#title_text");
+        classic.addProperty("$title_text_binding_type", "none");
+        classic.addProperty("$child_control", "server_form.tsui_classic_long_form_panel");
+        classic.addProperty("layer", 2);
+        root.add("tsui_classic_long_form@common_dialogs.main_panel_no_buttons", classic);
+
+        JsonObject lfp = new JsonObject();
+        lfp.addProperty("type", "stack_panel");
+        lfp.add("size", strArr("100%", "100%"));
+        lfp.addProperty("orientation", "vertical");
+        lfp.addProperty("layer", 1);
+        lfp.addProperty("anchor_from", "top_left");
+        lfp.addProperty("anchor_to", "top_left");
+        JsonArray lfpc = new JsonArray();
+        JsonObject sp = new JsonObject();
+        sp.addProperty("anchor_to", "top_left");
+        sp.addProperty("anchor_from", "top_left");
+        sp.addProperty("$show_background", false);
+        sp.add("size", strArr("100%", "100%"));
+        sp.addProperty("$scrolling_content", "server_form.tsui_classic_scrolling_content");
+        sp.add("$scroll_size", mixedArr(5, "100% - 4px"));
+        sp.add("$scrolling_pane_size", strArr("100% - 4px", "100% - 2px"));
+        sp.add("$scrolling_pane_offset", arr(2, 0));
+        sp.add("$scroll_bar_right_padding_size", arr(0, 0));
+        JsonObject spw = new JsonObject();
+        spw.add("scrolling_panel@common.scrolling_panel", sp);
+        lfpc.add(spw);
+        lfp.add("controls", lfpc);
+        root.add("tsui_classic_long_form_panel", lfp);
+
+        JsonObject lfsc = new JsonObject();
+        lfsc.addProperty("type", "stack_panel");
+        lfsc.add("size", strArr("100% - 4px", "100%c"));
+        lfsc.addProperty("orientation", "vertical");
+        lfsc.addProperty("anchor_from", "top_left");
+        lfsc.addProperty("anchor_to", "top_left");
+        JsonArray lfscc = new JsonArray();
+        JsonObject lblWrap = new JsonObject();
+        lblWrap.addProperty("type", "panel");
+        lblWrap.add("size", strArr("100%", "100%c"));
+        JsonObject ml = new JsonObject();
+        ml.addProperty("type", "label");
+        ml.add("offset", arr(2, 2));
+        ml.addProperty("color", "$main_header_text_color");
+        ml.add("size", strArr("100%", "default"));
+        ml.addProperty("anchor_from", "top_left");
+        ml.addProperty("anchor_to", "top_left");
+        ml.addProperty("text", "#form_text");
+        ml.add("bindings", singlePlainBinding("#form_text"));
+        JsonArray lwc = new JsonArray();
+        lwc.add(named("main_label", ml));
+        lblWrap.add("controls", lwc);
+        lfscc.add(named("label_offset_panel", lblWrap));
+        lfscc.add(named("padding", spacerPanel("100%", 4)));
+
+        JsonObject wp = new JsonObject();
+        wp.addProperty("type", "panel");
+        wp.add("size", strArr("100%", "100%c"));
+        JsonArray wpc = new JsonArray();
+        JsonObject dynPanel = new JsonObject();
+        dynPanel.addProperty("type", "stack_panel");
+        dynPanel.add("size", strArr("100% - 4px", "100%c"));
+        dynPanel.add("offset", arr(2, 0));
+        dynPanel.addProperty("orientation", "vertical");
+        dynPanel.addProperty("anchor_from", "top_middle");
+        dynPanel.addProperty("anchor_to", "top_middle");
+        JsonObject dFact = new JsonObject();
+        dFact.addProperty("name", "buttons");
+        JsonObject dIds = new JsonObject();
+        dIds.addProperty("button", "server_form.dynamic_button");
+        dIds.addProperty("label", "@server_form.dynamic_label");
+        dIds.addProperty("header", "@server_form.dynamic_header");
+        dIds.addProperty("divider", "@settings_common.option_group_section_divider");
+        dFact.add("control_ids", dIds);
+        dynPanel.add("factory", dFact);
+        dynPanel.addProperty("collection_name", "form_buttons");
+        JsonArray dpb = new JsonArray();
+        JsonObject dpbo = new JsonObject();
+        dpbo.addProperty("binding_name", "#form_button_contents");
+        dpbo.addProperty("binding_name_override", "#collection_length");
+        dpb.add(dpbo);
+        dynPanel.add("bindings", dpb);
+        wpc.add(named("classic_buttons_panel", dynPanel));
+        wp.add("controls", wpc);
+        lfscc.add(named("wrapping_panel", wp));
+        lfsc.add("controls", lfscc);
+        root.add("tsui_classic_scrolling_content", lfsc);
     }
 
     private void addVanillaCustomFormControls(JsonObject root) {

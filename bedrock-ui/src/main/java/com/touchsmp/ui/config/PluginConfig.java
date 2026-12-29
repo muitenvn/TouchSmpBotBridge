@@ -153,6 +153,22 @@ public class PluginConfig {
         return Math.max(10, raw().getInt("defaults.icon-size", 20));
     }
 
+    public double getDefaultFontScaleLabel() {
+        return clampDouble(raw().getDouble("defaults.font-scale-label", 0.94), 0.65, 1.40);
+    }
+
+    public double getDefaultFontScaleSubtext() {
+        return clampDouble(raw().getDouble("defaults.font-scale-subtext", 0.80), 0.55, 1.25);
+    }
+
+    public double getVanillaFontScale() {
+        return clampDouble(raw().getDouble("defaults.vanilla-font-scale", 0.90), 0.65, 1.35);
+    }
+
+    public boolean isShowModeButton() {
+        return raw().getBoolean("defaults.show-mode-button", true);
+    }
+
     public Material getJavaFillerMaterial() {
         String name = raw().getString("defaults.java-filler-material", "GRAY_STAINED_GLASS_PANE");
         Material m = Material.matchMaterial(name != null ? name.trim() : "GRAY_STAINED_GLASS_PANE");
@@ -165,5 +181,9 @@ public class PluginConfig {
 
     public static double clamp01(double v) {
         return Math.max(0.0, Math.min(1.0, v));
+    }
+
+    public static double clampDouble(double v, double min, double max) {
+        return Math.max(min, Math.min(max, v));
     }
 }

@@ -2,6 +2,7 @@ package com.touchsmp.ui;
 
 import com.touchsmp.ui.command.TsuiCommand;
 import com.touchsmp.ui.config.LangManager;
+import com.touchsmp.ui.config.PlayerPrefsStore;
 import com.touchsmp.ui.config.PluginConfig;
 import com.touchsmp.ui.menu.ActionExecutor;
 import com.touchsmp.ui.menu.MenuManager;
@@ -20,11 +21,13 @@ import java.io.IOException;
  * Main entrypoint for TouchSmpBedrockUI:
  * - Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 companion plugin (ZERO NegiLib).
  * - Bedrock (MCPE): YAML-driven horizontal/grid/staggered JSON UI via .mcpack + SimpleForm title flags.
+ * - Per-player UI mode preference (grid | chest | classic) saved in data.yml.
  * - Java Edition: Classic Chest GUI (never forces Bedrock forms on Java).
  */
 public class TouchSmpBedrockUIPlugin extends JavaPlugin {
     private PluginConfig pluginConfig;
     private LangManager langManager;
+    private PlayerPrefsStore playerPrefs;
     private ActionExecutor actionExecutor;
     private MenuRenderer menuRenderer;
     private MenuManager menuManager;
@@ -37,10 +40,11 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
     public void onEnable() {
         this.pluginConfig = new PluginConfig(this);
         this.langManager = new LangManager(this, pluginConfig);
+        this.playerPrefs = new PlayerPrefsStore(this);
         this.floodgateEnabled = Bukkit.getPluginManager().isPluginEnabled("floodgate");
 
         this.actionExecutor = new ActionExecutor(this, pluginConfig, langManager, this::openMenuById);
-        this.menuRenderer = new MenuRenderer(this, pluginConfig, langManager, actionExecutor, floodgateEnabled);
+        this.menuRenderer = new MenuRenderer(this, pluginConfig, langManager, playerPrefs, actionExecutor, floodgateEnabled);
         this.menuManager = new MenuManager(this, pluginConfig, langManager, menuRenderer::open);
         this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
         this.geyserBridge = new GeyserPackBridge(this, pluginConfig, langManager);
@@ -50,7 +54,7 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
 
         PluginCommand cmd = getCommand("tsui");
         if (cmd != null) {
-            TsuiCommand exec = new TsuiCommand(this, langManager, menuManager, menuRenderer);
+            TsuiCommand exec = new TsuiCommand(this, langManager, playerPrefs, menuManager, menuRenderer);
             cmd.setExecutor(exec);
             cmd.setTabCompleter(exec);
         }
@@ -79,6 +83,7 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
     public void reloadAll() {
         pluginConfig.reload();
         langManager.reload();
+        playerPrefs.reload();
         menuManager.reload();
         this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
     }

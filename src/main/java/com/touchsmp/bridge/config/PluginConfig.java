@@ -131,13 +131,6 @@ public class PluginConfig {
         return apiKeySource;
     }
 
-    public String getGithubToken() {
-        String env = System.getenv("TSMP_GITHUB_TOKEN");
-        if (env != null && !env.trim().isEmpty()) return env.trim();
-        String tok = secretsConfig != null ? secretsConfig.getString("github-token", "") : "";
-        return tok != null ? tok.trim() : "";
-    }
-
     /** Read-only view of config.yml (comments remain preserved on disk). */
     public FileConfiguration raw() {
         return plugin.getConfig();
@@ -371,48 +364,6 @@ public class PluginConfig {
         String clean = value.trim();
         boolean exists = list.stream().anyMatch(s -> s.equalsIgnoreCase(clean));
         if (!exists) list.add(clean);
-    }
-
-    // ---- Server Auto-Updater (strictly server-v* tags) ----
-
-    public boolean isUpdateEnabled() {
-        return raw().getBoolean("auto-update.enabled", true);
-    }
-
-    public boolean isUpdateAutoDownload() {
-        return raw().getBoolean("auto-update.auto-download", true);
-    }
-
-    public int getUpdateCheckDelaySeconds() {
-        return clamp(raw().getInt("auto-update.check-delay-seconds", 25), 10, 600);
-    }
-
-    public int getUpdateCheckIntervalHours() {
-        return clamp(raw().getInt("auto-update.check-interval-hours", 6), 1, 72);
-    }
-
-    public boolean isUpdateNotifyOnJoin() {
-        return raw().getBoolean("auto-update.notify-on-join", true);
-    }
-
-    public String getUpdateRepo() {
-        String r = raw().getString("auto-update.repo", "muitenvn/TouchSmpBotBridge");
-        return r != null ? r.trim() : "muitenvn/TouchSmpBotBridge";
-    }
-
-    public String getUpdateTagPrefix() {
-        String p = raw().getString("auto-update.tag-prefix", "server-v");
-        return (p != null && !p.trim().isEmpty()) ? p.trim() : "server-v";
-    }
-
-    public String getUpdateAssetPrefix() {
-        String p = raw().getString("auto-update.asset-prefix", "TouchSmpBotBridge-Server-");
-        return (p != null && !p.trim().isEmpty()) ? p.trim() : "TouchSmpBotBridge-Server-";
-    }
-
-    public String getUpdateAssetSuffix() {
-        String s = raw().getString("auto-update.asset-suffix", ".jar");
-        return (s != null && !s.trim().isEmpty()) ? s.trim() : ".jar";
     }
 
     private int clamp(int value, int min, int max) {

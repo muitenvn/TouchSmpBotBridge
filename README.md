@@ -1,39 +1,37 @@
-# TouchSmpBotBridge — Hệ Sinh Thái 3 Bản Trong 1 Repo
+# TouchSmpBotBridge — Hệ Sinh Thái 4 Sản Phẩm Độc Lập Trong 1 Repo
 
-Repo tổng hợp **3 sản phẩm độc lập**, tách biệt rõ thư mục, tag Release, tên file JAR và workflow CI để **Auto-Updater không bao giờ nhầm bản**.
+Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, tag Release, tên file JAR và workflow CI để **`TouchSmpAutoUpdater`** cập nhật chính xác 100%, không bao giờ nhầm bản hay tự xóa chính mình.
 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
-| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.4.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
-| **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.4`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
-| **3** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java 1.21.4 (PC / PojavLauncher) | `client-v*` *(dự kiến sau)* | `TouchSmpBotBridge-Client-Fabric-<ver>.jar` | *(thêm sau)* |
+| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.5.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
+| **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.5`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
+| **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper/Spigot 1.21.4 *(cài 1 lần dùng mãi mãi)* | `updater-v*` *(hiện tại: `updater-v1.0.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
+| **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java 1.21.4 (PC / PojavLauncher) | `client-v*` *(dự kiến sau)* | `TouchSmpBotBridge-Client-Fabric-<ver>.jar` | *(thêm sau)* |
 
 ---
 
-## 1. Bản điều khiển Bot trên Server (`server-v4.4.0`)
-- Kết nối chuẩn **API v2** với **`muitenvn/b-tver`** (xem [BACKEND_CONTRACT.md](BACKEND_CONTRACT.md)).
-- Đủ **74 lệnh** theo 5 nhóm (`config.yml` → `commands-map`: 21 Di chuyển, 18 Thu thập/Farm/Sinh tồn, 13 Túi đồ/Giao nhận, 7 Chiến đấu/Hỗ trợ, 15 Điều khiển/Giao tiếp/Hệ thống).
-- Đủ **11 Kit / gói nhanh** trong `kits.yml` (`direct` / `drop`, tự gửi `!macdo`, Custom Give 1 chạm cho Bedrock có xác nhận 2 bước).
-- **Whitelist tuyệt đối** (`whitelist-only: true`, chặn cả OP), chủ mặc định `Muitenvn` & `.Ngocmuiten`.
-- **Zero-Loss Config Auto-Migration:** tự sao lưu file cũ vào `backups/` và chèn key mới còn thiếu — **không bao giờ ghi đè** `secrets.yml`, `data.yml` hay kit/farm đã sửa.
-- **Server Auto-Updater an toàn (Repo Public):** chỉ lọc tag **`server-v*`** và **`TouchSmpBotBridge-Server-*.jar`**, kiểm SHA-256 + `plugin.yml`, tải sẵn vào `plugins/update/` và chờ lần restart sau (`/bot update [check|download|status]`).
+## 1. Bot Controller Server Plugin (`server-v4.5.0`)
+- Đủ **74 lệnh** `b-tver` theo 5 nhóm (`commands-map`), **11 Kit** trong `kits.yml`, **Whitelist tuyệt đối** (chặn cả OP), **Zero-Loss Config Auto-Migration** (`backups/`).
+- **Đã gỡ bỏ auto-updater nội bộ** — mọi cập nhật giờ do plugin độc lập **`TouchSmpAutoUpdater`** đảm nhận.
 
-## 2. Bản làm UI ngang/lưới cho Bedrock trên Server (`ui-v1.0.4` / pack `v1.0.5`)
-- Chi tiết đầy đủ: [bedrock-ui/README.md](bedrock-ui/README.md).
-- **KHÔNG dùng NegiLib** — tự xuất `.mcpack` chuẩn `format_version: 2` (`ui/server_form.json`, **tự reskin đồng bộ nền tối + lưới 2 cột cuộn dọc cho mọi SimpleForm/CustomForm của `/bot`, `/homes`, `/tpa`, SimpleTP, BedrockMenus**).
-- **Java Edition** giữ nguyên Chest GUI truyền thống; **Bedrock (MCPE)** chuyển `SimpleForm` có cờ ẩn sang lưới/ngang/xen kẽ tùy biến hoàn toàn bằng YAML (`menus/*.yml`).
-- Menu mẫu **`menu_nhanh.yml`**: người thường (8 nút) thấy **`2 - 4 - 2`**, có quyền `touchsmp.bot` (9 nút) thấy **`2 - 4 - 3`** (hiện thêm nút `/bot`).
-- Lệnh nóng: `/tsui reload`, `/tsui pack`, `/tsui open <menu> [player]`, `/tsui list`.
+## 2. Bedrock UI Builder (`ui-v1.0.5` / pack `v1.0.6`)
+- Chi tiết: [bedrock-ui/README.md](bedrock-ui/README.md).
+- Reskin toàn bộ SimpleForm sang **nền tối + lưới 2 cột cuộn dọc**, CustomForm khung tối an toàn.
+- Chữ to & cân đối hơn: tách `label` (`0.94`) & `subtext` (`0.80`), nút động (`0.90`), chỉnh được trong `config.yml` và từng `menus/*.yml`.
+- **Chế độ giao diện cá nhân (`/tsui mode [grid|chest|classic]`):** lưu theo UUID vào `data.yml`, mở Form 3 nút chọn trên Bedrock, có nút chuyển nhanh ở góc dưới menu.
 
-## 3. Bản điều khiển Bot trên Minecraft Java (Fabric — `client-fabric/`)
-- Đã chừa sẵn thư mục [client-fabric/](client-fabric/) với tag riêng `client-v*` — sẽ triển khai sau mà không ảnh hưởng 2 bản Server.
+## 3. Standalone Auto-Updater (`updater-v1.0.0`)
+- Chi tiết: [updater/README.md](updater/README.md).
+- **Cài 1 lần dùng mãi mãi** — không bao giờ tự xóa/tự cập nhật chính nó, không đụng config/data/secrets.
+- Tự cập nhật `TouchSmpBotBridge`, `TouchSmpBedrockUI` + đồng bộ `.mcpack` sang `plugins/Geyser-Spigot/packs/`, và dễ thêm plugin mới trong `config.yml` → `targets:`.
+- Lệnh: `/tsupdate [check|download|status|apply|reload]`.
 
 ## Build trên Termux + `proot-distro` Ubuntu (Java 17 bytecode)
 
 ```bash
 proot-distro login ubuntu
-# 1. Build Bot Controller Server Plugin
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge clean build
-# 2. Build Bedrock UI Plugin
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/bedrock-ui clean build
+/opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/updater clean build
 ```

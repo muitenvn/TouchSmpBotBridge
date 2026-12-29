@@ -1,0 +1,56 @@
+name: Build & Release Auto-Updater Plugin
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "updater/**"
+      - ".github/workflows/build-updater.yml"
+    tags:
+      - "updater-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-updater:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Termux OpenJDK 17 + Paper 1.21.4 compatible bytecode)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build TouchSmpAutoUpdater JAR
+        run: gradle -p updater clean build --no-daemon
+
+      - name: Upload Auto-Updater JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TouchSmpAutoUpdater
+          path: updater/build/libs/TouchSmpAutoUpdater-*.jar
+          if-no-files-found: error
+
+      - name: Publish Auto-Updater JAR to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/updater-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          make_latest: "false"
+          name: "TouchSmpAutoUpdater ${{ github.ref_name }}"
+          body: |
+            Standalone install-once Auto-Updater plugin for Paper/Spigot 1.21.4 (Java 21).
+            - Manages `TouchSmpBotBridge` (`server-v*`), `TouchSmpBedrockUI` (`ui-v*` + `.mcpack`), and extensible YAML `targets`.
+            - Verifies SHA-256 + `plugin.yml` + `.mcpack`, swaps old → new JAR on shutdown with zero config/data loss.
+            - Never updates or deletes itself.
+          files: |
+            updater/build/libs/TouchSmpAutoUpdater-*.jar

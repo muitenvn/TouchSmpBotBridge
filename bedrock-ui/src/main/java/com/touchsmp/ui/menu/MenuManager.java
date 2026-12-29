@@ -227,9 +227,12 @@ public class MenuManager {
             }
         }
 
+        double fontScaleLabel = yml.getDouble("panel.font-scale-label", yml.getDouble("font-scale-label", 0.0));
+        double fontScaleSubtext = yml.getDouble("panel.font-scale-subtext", yml.getDouble("font-scale-subtext", 0.0));
+
         return new MenuDefinition(id, command, aliases, title, subtitle, platform, flag,
                 panelW, panelH, panelBg, panelBorder, panelOpacity, panelPadding, rowGap,
-                rows, javaRows, javaSlots, buttons);
+                rows, javaRows, javaSlots, buttons, fontScaleLabel, fontScaleSubtext);
     }
 
     private String generateUniqueFlag(Set<String> used, int startIdx) {

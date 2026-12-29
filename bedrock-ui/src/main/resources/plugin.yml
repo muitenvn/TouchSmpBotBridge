@@ -1,9 +1,9 @@
 name: TouchSmpBedrockUI
-version: 1.0.4
+version: 1.0.5
 main: com.touchsmp.ui.TouchSmpBedrockUIPlugin
 api-version: '1.20'
 author: TouchSMP
-description: YAML-driven Bedrock JSON UI multi-column/grid menus + Java Chest GUI companion for Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5. Zero NegiLib.
+description: YAML-driven Bedrock JSON UI multi-column/grid menus + per-player UI mode (grid/chest/classic) for Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5. Zero NegiLib.
 softdepend:
   - floodgate
   - Geyser-Spigot
@@ -12,10 +12,12 @@ softdepend:
   - TouchSmpBotBridge
 commands:
   tsui:
-    description: Admin command for TouchSmpBedrockUI (reload, pack, open, list)
-    usage: /tsui <reload|pack|open <menu> [player]|list>
-    permission: touchsmp.ui.admin
+    description: Manage TouchSmpBedrockUI or switch your personal UI mode (/tsui mode)
+    usage: /tsui <mode [grid|chest|classic]|reload|pack|open <menu> [player]|list>
 permissions:
   touchsmp.ui.admin:
     description: Allows /tsui reload, /tsui pack, and opening menus for other players
     default: op
+  touchsmp.ui.mode:
+    description: Allows players to choose their preferred UI mode (grid, chest, classic)
+    default: true
