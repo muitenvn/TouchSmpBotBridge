@@ -27,7 +27,8 @@ import java.util.Locale;
  */
 public class BotCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = Arrays.asList(
-            "quick", "nodes", "kit", "give", "item", "hud", "ping", "status",
+            "quick", "nodes", "health", "pos", "players", "invapi", "near", "waypoint",
+            "kit", "give", "item", "hud", "ping", "status",
             "tp", "here", "inv", "switch", "cmd", "chat",
             "allow", "block", "unblock", "unbind", "list", "reload"
     );
@@ -84,6 +85,18 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "quick", "q" -> plugin.openMenuFor(player, true);
             case "nodes", "node" -> player.sendMessage(api.buildNodesReport(true));
+            case "health", "hp" -> api.fetchHealthApi(player);
+            case "pos" -> api.fetchPosApi(player);
+            case "players" -> api.fetchPlayersApi(player);
+            case "invapi" -> api.fetchInventoryApi(player);
+            case "near" -> {
+                String r = args.length >= 2 ? args[1].trim() : "";
+                api.sendCommand(player, actions.getNearCommand(r));
+            }
+            case "waypoint", "wp" -> {
+                String wpArgs = args.length >= 2 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)) : "";
+                api.sendCommand(player, actions.getWaypointCommand(wpArgs));
+            }
             case "kit", "kits" -> {
                 if (args.length < 2) {
                     plugin.openKitsMenuFor(player);
@@ -193,8 +206,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                     player.sendMessage(lang.msg("usage-chat"));
                     return true;
                 }
-                String cChat = config.getMappedCommand("chat", "!chat");
-                api.sendCommand(player, cChat + " " + String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+                api.sendQuickChatApi(player, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
             }
             default -> plugin.openMenuFor(player, false);
         }

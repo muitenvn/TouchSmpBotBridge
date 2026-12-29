@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge SERVER PLUGIN v4.6.0 - Main Configuration
+# TouchSmpBotBridge SERVER PLUGIN v4.7.0 - Main Configuration
 # Runs on Paper/Spigot 1.21.4 + Floodgate (Bedrock Forms + Java Chest GUI).
 # Separate from Java Client Mod (client-v*).
 # Run /bot reload after editing to apply changes immediately.
@@ -13,7 +13,7 @@
 #   in backups/ — your existing settings (including nodes:) are NEVER overwritten.
 # =========================================================
 
-config-version: 3
+config-version: 4
 
 language: "vi"
 
@@ -84,11 +84,22 @@ api:
   endpoints:
     ping: "/api/mod/ping"
     handshake: "/api/mod/handshake"
+    bots: "/api/mod/bots"
+    logs: "/api/mod/logs"
+    commands: "/api/mod/commands"
     state: "/api/mod/state"
     command: "/api/mod/command"
     batch: "/api/mod/batch"
+    events: "/api/mod/events"
     start: "/api/mod/bot/start"
     stop: "/api/mod/bot/stop"
+    restart: "/api/mod/bot/restart"
+    inventory: "/api/mod/inventory"
+    players: "/api/mod/players"
+    pos: "/api/mod/pos"
+    health: "/api/mod/health"
+    chat: "/api/mod/chat"
+    action: "/api/mod/action"
 
 hud:
   enabled-by-default: false
@@ -109,10 +120,10 @@ bots:
     - "HuyHoangVN"
 
 # =========================================================
-# Full 74-Command Mapping (5 groups, editable without recompiling)
+# Full 90-Command Mapping (5 groups, editable without recompiling)
 # =========================================================
 commands-map:
-  # --- 1. Di chuyen va Dich chuyen (21 lenh) ---
+  # --- 1. Di chuyen va Dich chuyen (25 lenh) ---
   walk_dir: "!di"
   goto: "!goto"
   come: "!den"
@@ -134,8 +145,12 @@ commands-map:
   sprint: "!sprint"
   spawn: "!spawn"
   warp: "!warp"
+  waypoint: "!waypoint"
+  yaw: "!yaw"
+  swim: "!swim"
+  dodge: "!dodge"
 
-  # --- 2. Thu thap, Farm va Sinh ton (18 lenh) ---
+  # --- 2. Thu thap, Farm va Sinh ton (22 lenh) ---
   mine: "!dao"
   chop: "!chop"
   farm: "!farm"
@@ -154,8 +169,12 @@ commands-map:
   use: "!use"
   attack_mob: "!attack_mob"
   wander: "!wander"
+  bridge: "!bridge"
+  digdown: "!digdown"
+  torch: "!torch"
+  weather: "!weather"
 
-  # --- 3. Tui do va Giao nhan (13 lenh) ---
+  # --- 3. Tui do va Giao nhan (17 lenh) ---
   inventory: "!tui"
   return_home: "!ve"
   drop: "!vutdo"
@@ -169,8 +188,12 @@ commands-map:
   take: "!take"
   sort: "!sort"
   swap: "!swap"
+  armor: "!armor"
+  count: "!count"
+  open: "!open"
+  trash: "!trash"
 
-  # --- 4. Chien dau va Ho tro (7 lenh) ---
+  # --- 4. Chien dau va Ho tro (9 lenh) ---
   pvp: "!pvp"
   pvp_on: "!pvp on"
   pvp_off: "!pvp off"
@@ -180,8 +203,10 @@ commands-map:
   assist: "!assist"
   retreat: "!retreat"
   shield: "!shield"
+  target: "!target"
+  bow: "!bow"
 
-  # --- 5. Dieu khien, Giao tiep va He thong (15 lenh) ---
+  # --- 5. Dieu khien, Thong tin va He thong (17 lenh) ---
   stop: "!dung"
   cancel_task: "!dung"
   resume: "!tiep"
@@ -198,6 +223,8 @@ commands-map:
   msg: "!msg"
   server_cmd: "!server"
   help: "!help"
+  health: "!health"
+  near: "!near"
 
 pvp:
   styles:

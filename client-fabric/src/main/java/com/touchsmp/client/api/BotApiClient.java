@@ -290,6 +290,97 @@ public final class BotApiClient {
                 .whenComplete((resp, err) -> handleResponse(mc, resp, err, target, true, start, false));
     }
 
+    // ---- Extended API v2.2 Endpoints (inventory, players, pos, health, chat, action) ----
+
+    public static void fetchInventory(MinecraftClient mc) {
+        fetchInfo(mc, ClientConfig.get().endpointInventory, "Túi đồ & Giáp");
+    }
+
+    public static void fetchPlayers(MinecraftClient mc) {
+        fetchInfo(mc, ClientConfig.get().endpointPlayers, "Người chơi");
+    }
+
+    public static void fetchPos(MinecraftClient mc) {
+        fetchInfo(mc, ClientConfig.get().endpointPos, "Tọa độ & Hướng");
+    }
+
+    public static void fetchHealth(MinecraftClient mc) {
+        fetchInfo(mc, ClientConfig.get().endpointHealth, "Sức khỏe Bot");
+    }
+
+    private static void fetchInfo(MinecraftClient mc, String endpoint, String label) {
+        String target = ClientConfig.get().primaryBot;
+        String enc = URLEncoder.encode(target, StandardCharsets.UTF_8);
+        URI uri = resolveUri(endpoint + "?bot=" + enc);
+        if (uri == null) {
+            notify(mc, "§c[API] URL không hợp lệ!");
+            return;
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
+        applyAuth(b, false);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> {
+                    if (err != null) {
+                        notify(mc, "§c[API] Lỗi kết nối " + endpoint);
+                        return;
+                    }
+                    if (resp.statusCode() == 404) {
+                        notify(mc, "§e[API] Backend chưa bật " + endpoint + " (chờ deploy b-tver).");
+                        return;
+                    }
+                    if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                        notify(mc, "§c[API] HTTP " + resp.statusCode() + " tại " + endpoint);
+                        return;
+                    }
+                    String body = resp.body() == null ? "" : resp.body();
+                    parsePayload(mc, body, target, false, -1L, false);
+                    String msg = extractString(body, "message");
+                    if (msg.isEmpty()) msg = extractString(body, "summary");
+                    if (msg.isEmpty()) msg = body.length() > 160 ? body.substring(0, 160) + "..." : body;
+                    notify(mc, "§b[" + label + "] §f" + msg);
+                });
+    }
+
+    public static void sendQuickChat(MinecraftClient mc, String message) {
+        URI uri = resolveUri(ClientConfig.get().endpointChat);
+        if (uri == null || message == null || message.isBlank()) return;
+        String target = ClientConfig.get().primaryBot;
+        JsonObject body = new JsonObject();
+        body.addProperty("botName", target);
+        body.addProperty("sender", getSender(mc));
+        body.addProperty("message", message.trim());
+        body.addProperty("text", message.trim());
+        long start = System.currentTimeMillis();
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        applyAuth(b, true);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> {
+                    if (resp != null && resp.statusCode() == 404) {
+                        sendCommand(mc, target, ClientConfig.get().cmd("chat") + " " + message.trim(), true);
+                        return;
+                    }
+                    handleResponse(mc, resp, err, target, true, start, false);
+                });
+    }
+
+    public static void sendAction(MinecraftClient mc, String action, JsonObject params) {
+        URI uri = resolveUri(ClientConfig.get().endpointAction);
+        if (uri == null || action == null || action.isBlank()) return;
+        String target = ClientConfig.get().primaryBot;
+        JsonObject body = new JsonObject();
+        body.addProperty("botName", target);
+        body.addProperty("sender", getSender(mc));
+        body.addProperty("action", action.trim());
+        if (params != null) body.add("params", params);
+        long start = System.currentTimeMillis();
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        applyAuth(b, true);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, target, true, start, false));
+    }
+
     public static synchronized void startLiveStream(MinecraftClient mc) {
         if (!ClientConfig.get().liveStreamEnabled || ClientConfig.get().transportMode != ClientConfig.TRANSPORT_API) {
             return;

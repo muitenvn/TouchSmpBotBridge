@@ -243,7 +243,7 @@ public class BotActionService {
     public String getOwnerRemoveCommand(String targetName) { return c("owner_remove", "!xoachu") + " " + targetName.trim(); }
     public String getBotQuitCommand() { return c("bot_quit", "!thoat"); }
     public String getSyncCommand() { return c("sync", "!hud"); }
-    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.6.0"; }
+    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.7.0"; }
     public String getPlayersListCommand() { return c("players", "!players"); }
     public String getMsgCommand(String target, String text) { return c("msg", "!msg") + " " + target.trim() + " " + text.trim(); }
     public String getServerCmd(String slashCmd) {
@@ -254,6 +254,24 @@ public class BotActionService {
     public String getHelpCommand(String group) {
         return (group == null || group.isBlank()) ? c("help", "!help") : (c("help", "!help") + " " + group.trim());
     }
+
+    // ---- 16 New Commands (v4.7.0, 90 total) ----
+    public String getWaypointCommand(String args) { return args == null || args.isBlank() ? c("waypoint", "!waypoint") : c("waypoint", "!waypoint") + " " + args.trim(); }
+    public String getYawCommand(String degrees) { return c("yaw", "!yaw") + " " + degrees.trim(); }
+    public String getSwimCommand(String dir) { return dir == null || dir.isBlank() ? c("swim", "!swim") : c("swim", "!swim") + " " + dir.trim(); }
+    public String getDodgeCommand(String dir) { return dir == null || dir.isBlank() ? c("dodge", "!dodge") : c("dodge", "!dodge") + " " + dir.trim(); }
+    public String getBridgeCommand(String len) { return len == null || len.isBlank() ? c("bridge", "!bridge") : c("bridge", "!bridge") + " " + len.trim(); }
+    public String getDigDownCommand(String depth) { return depth == null || depth.isBlank() ? c("digdown", "!digdown") : c("digdown", "!digdown") + " " + depth.trim(); }
+    public String getTorchCommand() { return c("torch", "!torch"); }
+    public String getWeatherCommand() { return c("weather", "!weather"); }
+    public String getArmorCommand() { return c("armor", "!armor"); }
+    public String getCountCommand(String item) { return c("count", "!count") + " " + item.trim(); }
+    public String getOpenChestCommand() { return c("open", "!open"); }
+    public String getTrashCommand(String item) { return item == null || item.isBlank() ? c("trash", "!trash") : c("trash", "!trash") + " " + item.trim(); }
+    public String getTargetCommand(String target) { return target == null || target.isBlank() ? c("target", "!target") : c("target", "!target") + " " + target.trim(); }
+    public String getBowCommand(String target) { return target == null || target.isBlank() ? c("bow", "!bow") : c("bow", "!bow") + " " + target.trim(); }
+    public String getHealthCommand() { return c("health", "!health"); }
+    public String getNearCommand(String radius) { return radius == null || radius.isBlank() ? c("near", "!near") : c("near", "!near") + " " + radius.trim(); }
 
     // ---- Lists ----
     public List<QuickFarmEntry> getQuickFarms() {

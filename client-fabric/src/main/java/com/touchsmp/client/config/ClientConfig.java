@@ -55,12 +55,22 @@ public final class ClientConfig {
     // Endpoints (customizable without rebuilding)
     public String endpointPing = "/api/mod/ping";
     public String endpointHandshake = "/api/mod/handshake";
+    public String endpointBots = "/api/mod/bots";
+    public String endpointLogs = "/api/mod/logs";
+    public String endpointCommands = "/api/mod/commands";
     public String endpointState = "/api/mod/state";
     public String endpointCommand = "/api/mod/command";
     public String endpointBatch = "/api/mod/batch";
+    public String endpointEvents = "/api/mod/events";
     public String endpointStart = "/api/mod/bot/start";
     public String endpointStop = "/api/mod/bot/stop";
-    public String endpointEvents = "/api/mod/events";
+    public String endpointRestart = "/api/mod/bot/restart";
+    public String endpointInventory = "/api/mod/inventory";
+    public String endpointPlayers = "/api/mod/players";
+    public String endpointPos = "/api/mod/pos";
+    public String endpointHealth = "/api/mod/health";
+    public String endpointChat = "/api/mod/chat";
+    public String endpointAction = "/api/mod/action";
 
     // Bots & Squad
     public String primaryBot = "HuyHoangVN";
@@ -251,12 +261,22 @@ public final class ClientConfig {
 
         endpointPing = str(obj, "endpointPing", endpointPing);
         endpointHandshake = str(obj, "endpointHandshake", endpointHandshake);
+        endpointBots = str(obj, "endpointBots", endpointBots);
+        endpointLogs = str(obj, "endpointLogs", endpointLogs);
+        endpointCommands = str(obj, "endpointCommands", endpointCommands);
         endpointState = str(obj, "endpointState", endpointState);
         endpointCommand = str(obj, "endpointCommand", endpointCommand);
         endpointBatch = str(obj, "endpointBatch", endpointBatch);
+        endpointEvents = str(obj, "endpointEvents", endpointEvents);
         endpointStart = str(obj, "endpointStart", endpointStart);
         endpointStop = str(obj, "endpointStop", endpointStop);
-        endpointEvents = str(obj, "endpointEvents", endpointEvents);
+        endpointRestart = str(obj, "endpointRestart", endpointRestart);
+        endpointInventory = str(obj, "endpointInventory", endpointInventory);
+        endpointPlayers = str(obj, "endpointPlayers", endpointPlayers);
+        endpointPos = str(obj, "endpointPos", endpointPos);
+        endpointHealth = str(obj, "endpointHealth", endpointHealth);
+        endpointChat = str(obj, "endpointChat", endpointChat);
+        endpointAction = str(obj, "endpointAction", endpointAction);
 
         primaryBot = str(obj, "primaryBot", primaryBot);
         secondaryBot = str(obj, "secondaryBot", secondaryBot);
@@ -324,11 +344,11 @@ public final class ClientConfig {
     }
 
     /**
-     * All 74 b-tver commands synced with BACKEND_CONTRACT.md & Server Plugin v4.5.0.
+     * All 90 b-tver commands synced with BACKEND_CONTRACT.md & Server Plugin v4.7.0.
      */
     public static Map<String, String> defaultCommandsMap() {
         Map<String, String> m = new LinkedHashMap<>();
-        // Movement & Teleport (21)
+        // Movement & Teleport (25)
         m.put("di", "!di");
         m.put("goto", "!goto");
         m.put("den", "!den");
@@ -350,7 +370,11 @@ public final class ClientConfig {
         m.put("sprint", "!sprint");
         m.put("spawn", "!spawn");
         m.put("warp", "!warp");
-        // Gather, Farm & Survival (18)
+        m.put("waypoint", "!waypoint");
+        m.put("yaw", "!yaw");
+        m.put("swim", "!swim");
+        m.put("dodge", "!dodge");
+        // Gather, Farm & Survival (22)
         m.put("dao", "!dao");
         m.put("chop", "!chop");
         m.put("farm", "!farm");
@@ -369,7 +393,11 @@ public final class ClientConfig {
         m.put("use", "!use");
         m.put("attack_mob", "!attack_mob");
         m.put("wander", "!wander");
-        // Inventory & Delivery (13)
+        m.put("bridge", "!bridge");
+        m.put("digdown", "!digdown");
+        m.put("torch", "!torch");
+        m.put("weather", "!weather");
+        // Inventory & Delivery (17)
         m.put("tui", "!tui");
         m.put("ve", "!ve");
         m.put("vutdo", "!vutdo");
@@ -383,7 +411,11 @@ public final class ClientConfig {
         m.put("take", "!take");
         m.put("sort", "!sort");
         m.put("swap", "!swap");
-        // Combat & Support (7)
+        m.put("armor", "!armor");
+        m.put("count", "!count");
+        m.put("open", "!open");
+        m.put("trash", "!trash");
+        // Combat & Support (9)
         m.put("pvp", "!pvp");
         m.put("danh", "!danh");
         m.put("kieupvp", "!kieupvp");
@@ -391,7 +423,9 @@ public final class ClientConfig {
         m.put("assist", "!assist");
         m.put("retreat", "!retreat");
         m.put("shield", "!shield");
-        // Control, Comms & System (15)
+        m.put("target", "!target");
+        m.put("bow", "!bow");
+        // Control, Info & System (17)
         m.put("dung", "!dung");
         m.put("tiep", "!tiep");
         m.put("chat", "!chat");
@@ -407,6 +441,8 @@ public final class ClientConfig {
         m.put("msg", "!msg");
         m.put("server", "!server");
         m.put("help", "!help");
+        m.put("health", "!health");
+        m.put("near", "!near");
         return m;
     }
 }

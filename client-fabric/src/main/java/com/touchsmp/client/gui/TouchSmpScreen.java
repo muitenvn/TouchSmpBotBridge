@@ -36,7 +36,8 @@ public class TouchSmpScreen extends Screen {
     private static final int SUB_MINE = 3;
     private static final int SUB_KIT = 4;
     private static final int SUB_SQUAD = 5;
-    private static final int SUB_SETTINGS = 6;
+    private static final int SUB_NEW16 = 6;
+    private static final int SUB_SETTINGS = 7;
 
     private static int activeTab = TAB_BOT;
     private static int activeSubTab = SUB_QUICK;
@@ -193,14 +194,15 @@ public class TouchSmpScreen extends Screen {
 
     private void buildBotTab(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
         String[] subLabels = vi
-                ? new String[]{"Nhanh", "Chiến đấu", "Di chuyển", "Đào/Farm", "Túi/Kit", "Đội/Kèo", "Cài đặt"}
-                : new String[]{"Quick", "Combat", "Move", "Mine/Farm", "Inv/Kit", "Squad", "Settings"};
+                ? new String[]{"Nhanh", "Chiến", "Đi lại", "Đào", "Túi/Kit", "Đội", "Mới 16", "Cài đặt"}
+                : new String[]{"Quick", "Combat", "Move", "Mine", "Kit", "Squad", "New 16", "Config"};
         int gap = 2;
         int sw = (w - gap * (subLabels.length - 1)) / subLabels.length;
         for (int i = 0; i < subLabels.length; i++) {
             final int si = i;
+            UiTheme.Tone t = (i == SUB_NEW16) ? UiTheme.Tone.SUCCESS : UiTheme.Tone.PRIMARY;
             addDrawableChild(new ModernButton(x + i * (sw + gap), y, sw, 16, subLabels[i],
-                    UiTheme.Tone.PRIMARY, activeSubTab == i, b -> {
+                    t, activeSubTab == i, b -> {
                 activeSubTab = si;
                 playerPage = 0;
                 init();
@@ -216,8 +218,63 @@ public class TouchSmpScreen extends Screen {
             case SUB_MINE -> buildBotMine(x, cy, w, ch, cfg, vi);
             case SUB_KIT -> buildBotKit(x, cy, w, ch, cfg, vi);
             case SUB_SQUAD -> buildBotSquad(x, cy, w, ch, cfg, vi);
+            case SUB_NEW16 -> buildBotNew16(x, cy, w, ch, cfg, vi);
             default -> buildBotSettings(x, cy, w, ch, cfg, vi);
         }
+    }
+
+    private void buildBotNew16(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int cols = 4;
+        int gap = 3;
+        int bw = (w - gap * (cols - 1)) / cols;
+        int bh = 21;
+
+        String[][] cmds = {
+            // Move (4)
+            {"!waypoint", cfg.cmd("waypoint")}, {"!yaw 0", cfg.cmd("yaw") + " 0"},
+            {"!swim up", cfg.cmd("swim") + " up"}, {"!dodge", cfg.cmd("dodge")},
+            // Survival (4)
+            {"!bridge", cfg.cmd("bridge")}, {"!digdown", cfg.cmd("digdown")},
+            {"!torch", cfg.cmd("torch")}, {"!weather", cfg.cmd("weather")},
+            // Inventory (4)
+            {"!armor", cfg.cmd("armor")}, {"!count", cfg.cmd("count") + " totem_of_undying"},
+            {"!open", cfg.cmd("open")}, {"!trash", cfg.cmd("trash")},
+            // Combat & Info (4)
+            {"!target", cfg.cmd("target")}, {"!bow", cfg.cmd("bow")},
+            {"!health", cfg.cmd("health")}, {"!near", cfg.cmd("near")}
+        };
+        for (int i = 0; i < cmds.length; i++) {
+            int r = i / cols;
+            int c = i % cols;
+            String cmd = cmds[i][1];
+            UiTheme.Tone tone = switch (r) {
+                case 0 -> UiTheme.Tone.PRIMARY;
+                case 1 -> UiTheme.Tone.WARN;
+                case 2 -> UiTheme.Tone.INFO;
+                default -> UiTheme.Tone.DANGER;
+            };
+            addDrawableChild(new ModernButton(x + c * (bw + gap), y + r * (bh + 3), bw, bh, cmds[i][0], tone, false,
+                    b -> sendBot(cmd)));
+        }
+
+        // 4 Live API GET endpoints (/inventory, /players, /pos, /health)
+        int ay = y + 4 * (bh + 3) + 6;
+        addDrawableChild(new ModernButton(x, ay, bw, 20, "API: /inventory", UiTheme.Tone.SUCCESS, false,
+                b -> BotApiClient.fetchInventory(client)));
+        addDrawableChild(new ModernButton(x + (bw + gap), ay, bw, 20, "API: /players", UiTheme.Tone.SUCCESS, false,
+                b -> BotApiClient.fetchPlayers(client)));
+        addDrawableChild(new ModernButton(x + (bw + gap) * 2, ay, bw, 20, "API: /pos", UiTheme.Tone.SUCCESS, false,
+                b -> BotApiClient.fetchPos(client)));
+        addDrawableChild(new ModernButton(x + (bw + gap) * 3, ay, bw, 20, "API: /health", UiTheme.Tone.SUCCESS, false,
+                b -> BotApiClient.fetchHealth(client)));
+
+        // 2 quick POST /api/mod/action pills
+        int qy = ay + 25;
+        int hw = (w - gap) / 2;
+        addDrawableChild(new ModernButton(x, qy, hw, 19, vi ? "Action: Về nhà (home)" : "Action: home",
+                UiTheme.Tone.ACCENT, false, b -> BotApiClient.sendAction(client, "home", null)));
+        addDrawableChild(new ModernButton(x + hw + gap, qy, hw, 19, vi ? "Action: Quét quanh (scan)" : "Action: scan",
+                UiTheme.Tone.ACCENT, false, b -> BotApiClient.sendAction(client, "scan", null)));
     }
 
     private void buildBotQuick(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {

@@ -697,6 +697,157 @@ public class BotApiService {
         stopBot(player, () -> Bukkit.getScheduler().runTaskLater(plugin, () -> startBot(player), 60L));
     }
 
+    // ---- Extended API v2.2 Endpoints (inventory, players, pos, health, chat, action) ----
+
+    public void fetchInventoryApi(Player player) {
+        fetchInfoEndpoint(player, "inventory", "/api/mod/inventory", "Túi đồ & Giáp");
+    }
+
+    public void fetchPlayersApi(Player player) {
+        fetchInfoEndpoint(player, "players", "/api/mod/players", "Người chơi online");
+    }
+
+    public void fetchPosApi(Player player) {
+        fetchInfoEndpoint(player, "pos", "/api/mod/pos", "Tọa độ & Hướng nhìn");
+    }
+
+    public void fetchHealthApi(Player player) {
+        fetchInfoEndpoint(player, "health", "/api/mod/health", "Sức khỏe Bot");
+    }
+
+    private void fetchInfoEndpoint(Player player, String key, String fallbackPath, String label) {
+        if (!guard.isAuthorized(player, true, "api." + key)) return;
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
+        URI uri = resolveEndpoint(node, key, fallbackPath, node.getBotName());
+        if (uri == null) {
+            msg(player, lang.msg("api-invalid-url"));
+            return;
+        }
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(stateTimeoutSec(node)))
+                .GET();
+        applyAuth(req, node);
+        httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> sync(() -> {
+                    if (err != null) {
+                        msg(player, "§c[API] Không gọi được " + fallbackPath + " (" + node.getTypeBadge() + ").");
+                        return;
+                    }
+                    int code = resp.statusCode();
+                    if (code == 404) {
+                        msg(player, "§e[API] Backend chưa bật " + fallbackPath + " (chờ cập nhật b-tver).");
+                        return;
+                    }
+                    if (code == 401 || code == 403) {
+                        setNodeState(node, ApiState.AUTH_FAILED);
+                        msg(player, lang.msg("api-bad-key", "code", String.valueOf(code)));
+                        return;
+                    }
+                    if (code < 200 || code >= 300) {
+                        msg(player, lang.msg("api-http-error", "code", String.valueOf(code), "detail", errSuffix(resp.body())));
+                        return;
+                    }
+                    setNodeState(node, ApiState.ONLINE);
+                    parseBody(resp.body(), node.getBotName());
+                    msg(player, formatInfoPayload(node, label, resp.body()));
+                }));
+    }
+
+    public void sendQuickChatApi(Player player, String message) {
+        if (!guard.isAuthorized(player, true, "api.chat")) return;
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
+        String clean = message == null ? "" : message.trim();
+        if (clean.isEmpty()) {
+            msg(player, lang.msg("api-empty-cmd"));
+            return;
+        }
+        URI uri = resolveEndpoint(node, "chat", "/api/mod/chat", null);
+        if (uri == null) {
+            msg(player, lang.msg("api-invalid-url"));
+            return;
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("message", clean);
+        body.addProperty("text", clean);
+        attachSenderFields(body, player, node);
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(cmdTimeoutSec(node)))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        applyAuth(req, node);
+        httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> sync(() -> {
+                    if (resp != null && resp.statusCode() == 404) {
+                        // Graceful fallback to !chat command on older backends
+                        sendCommand(player, config.getMappedCommand("chat", "!chat") + " " + clean);
+                        return;
+                    }
+                    handleResult(player, node, resp, err);
+                }));
+    }
+
+    public void sendStructuredActionApi(Player player, String action, JsonObject params) {
+        if (!guard.isAuthorized(player, true, "api.action")) return;
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
+        URI uri = resolveEndpoint(node, "action", "/api/mod/action", null);
+        if (uri == null) {
+            msg(player, lang.msg("api-invalid-url"));
+            return;
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("action", action);
+        if (params != null) body.add("params", params);
+        attachSenderFields(body, player, node);
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(cmdTimeoutSec(node)))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        applyAuth(req, node);
+        httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> sync(() -> handleResult(player, node, resp, err)));
+    }
+
+    private String formatInfoPayload(BotNode node, String label, String rawBody) {
+        try {
+            JsonObject o = JsonParser.parseString(rawBody).getAsJsonObject();
+            String msg = field(rawBody, "message");
+            if (msg != null && !msg.isEmpty()) {
+                return "§b[" + node.getBotName() + " " + node.getTypeBadge() + " • " + label + "] §f" + msg;
+            }
+            String summary = field(rawBody, "summary");
+            if (summary != null && !summary.isEmpty()) {
+                return "§b[" + node.getBotName() + " • " + label + "] §f" + summary;
+            }
+            if (o.has("players") && o.get("players").isJsonArray()) {
+                List<String> names = new ArrayList<>();
+                for (JsonElement el : o.getAsJsonArray("players")) {
+                    if (el.isJsonPrimitive()) names.add(el.getAsString());
+                    else if (el.isJsonObject() && el.getAsJsonObject().has("name")) names.add(el.getAsJsonObject().get("name").getAsString());
+                }
+                return "§b[" + label + " (" + names.size() + ")] §f" + String.join(", ", names);
+            }
+            if (o.has("hp") || o.has("health")) {
+                String hp = o.has("hp") ? o.get("hp").toString() : o.get("health").toString();
+                String food = o.has("food") ? o.get("food").toString() : "--";
+                String oxy = o.has("oxygen") ? o.get("oxygen").toString() : "--";
+                return "§b[" + node.getBotName() + " • " + label + "] §aHP: " + hp + " §7| §eFood: " + food + " §7| §bO2: " + oxy;
+            }
+            if (o.has("x") && o.has("y") && o.has("z")) {
+                String yaw = o.has("yaw") ? (" yaw=" + o.get("yaw").toString()) : "";
+                return "§b[" + node.getBotName() + " • " + label + "] §f" + o.get("x") + ", " + o.get("y") + ", " + o.get("z") + yaw;
+            }
+        } catch (Exception ignored) {}
+        String clip = rawBody == null ? "" : rawBody.trim();
+        if (clip.length() > 180) clip = clip.substring(0, 180) + "...";
+        return "§b[" + node.getBotName() + " • " + label + "] §7" + clip;
+    }
+
     public String buildNodesReport(boolean colorized) {
         StringBuilder sb = new StringBuilder();
         List<BotNode> nodes = config.getNodes();
