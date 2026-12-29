@@ -284,17 +284,21 @@ public class PluginConfig {
         return out;
     }
 
-    public BotNode getNodeForBot(String botName) {
-        List<BotNode> enabled = getEnabledNodes();
-        if (botName != null && !botName.trim().isEmpty()) {
-            String target = botName.trim();
-            for (BotNode n : enabled) {
-                if (n.getBotName().equalsIgnoreCase(target)) return n;
-            }
-            for (BotNode n : getNodes()) {
-                if (n.getBotName().equalsIgnoreCase(target) && n.isEnabled()) return n;
+    public BotNode findNodeForBotExact(String botNameOrId) {
+        if (botNameOrId == null || botNameOrId.trim().isEmpty()) return null;
+        String target = botNameOrId.trim();
+        for (BotNode n : getEnabledNodes()) {
+            if (n.getBotName().equalsIgnoreCase(target) || n.getId().equalsIgnoreCase(target)) {
+                return n;
             }
         }
+        return null;
+    }
+
+    public BotNode getNodeForBot(String botName) {
+        BotNode exact = findNodeForBotExact(botName);
+        if (exact != null) return exact;
+        List<BotNode> enabled = getEnabledNodes();
         if (!enabled.isEmpty()) return enabled.get(0);
         return getNodes().get(0);
     }

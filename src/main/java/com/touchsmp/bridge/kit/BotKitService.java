@@ -178,19 +178,23 @@ public class BotKitService {
     }
 
     public boolean giveKit(Player actor, String kitId) {
-        return giveKit(actor, kitId, getPlayerMode(actor), null);
+        return giveKit(actor, kitId, getPlayerMode(actor), null, null);
     }
 
     public boolean giveKit(Player actor, String kitId, DeliveryMode mode, Boolean autoEquipOverride) {
+        return giveKit(actor, kitId, mode, autoEquipOverride, null);
+    }
+
+    public boolean giveKit(Player actor, String kitId, DeliveryMode mode, Boolean autoEquipOverride, String explicitBotName) {
         if (!guard.isAuthorized(actor, true, "kit.give")) return false;
         KitDefinition kit = getKit(kitId);
         if (kit == null) {
             actor.sendMessage(lang.msg("kit-not-found", "kit", kitId));
             return false;
         }
-        Player bot = actions.findOnlineBot();
+        Player bot = actions.findOnlineBot(explicitBotName);
         if (bot == null) {
-            actor.sendMessage(lang.msg("bot-offline-server", "bot", actions.getActiveBotName()));
+            actor.sendMessage(lang.msg("bot-offline-server", "bot", actions.effectiveTargetName(explicitBotName)));
             return false;
         }
 
@@ -227,9 +231,8 @@ public class BotKitService {
         }
 
         boolean shouldEquip = autoEquipOverride != null ? autoEquipOverride : (kit.autoEquip() && isPlayerAutoEquip(actor));
-        if (shouldEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED
-                && api.getApiState() != com.touchsmp.bridge.api.ApiState.INSTANCE_MISMATCH) {
-            api.sendCommand(actor, config.getMappedCommand("equip", "!macdo"));
+        if (shouldEquip) {
+            sendAutoEquipToBot(actor, explicitBotName, bot.getName());
         }
         return true;
     }
@@ -243,10 +246,23 @@ public class BotKitService {
             boolean autoEquip,
             DeliveryMode mode
     ) {
+        return giveCustomItem(actor, materialName, amount, addBasicEnchants, clearFirst, autoEquip, mode, null);
+    }
+
+    public boolean giveCustomItem(
+            Player actor,
+            String materialName,
+            int amount,
+            boolean addBasicEnchants,
+            boolean clearFirst,
+            boolean autoEquip,
+            DeliveryMode mode,
+            String explicitBotName
+    ) {
         if (!guard.isAuthorized(actor, true, "kit.custom-give")) return false;
-        Player bot = actions.findOnlineBot();
+        Player bot = actions.findOnlineBot(explicitBotName);
         if (bot == null) {
-            actor.sendMessage(lang.msg("bot-offline-server", "bot", actions.getActiveBotName()));
+            actor.sendMessage(lang.msg("bot-offline-server", "bot", actions.effectiveTargetName(explicitBotName)));
             return false;
         }
 
@@ -279,11 +295,25 @@ public class BotKitService {
                 "bot", bot.getName(),
                 "mode", modeLabel));
 
-        if (autoEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED
-                && api.getApiState() != com.touchsmp.bridge.api.ApiState.INSTANCE_MISMATCH) {
-            api.sendCommand(actor, config.getMappedCommand("equip", "!macdo"));
+        if (autoEquip) {
+            sendAutoEquipToBot(actor, explicitBotName, bot.getName());
         }
         return true;
+    }
+
+    private void sendAutoEquipToBot(Player actor, String explicitBotName, String actualBotName) {
+        String target = (explicitBotName != null && !explicitBotName.isBlank()) ? explicitBotName.trim() : null;
+        com.touchsmp.bridge.api.BotNode node = api.resolveNodeForBotQuiet(target != null ? target : actualBotName);
+        if (node == null) {
+            return; // Avoid silently sending !macdo to a different bot node
+        }
+        com.touchsmp.bridge.api.ApiState st = api.getNodeState(node);
+        if (st == com.touchsmp.bridge.api.ApiState.AUTH_FAILED
+                || st == com.touchsmp.bridge.api.ApiState.INSTANCE_MISMATCH) {
+            return;
+        }
+        api.sendCommandToBot(actor, target != null ? target : actualBotName,
+                config.getMappedCommand("equip", "!macdo"), null);
     }
 
     private void deliverItems(Player bot, List<ItemStack> stacks, DeliveryMode mode) {

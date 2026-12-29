@@ -46,12 +46,26 @@ public class BotActionService {
         config.setActiveBotConfigName(newName);
     }
 
+    public String effectiveTargetName(String explicitBotName) {
+        if (explicitBotName != null && !explicitBotName.trim().isEmpty()) {
+            return explicitBotName.trim();
+        }
+        return getActiveBotName();
+    }
+
     public Player findOnlineBot() {
-        String active = getActiveBotName();
-        Player exact = Bukkit.getPlayerExact(active);
+        return findOnlineBot(null);
+    }
+
+    /**
+     * When explicitBotName is provided, matches ONLY that online player (never falls back to activeBot).
+     */
+    public Player findOnlineBot(String explicitBotName) {
+        String target = effectiveTargetName(explicitBotName);
+        Player exact = Bukkit.getPlayerExact(target);
         if (exact != null && exact.isOnline()) return exact;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.getName().equalsIgnoreCase(active)) return p;
+            if (p.getName().equalsIgnoreCase(target)) return p;
         }
         return null;
     }
@@ -82,10 +96,14 @@ public class BotActionService {
     // ---- Server-Native Direct Actions ----
 
     public void teleportBotToPlayer(Player player) {
+        teleportBotToPlayer(player, null);
+    }
+
+    public void teleportBotToPlayer(Player player, String explicitBotName) {
         if (!guard.isAuthorized(player, true, "server.tp-bot-here")) return;
-        Player bot = findOnlineBot();
+        Player bot = findOnlineBot(explicitBotName);
         if (bot == null) {
-            player.sendMessage(lang.msg("bot-offline-server", "bot", getActiveBotName()));
+            player.sendMessage(lang.msg("bot-offline-server", "bot", effectiveTargetName(explicitBotName)));
             return;
         }
         bot.teleport(player.getLocation());
@@ -93,10 +111,14 @@ public class BotActionService {
     }
 
     public void teleportBotToTarget(Player sender, Player target) {
+        teleportBotToTarget(sender, target, null);
+    }
+
+    public void teleportBotToTarget(Player sender, Player target, String explicitBotName) {
         if (!guard.isAuthorized(sender, true, "server.tp-bot-target")) return;
-        Player bot = findOnlineBot();
+        Player bot = findOnlineBot(explicitBotName);
         if (bot == null) {
-            sender.sendMessage(lang.msg("bot-offline-server", "bot", getActiveBotName()));
+            sender.sendMessage(lang.msg("bot-offline-server", "bot", effectiveTargetName(explicitBotName)));
             return;
         }
         if (target == null || !target.isOnline()) {
@@ -108,10 +130,14 @@ public class BotActionService {
     }
 
     public void teleportPlayerToBot(Player player) {
+        teleportPlayerToBot(player, null);
+    }
+
+    public void teleportPlayerToBot(Player player, String explicitBotName) {
         if (!guard.isAuthorized(player, true, "server.tp-to-bot")) return;
-        Player bot = findOnlineBot();
+        Player bot = findOnlineBot(explicitBotName);
         if (bot == null) {
-            player.sendMessage(lang.msg("bot-offline-server", "bot", getActiveBotName()));
+            player.sendMessage(lang.msg("bot-offline-server", "bot", effectiveTargetName(explicitBotName)));
             return;
         }
         player.teleport(bot.getLocation());
@@ -119,10 +145,14 @@ public class BotActionService {
     }
 
     public void openBotInventory(Player player) {
+        openBotInventory(player, null);
+    }
+
+    public void openBotInventory(Player player, String explicitBotName) {
         if (!guard.isAuthorized(player, true, "server.open-bot-inv")) return;
-        Player bot = findOnlineBot();
+        Player bot = findOnlineBot(explicitBotName);
         if (bot == null) {
-            player.sendMessage(lang.msg("bot-offline-server", "bot", getActiveBotName()));
+            player.sendMessage(lang.msg("bot-offline-server", "bot", effectiveTargetName(explicitBotName)));
             return;
         }
         player.openInventory(bot.getInventory());
@@ -243,7 +273,7 @@ public class BotActionService {
     public String getOwnerRemoveCommand(String targetName) { return c("owner_remove", "!xoachu") + " " + targetName.trim(); }
     public String getBotQuitCommand() { return c("bot_quit", "!thoat"); }
     public String getSyncCommand() { return c("sync", "!hud"); }
-    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.8.0"; }
+    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.8.1"; }
     public String getPlayersListCommand() { return c("players", "!players"); }
     public String getMsgCommand(String target, String text) { return c("msg", "!msg") + " " + target.trim() + " " + text.trim(); }
     public String getServerCmd(String slashCmd) {

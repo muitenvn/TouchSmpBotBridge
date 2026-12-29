@@ -102,29 +102,51 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                     plugin.openKitsMenuFor(player);
                     return true;
                 }
-                BotKitService.DeliveryMode mode = args.length >= 3
-                        ? BotKitService.DeliveryMode.parse(args[2], kits.getPlayerMode(player))
-                        : kits.getPlayerMode(player);
-                kits.giveKit(player, args[1].trim(), mode, null);
+                ParsedTarget pt = parseBotTarget(args, 2);
+                String targetBot = pt.targetBot();
+                BotKitService.DeliveryMode mode = kits.getPlayerMode(player);
+                for (String tok : pt.rest()) {
+                    BotKitService.DeliveryMode parsed = parseStrictDeliveryMode(tok);
+                    if (parsed != null) {
+                        mode = parsed;
+                    } else if (targetBot == null) {
+                        // Support trailing bare bot name: /bot kit pvp-full MinhKhoiVN
+                        targetBot = tok;
+                    }
+                }
+                kits.giveKit(player, args[1].trim(), mode, null, targetBot);
             }
             case "give" -> {
                 if (args.length < 2) {
                     player.sendMessage(lang.msg("usage-give"));
                     return true;
                 }
+                ParsedTarget pt = parseBotTarget(args, 2);
+                String targetBot = pt.targetBot();
                 int amount = 1;
-                if (args.length >= 3) {
-                    try {
-                        amount = Integer.parseInt(args[2].trim());
-                    } catch (NumberFormatException e) {
+                boolean gotAmount = false;
+                BotKitService.DeliveryMode mode = kits.getPlayerMode(player);
+                for (String tok : pt.rest()) {
+                    if (!gotAmount) {
+                        try {
+                            amount = Integer.parseInt(tok);
+                            gotAmount = true;
+                            continue;
+                        } catch (NumberFormatException ignored) {
+                            // fall through to check mode or trailing bot name
+                        }
+                    }
+                    BotKitService.DeliveryMode parsed = parseStrictDeliveryMode(tok);
+                    if (parsed != null) {
+                        mode = parsed;
+                    } else if (targetBot == null) {
+                        targetBot = tok;
+                    } else if (!gotAmount) {
                         player.sendMessage(lang.msg("usage-give"));
                         return true;
                     }
                 }
-                BotKitService.DeliveryMode mode = args.length >= 4
-                        ? BotKitService.DeliveryMode.parse(args[3], kits.getPlayerMode(player))
-                        : kits.getPlayerMode(player);
-                kits.giveCustomItem(player, args[1].trim(), amount, false, false, false, mode);
+                kits.giveCustomItem(player, args[1].trim(), amount, false, false, false, mode, targetBot);
             }
             case "item", "remote" -> remoteItem.giveRemoteItem(player);
             case "hud" -> hud.toggle(player);
@@ -135,9 +157,21 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                         + "\n§7Node: §f" + node.getId() + " §e" + node.getTypeBadge() + " §7(" + node.getHostOnly() + ")"
                         + "\n" + lang.get("status.key-source", "source", config.getNodeKeySource(node)));
             }
-            case "tp" -> actions.teleportPlayerToBot(player);
-            case "here" -> actions.teleportBotToPlayer(player);
-            case "inv", "tui" -> actions.openBotInventory(player);
+            case "tp" -> {
+                ParsedTarget pt = parseBotTarget(args, 1);
+                String targetBot = pt.targetBot() != null ? pt.targetBot() : (pt.rest().isEmpty() ? null : pt.rest().get(0));
+                actions.teleportPlayerToBot(player, targetBot);
+            }
+            case "here" -> {
+                ParsedTarget pt = parseBotTarget(args, 1);
+                String targetBot = pt.targetBot() != null ? pt.targetBot() : (pt.rest().isEmpty() ? null : pt.rest().get(0));
+                actions.teleportBotToPlayer(player, targetBot);
+            }
+            case "inv", "tui" -> {
+                ParsedTarget pt = parseBotTarget(args, 1);
+                String targetBot = pt.targetBot() != null ? pt.targetBot() : (pt.rest().isEmpty() ? null : pt.rest().get(0));
+                actions.openBotInventory(player, targetBot);
+            }
             case "switch" -> {
                 if (args.length < 2) {
                     player.sendMessage(lang.msg("usage-switch"));
@@ -195,22 +229,60 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                 player.sendMessage(lang.msg("list-blocked", "list", blocked.isEmpty() ? empty : String.join(", ", blocked)));
             }
             case "cmd" -> {
-                if (args.length < 2) {
+                ParsedTarget pt = parseBotTarget(args, 1);
+                if (pt.rest().isEmpty()) {
                     player.sendMessage(lang.msg("usage-cmd"));
                     return true;
                 }
-                api.sendCommand(player, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+                api.sendCommandToBot(player, pt.targetBot(), String.join(" ", pt.rest()), null);
             }
             case "chat" -> {
-                if (args.length < 2) {
+                ParsedTarget pt = parseBotTarget(args, 1);
+                if (pt.rest().isEmpty()) {
                     player.sendMessage(lang.msg("usage-chat"));
                     return true;
                 }
-                api.sendQuickChatApi(player, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+                String text = String.join(" ", pt.rest());
+                if (pt.targetBot() != null) {
+                    api.sendCommandToBot(player, pt.targetBot(), config.getMappedCommand("chat", "!chat") + " " + text, null);
+                } else {
+                    api.sendQuickChatApi(player, text);
+                }
             }
             default -> plugin.openMenuFor(player, false);
         }
         return true;
+    }
+
+    private record ParsedTarget(String targetBot, List<String> rest) {}
+
+    private static ParsedTarget parseBotTarget(String[] args, int startIdx) {
+        String target = null;
+        List<String> rest = new ArrayList<>();
+        for (int i = startIdx; i < args.length; i++) {
+            String tok = args[i] == null ? "" : args[i].trim();
+            if (tok.isEmpty()) continue;
+            if (tok.equalsIgnoreCase("--bot") && i + 1 < args.length) {
+                String next = args[++i].trim();
+                if (!next.isEmpty()) target = next;
+                continue;
+            }
+            if (tok.toLowerCase(Locale.ROOT).startsWith("bot=")) {
+                String val = tok.substring(4).trim();
+                if (!val.isEmpty()) target = val;
+                continue;
+            }
+            rest.add(tok);
+        }
+        return new ParsedTarget(target, rest);
+    }
+
+    private static BotKitService.DeliveryMode parseStrictDeliveryMode(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim().toLowerCase(Locale.ROOT);
+        if (s.equals("drop") || s.equals("tha") || s.equals("survival")) return BotKitService.DeliveryMode.DROP;
+        if (s.equals("direct") || s.equals("give") || s.equals("inv")) return BotKitService.DeliveryMode.DIRECT;
+        return null;
     }
 
     private boolean handleConsole(CommandSender sender, String[] args) {
@@ -279,6 +351,19 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             }
             return out;
         }
+        if (args.length >= 2 && args[args.length - 2].equalsIgnoreCase("--bot")) {
+            String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            for (String b : config.getKnownBots()) {
+                if (b.toLowerCase(Locale.ROOT).startsWith(prefix)) out.add(b);
+            }
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getName().toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(p.getName())) {
+                    out.add(p.getName());
+                }
+            }
+            return out;
+        }
         if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             String prefix = args[1].toLowerCase(Locale.ROOT);
@@ -298,12 +383,16 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                 }
                 return out;
             }
-            if (sub.equals("switch")) {
+            if (sub.equals("switch") || sub.equals("tp") || sub.equals("here") || sub.equals("inv") || sub.equals("tui")) {
                 List<String> out = new ArrayList<>();
+                if (!sub.equals("switch") && "--bot".startsWith(prefix)) out.add("--bot");
                 for (String b : config.getKnownBots()) {
                     if (b.toLowerCase(Locale.ROOT).startsWith(prefix)) out.add(b);
                 }
                 return out;
+            }
+            if (sub.equals("cmd") || sub.equals("chat")) {
+                if ("--bot".startsWith(prefix)) return List.of("--bot");
             }
             if (sub.equals("allow") || sub.equals("block") || sub.equals("unblock") || sub.equals("unbind")) {
                 List<String> out = new ArrayList<>();
@@ -314,13 +403,15 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             }
         }
         if (args.length == 3 && (args[0].equalsIgnoreCase("kit") || args[0].equalsIgnoreCase("kits"))) {
-            return Arrays.asList("direct", "drop");
+            List<String> out = new ArrayList<>(Arrays.asList("direct", "drop", "--bot"));
+            out.addAll(config.getKnownBots());
+            return out;
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
-            return Arrays.asList("1", "8", "16", "32", "64");
+            return Arrays.asList("1", "8", "16", "32", "64", "--bot");
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
-            return Arrays.asList("direct", "drop");
+            return Arrays.asList("direct", "drop", "--bot");
         }
         return List.of();
     }

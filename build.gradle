@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.touchsmp'
-version = '4.8.0'
+version = '4.8.1'
 
 java {
     // Keep Java 17 bytecode so the Server Plugin builds cleanly on Termux proot-distro (OpenJDK 17)

@@ -58,16 +58,16 @@ public final class KitDeliveryService {
                 TouchSmpClientMod.sendBotCommandToTargets(mc, targets, cfg.cmd("dung"), false);
             }
             for (String bot : targets) {
-                mc.player.networkHandler.sendChatCommand("bot kit " + kit.id() + " " + bot);
+                mc.player.networkHandler.sendChatCommand("bot kit " + kit.id() + " --bot " + bot);
+                if (cfg.kitAutoEquip && kit.autoEquipDefault()) {
+                    QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("macdo"), "", 0, 12));
+                }
+                if (cfg.kitAutoResume) {
+                    QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("tiep"), "", 0, 10));
+                }
             }
             mc.player.sendMessage(Text.literal("§a[Kit Bridge] §fĐã yêu cầu server cấp §e" + kit.label(cfg.isVietnamese())
                     + " §fcho §b" + String.join(", ", targets)), false);
-            if (cfg.kitAutoEquip && kit.autoEquipDefault()) {
-                QUEUE.add(new QueuedStep(TYPE_BOT_CMD, targets.get(0), cfg.cmd("macdo"), "", 0, 12));
-            }
-            if (cfg.kitAutoResume) {
-                QUEUE.add(new QueuedStep(TYPE_BOT_CMD, targets.get(0), cfg.cmd("tiep"), "", 0, 10));
-            }
             updateProgress();
             return;
         }

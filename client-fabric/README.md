@@ -1,10 +1,10 @@
 # TouchSmpBotBridge — Java Client Mod (Fabric `1.20.4` + `1.21.4`)
 
 Bản **thứ 4** trong hệ sinh thái `TouchSmpBotBridge` (nâng cấp toàn diện từ `touch-smp-helper-1.20.4-2.7.3`):
-- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.4`)*
+- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.5`)*
 - **Workflow CI:** [build-client.yml](../.github/workflows/build-client.yml) — tự build song song cả **2 phiên bản**:
-  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.4.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
-  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.4.jar` *(Java 21 — khớp server Paper 1.21.4)*
+  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.5.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
+  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.5.jar` *(Java 21 — khớp server Paper 1.21.4)*
 
 ## Tính năng mới & nâng cấp
 1. **Chọn Bot đích không giới hạn & tách luồng 2 backend chỉ với 1 `MOD_API_KEY` (`v1.0.4`):**

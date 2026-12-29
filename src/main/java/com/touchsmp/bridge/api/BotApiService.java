@@ -674,13 +674,49 @@ public class BotApiService {
                 });
     }
 
+    /**
+     * Resolves an explicit target bot name to its exact enabled BotNode (matching node bot-name,
+     * node id, OR live cached username for random_username bots). Returns null if no node matches.
+     */
+    public BotNode resolveNodeForBotQuiet(String explicitBotName) {
+        if (explicitBotName == null || explicitBotName.trim().isEmpty()) {
+            return config.getActiveNode();
+        }
+        String target = explicitBotName.trim();
+        BotNode exact = config.findNodeForBotExact(target);
+        if (exact != null) return exact;
+        for (BotNode n : config.getEnabledNodes()) {
+            BotStateSnapshot snap = stateCache.get(n.getBotName().trim().toLowerCase(Locale.ROOT));
+            if (snap != null && snap.username != null && snap.username.equalsIgnoreCase(target)) {
+                return n;
+            }
+        }
+        for (Map.Entry<String, BotStateSnapshot> entry : stateCache.entrySet()) {
+            BotStateSnapshot snap = entry.getValue();
+            if (snap != null && snap.username != null && snap.username.equalsIgnoreCase(target)) {
+                BotNode byKey = config.findNodeForBotExact(entry.getKey());
+                if (byKey != null) return byKey;
+            }
+        }
+        return null;
+    }
+
     public void sendCommand(Player player, String rawCmd) {
         sendCommand(player, rawCmd, null);
     }
 
     public void sendCommand(Player player, String rawCmd, Runnable done) {
+        sendCommandToBot(player, null, rawCmd, done);
+    }
+
+    public void sendCommandToBot(Player player, String explicitBotName, String rawCmd, Runnable done) {
         if (!guard.isAuthorized(player, true, "api.command")) return;
-        BotNode node = config.getActiveNode();
+        BotNode node = resolveNodeForBotQuiet(explicitBotName);
+        if (node == null) {
+            msg(player, "§c[Bot] Không tìm thấy node phù hợp cho bot đích §e" + explicitBotName + "§c! Kiểm tra /bot nodes.");
+            if (done != null) sync(done);
+            return;
+        }
         if (!checkKeyPresent(player, node)) {
             if (done != null) sync(done);
             return;
@@ -700,6 +736,9 @@ public class BotApiService {
         JsonObject body = new JsonObject();
         body.addProperty("command", cmd);
         attachSenderFields(body, player, node);
+        if (explicitBotName != null && !explicitBotName.trim().isEmpty()) {
+            body.addProperty("botName", explicitBotName.trim());
+        }
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
@@ -708,7 +747,10 @@ public class BotApiService {
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
         applyAuth(req, node);
 
-        msg(player, lang.msg("api-sending-cmd", "cmd", cmd));
+        String targetLabel = (explicitBotName != null && !explicitBotName.trim().isEmpty())
+                ? (" §7(" + explicitBotName.trim() + " " + node.getTypeBadge() + ")")
+                : "";
+        msg(player, lang.msg("api-sending-cmd", "cmd", cmd) + targetLabel);
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     handleResult(player, node, resp, err);

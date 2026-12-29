@@ -341,12 +341,13 @@ public class TouchSmpScreen extends Screen {
 
         int by = y + 4 * step + secGap;
         int sw = (w - gap * 3) / 4;
+        String targetBot = cfg.getActiveProfile().name;
         addDrawableChild(new ModernButton(x, by, sw, bh, vi ? "⚡ Kéo Bot (SV)" : "⚡ Pull Bot (SV)",
-                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot here")));
+                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot here --bot " + targetBot)));
         addDrawableChild(new ModernButton(x + sw + gap, by, sw, bh, vi ? "⚡ Tới Bot (SV)" : "⚡ TP Bot (SV)",
-                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot tp")));
+                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot tp --bot " + targetBot)));
         addDrawableChild(new ModernButton(x + (sw + gap) * 2, by, sw, bh, vi ? "⚡ Túi Bot (SV)" : "⚡ Bot Inv (SV)",
-                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot inv")));
+                UiTheme.Tone.SUCCESS, false, b -> TouchSmpClientMod.runServerCommand(client, "bot inv --bot " + targetBot)));
         addDrawableChild(new ModernButton(x + (sw + gap) * 3, by, sw, bh, vi ? "◎ Tâm ngắm" : "◎ Crosshair",
                 UiTheme.Tone.WARN, false, b -> {
             TouchSmpClientMod.triggerSmartCrosshair(client);
