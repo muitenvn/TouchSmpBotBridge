@@ -55,6 +55,9 @@ public final class BotState {
 
         public volatile long lastDamagedMs = 0L;
         public volatile long lastUpdateMs = 0L;
+        public volatile boolean instanceMismatch = false;
+        public volatile String instanceMismatchReason = "";
+        public volatile String lastInstance = "";
 
         public boolean hasCoords() {
             return !Double.isNaN(x) && !Double.isNaN(y) && !Double.isNaN(z);
@@ -74,6 +77,7 @@ public final class BotState {
     public static final int CONN_SLEEPING = 1;
     public static final int CONN_API = 2;
     public static final int CONN_LIVE = 3;
+    public static final int CONN_MISMATCH = 4;
 
     private static final Map<String, BotSnapshot> SNAPSHOTS = new ConcurrentHashMap<>();
     public static volatile int connectionState = CONN_OFF;

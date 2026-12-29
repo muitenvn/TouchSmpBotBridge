@@ -26,7 +26,8 @@ public class BotRadialScreen extends Screen {
     protected void init() {
         clearChildren();
         ClientConfig cfg = ClientConfig.get();
-        BotState.BotSnapshot s = BotState.get(cfg.primaryBot);
+        ClientConfig.BotProfile active = cfg.getActiveProfile();
+        BotState.BotSnapshot s = BotState.get(active.name);
 
         slices = new Slice[]{
             new Slice("Lại đây", cfg.cmd("den"), UiTheme.Tone.PRIMARY,
@@ -71,8 +72,16 @@ public class BotRadialScreen extends Screen {
             if (this.client != null) this.client.setScreen(new TouchSmpScreen(null));
         }));
 
-        // Bottom close pill
-        addDrawableChild(new ModernButton(cx - 32, Math.min(this.height - 26, cy + radY + 22), 64, 20, "✖ Đóng",
+        // Bottom switch-bot & close pills
+        int botRowY = Math.min(this.height - 24, cy + radY + 20);
+        addDrawableChild(new ModernButton(cx - 72, botRowY, 76, 18, "⇄ Đổi Bot",
+                UiTheme.Tone.INFO, false, b -> {
+            ClientConfig.BotProfile next = cfg.cycleTargetBot(1);
+            com.touchsmp.client.api.BotApiClient.fetchState(client, next.name, false);
+            com.touchsmp.client.api.BotApiClient.restartLiveStream(client);
+            init();
+        }));
+        addDrawableChild(new ModernButton(cx + 8, botRowY, 64, 18, "✖ Đóng",
                 UiTheme.Tone.DANGER, false, b -> close()));
     }
 
@@ -80,19 +89,22 @@ public class BotRadialScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, UiTheme.scrimBg());
         ClientConfig cfg = ClientConfig.get();
-        BotState.BotSnapshot s = BotState.get(cfg.primaryBot);
+        ClientConfig.BotProfile active = cfg.getActiveProfile();
+        BotState.BotSnapshot s = BotState.get(active.name);
         int cx = this.width / 2;
         int cy = this.height / 2;
 
         String target = cfg.broadcastToSquad && !cfg.botSquad.isEmpty()
                 ? ("Đội (" + cfg.botSquad.size() + " bot)")
-                : cfg.primaryBot;
+                : active.displayLabel();
         String title = "VÒNG TRÒN BOT • " + target;
         ctx.drawCenteredTextWithShadow(textRenderer, title, cx, Math.max(8, cy - Math.min(78, this.height / 3) - 34), UiTheme.textPrimary());
 
         String hpStr = s.hp >= 0f ? String.format(Locale.ROOT, "%.0f", s.hp) : "--";
         String totStr = s.totemCount >= 0 ? String.valueOf(s.totemCount) : "--";
-        String status = "HP: " + hpStr + "  •  Totem: " + totStr + (s.pvpMode ? "  •  §cPvP ON" : "  •  §aAn toàn");
+        String status = s.instanceMismatch
+                ? "§c⚠ HTTP 409 Sai luồng!"
+                : ("HP: " + hpStr + "  •  Totem: " + totStr + (s.pvpMode ? "  •  §cPvP ON" : "  •  §aAn toàn"));
         int sw = textRenderer.getWidth(status) + 14;
         ctx.fill(cx - sw / 2, cy - 31, cx + sw / 2, cy - 16, UiTheme.cardBg());
         ctx.fill(cx - sw / 2, cy - 31, cx + sw / 2, cy - 30, UiTheme.borderColor());

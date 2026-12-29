@@ -27,9 +27,10 @@ public final class BotHudRenderer {
         int sh = mc.getWindow().getScaledHeight();
         TextRenderer tr = mc.textRenderer;
 
-        BotState.BotSnapshot primary = BotState.get(cfg.primaryBot);
+        ClientConfig.BotProfile activeProf = cfg.getActiveProfile();
+        BotState.BotSnapshot primary = BotState.get(activeProf.name);
         boolean compact = cfg.hudMode == ClientConfig.HUD_COMPACT;
-        int cardW = compact ? 132 : 168;
+        int cardW = compact ? 136 : 172;
         int cardH = compact ? 30 : 54;
         if (!compact && (BotState.hasPendingTpa() || BotState.queueTotal > 0)) {
             cardH += 11;
@@ -48,29 +49,32 @@ public final class BotHudRenderer {
             y = 6;
         }
 
-        drawCard(ctx, tr, primary, cfg.primaryBot, x, y, cardW, cardH, compact, true);
+        drawCard(ctx, tr, primary, activeProf, x, y, cardW, cardH, compact, true);
 
-        if (cfg.showSecondaryHud && cfg.secondaryBot != null && !cfg.secondaryBot.isBlank()) {
-            BotState.BotSnapshot sec = BotState.get(cfg.secondaryBot);
+        String secName = cfg.getSecondaryBotName();
+        if (cfg.showSecondaryHud && !secName.isEmpty()) {
+            ClientConfig.BotProfile secProf = cfg.getProfile(secName);
+            BotState.BotSnapshot sec = BotState.get(secProf.name);
             if (sec.alive || sec.lastUpdateMs > 0L) {
                 int sx = (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) ? 6 : (sw - cardW - 6);
                 int sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) ? (sh - 34 - 36) : 6;
-                drawCard(ctx, tr, sec, cfg.secondaryBot, sx, sy, compact ? 124 : 148, compact ? 28 : 42, compact, false);
+                drawCard(ctx, tr, sec, secProf, sx, sy, compact ? 128 : 152, compact ? 28 : 42, compact, false);
             }
         }
     }
 
-    private static void drawCard(DrawContext ctx, TextRenderer tr, BotState.BotSnapshot s, String fallbackName,
+    private static void drawCard(DrawContext ctx, TextRenderer tr, BotState.BotSnapshot s, ClientConfig.BotProfile prof,
                                  int x, int y, int w, int h, boolean compact, boolean isPrimary) {
-        boolean danger = BotState.isInDanger(s);
+        boolean danger = BotState.isInDanger(s) || s.instanceMismatch;
         boolean hit = BotState.isRecentlyDamaged(s);
 
         int bg = hit ? 0xDD45151B : 0xCC111620;
         int border = danger ? 0xFFF87171 : (hit ? 0xFFFB7185 : UiTheme.borderColor());
-        int connDot = switch (BotState.connectionState) {
+        int connDot = s.instanceMismatch ? 0xFFF87171 : switch (BotState.connectionState) {
             case BotState.CONN_LIVE -> 0xFF34D399;
             case BotState.CONN_API -> 0xFF38BDF8;
             case BotState.CONN_SLEEPING -> 0xFFFBBF24;
+            case BotState.CONN_MISMATCH -> 0xFFF87171;
             default -> 0xFF64748B;
         };
 
@@ -80,18 +84,20 @@ public final class BotHudRenderer {
         ctx.fill(x, y, x + 1, y + h, border);
         ctx.fill(x + w - 1, y, x + w, y + h, border);
         // Left status accent stripe
-        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, s.alive ? (s.pvpMode ? 0xFFEF4444 : 0xFF34D399) : 0xFF64748B);
+        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, s.instanceMismatch ? 0xFFEF4444 : (s.alive ? (s.pvpMode ? 0xFFEF4444 : 0xFF34D399) : 0xFF64748B));
 
-        String name = (s.name == null || s.name.isBlank()) ? fallbackName : s.name;
-        String connLabel = switch (BotState.connectionState) {
+        String baseName = (s.name == null || s.name.isBlank()) ? prof.name : s.name;
+        String instTag = prof.hasInstance() ? (" §d@" + prof.instance) : "";
+        String connLabel = s.instanceMismatch ? "409!" : switch (BotState.connectionState) {
             case BotState.CONN_LIVE -> "LIVE";
             case BotState.CONN_API -> "API";
             case BotState.CONN_SLEEPING -> "SLEEP";
+            case BotState.CONN_MISMATCH -> "409!";
             default -> "OFF";
         };
-        String header = (s.pvpMode ? "§c⚔ " : "") + name;
-        ctx.drawTextWithShadow(tr, header, x + 6, y + 4, 0xFFF8FAFC);
+        String header = (s.pvpMode ? "§c⚔ " : "") + baseName + instTag;
         int tagW = tr.getWidth(connLabel);
+        ctx.drawTextWithShadow(tr, tr.trimToWidth(header, w - tagW - 14), x + 6, y + 4, 0xFFF8FAFC);
         ctx.drawTextWithShadow(tr, connLabel, x + w - tagW - 5, y + 4, connDot);
 
         // HP bar

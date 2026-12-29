@@ -43,6 +43,11 @@ public class TouchSmpScreen extends Screen {
     private static int activeSubTab = SUB_QUICK;
     private static int gridPage = 0;
     private static int playerPage = 0;
+    private static int botPage = 0;
+    private static boolean squadShowOnline = false;
+    private static String editingBotId = null;
+    private static String editDraftType = "render";
+    private static Boolean editDraftRandom = null;
     private static int moveStep = 10;
 
     private record InputWell(TextFieldWidget field, int x, int y, int w, int h) {
@@ -60,6 +65,12 @@ public class TouchSmpScreen extends Screen {
     private TextFieldWidget mineBlockBox;
     private TextFieldWidget searchBox;
     private TextFieldWidget botNameBox;
+    private TextFieldWidget botInstBox;
+    private TextFieldWidget editNameBox;
+    private TextFieldWidget editInstBox;
+    private TextFieldWidget editVerBox;
+    private TextFieldWidget editUrlBox;
+    private TextFieldWidget editKeyBox;
     private TextFieldWidget apiUrlBox;
     private TextFieldWidget apiKeyBox;
     private TextFieldWidget customServerCmdBox;
@@ -68,6 +79,8 @@ public class TouchSmpScreen extends Screen {
     private String gotoDraft = "";
     private String mineDraft = "";
     private String searchDraft = "";
+    private String newBotDraft = "";
+    private String newInstDraft = "render";
     private String customServerDraft = "";
 
     public TouchSmpScreen(Screen parent) {
@@ -174,13 +187,17 @@ public class TouchSmpScreen extends Screen {
             if (client != null) client.setScreen(new BotRadialScreen());
         }));
         fx += radW + fGap;
+        ClientConfig.BotProfile activeProf = cfg.getActiveProfile();
         String squadLbl = cfg.broadcastToSquad && !cfg.botSquad.isEmpty()
                 ? (vi ? "Đội (" + cfg.botSquad.size() + " bot)" : "Squad (" + cfg.botSquad.size() + ")")
-                : ("1 Bot: " + cfg.primaryBot);
+                : ("⇄ " + activeProf.displayLabel());
         addDrawableChild(new ModernButton(fx, fy, squadW, 16, squadLbl,
-                cfg.broadcastToSquad ? UiTheme.Tone.ACCENT : UiTheme.Tone.INFO, cfg.broadcastToSquad, b -> {
-            cfg.broadcastToSquad = !cfg.broadcastToSquad;
-            ClientConfig.save();
+                cfg.broadcastToSquad ? UiTheme.Tone.ACCENT : UiTheme.Tone.INFO,
+                activeTab == TAB_BOT && activeSubTab == SUB_SQUAD, b -> {
+            activeTab = TAB_BOT;
+            activeSubTab = SUB_SQUAD;
+            editingBotId = null;
+            squadShowOnline = false;
             init();
         }));
         fx += squadW + fGap;
@@ -194,8 +211,8 @@ public class TouchSmpScreen extends Screen {
 
     private void buildBotTab(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
         String[] subLabels = vi
-                ? new String[]{"Nhanh", "Chiến", "Đi lại", "Đào", "Túi/Kit", "Đội", "Mới 16", "Cài đặt"}
-                : new String[]{"Quick", "Combat", "Move", "Mine", "Kit", "Squad", "New 16", "Config"};
+                ? new String[]{"Nhanh", "Chiến", "Đi lại", "Đào", "Túi/Kit", "Chọn Bot", "Mới 16", "Cài đặt"}
+                : new String[]{"Quick", "Combat", "Move", "Mine", "Kit", "Bots", "New 16", "Config"};
         int gap = 2;
         int sw = (w - gap * (subLabels.length - 1)) / subLabels.length;
         for (int i = 0; i < subLabels.length; i++) {
@@ -657,23 +674,237 @@ public class TouchSmpScreen extends Screen {
     }
 
     private void buildBotSquad(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
-        botNameBox = addStyledInput(x, y, w - 184, 18, 32, cfg.primaryBot,
-                vi ? "Tên Bot chính (B1)..." : "Primary bot name...");
-        addDrawableChild(new ModernButton(x + w - 181, y, 42, 18, vi ? "Lưu B1" : "Save", UiTheme.Tone.SUCCESS, false, b -> {
-            String n = botNameBox.getText().trim();
-            if (!n.isEmpty()) {
-                cfg.primaryBot = n;
-                ClientConfig.save();
-                BotApiClient.fetchState(client, n, false);
-                init();
+        if (editingBotId != null) {
+            ClientConfig.BotProfile ep = cfg.findProfile(editingBotId);
+            if (ep == null) {
+                editingBotId = null;
+            } else {
+                buildBotEditor(ep, x, y, w, h, cfg, vi);
+                return;
             }
+        }
+        if (squadShowOnline) {
+            buildOnlinePlayersView(x, y, w, h, cfg, vi);
+            return;
+        }
+
+        int gap = 3;
+        int rowGap = h < 142 ? 2 : 3;
+        int bh = fitRowH(h, 6, rowGap, 19);
+        int step = bh + rowGap;
+
+        // Top row: add unlimited bots with optional instance tag + sync from /api/mod/bots
+        int syncW = 48;
+        int addW = 50;
+        int instW = 68;
+        int nameW = Math.max(80, w - (instW + addW + syncW + gap * 3));
+        botNameBox = addStyledInput(x, y, nameW, bh, 32, newBotDraft,
+                vi ? "Thêm tên Bot (HuyHoangVN...)" : "New bot name...");
+        botNameBox.setChangedListener(s -> newBotDraft = s);
+        botInstBox = addStyledInput(x + nameW + gap, y, instW, bh, 24, newInstDraft, "render/aistudio");
+        botInstBox.setChangedListener(s -> newInstDraft = s);
+        addDrawableChild(new ModernButton(x + nameW + instW + gap * 2, y, addW, bh, vi ? "+ Thêm" : "+ Add",
+                UiTheme.Tone.SUCCESS, true, b -> {
+            String n = botNameBox.getText().trim();
+            if (n.isEmpty()) return;
+            String inst = ClientConfig.normalizeInstance(botInstBox.getText());
+            String type = ("aistudio".equals(inst) || "ai-studio".equals(inst)) ? "standard" : "render";
+            String ver = "standard".equals(type) ? "1.21.4" : "1.20.4";
+            ClientConfig.BotProfile created = cfg.addOrUpdateBot(null, n, inst, "", type, ver, null, null);
+            newBotDraft = "";
+            if (created != null && client != null && client.player != null) {
+                client.player.sendMessage(Text.literal("§a[TouchSMP] Đã thêm & chọn Bot đích: §f"
+                        + created.displayLabel() + " §7(key=" + cfg.resolveKeySourceLabel(created) + ")"), false);
+                BotApiClient.fetchState(client, created.name, false);
+                BotApiClient.restartLiveStream(client);
+            }
+            init();
         }));
-        addDrawableChild(new ModernButton(x + w - 136, y, 44, 18, vi ? "▶ Bật" : "▶ Start", UiTheme.Tone.SUCCESS, false,
-                b -> BotApiClient.sendPower(client, cfg.primaryBot, true)));
-        addDrawableChild(new ModernButton(x + w - 89, y, 42, 18, vi ? "■ Tắt" : "■ Stop", UiTheme.Tone.DANGER, false,
-                b -> BotApiClient.sendPower(client, cfg.primaryBot, false)));
-        addDrawableChild(new ModernButton(x + w - 44, y, 44, 18, vi ? "Quét" : "Scan", UiTheme.Tone.INFO, false,
-                b -> TouchSmpClientMod.scanOnlinePlayersForBot(client)));
+        addDrawableChild(new ModernButton(x + w - syncW, y, syncW, bh, vi ? "↻ Sync" : "↻ Sync",
+                UiTheme.Tone.INFO, false, b -> BotApiClient.fetchBotsList(client, cfg.getActiveProfile(), true)));
+
+        // Paginated unlimited BotProfile list (4 rows per page, responsive height)
+        List<ClientConfig.BotProfile> allBots = cfg.getBots();
+        ClientConfig.BotProfile active = cfg.getActiveProfile();
+        int perPage = 4;
+        int totalPages = Math.max(1, (allBots.size() + perPage - 1) / perPage);
+        if (botPage >= totalPages) botPage = totalPages - 1;
+        if (botPage < 0) botPage = 0;
+        int start = botPage * perPage;
+        int end = Math.min(allBots.size(), start + perPage);
+
+        int ry = y + step;
+        for (int i = start; i < end; i++) {
+            ClientConfig.BotProfile bp = allBots.get(i);
+            boolean isActive = bp.id.equalsIgnoreCase(active.id);
+            boolean inSq = cfg.isInSquad(bp.name);
+            BotState.BotSnapshot snap = BotState.get(bp.name);
+            String prefix = isActive ? "★ " : (snap.alive ? "● " : "○ ");
+            String warn = snap.instanceMismatch ? " [409!]" : "";
+            String lbl = prefix + bp.displayLabel() + warn;
+
+            int rowY = ry + (i - start) * step;
+            int editW = 22;
+            int stopW = 22;
+            int startW = 22;
+            int sqW = 38;
+            int mainW = Math.max(90, w - (sqW + startW + stopW + editW + gap * 4));
+
+            UiTheme.Tone rowTone = snap.instanceMismatch
+                    ? UiTheme.Tone.DANGER
+                    : (isActive ? UiTheme.Tone.SUCCESS : (snap.alive ? UiTheme.Tone.INFO : UiTheme.Tone.NEUTRAL));
+
+            addDrawableChild(new ModernButton(x, rowY, mainW, bh, lbl, rowTone, isActive, b -> {
+                ClientConfig.BotProfile sel = cfg.selectBot(bp.id);
+                if (client != null && client.player != null) {
+                    client.player.sendMessage(Text.literal("§a[TouchSMP] Đã chọn Bot đích: §f"
+                            + sel.displayLabel() + " §7(host=" + sel.hostOnly(cfg.apiBaseUrl)
+                            + ", key=" + cfg.resolveKeySourceLabel(sel) + ")"), false);
+                    BotApiClient.fetchState(client, sel.name, false);
+                    BotApiClient.restartLiveStream(client);
+                }
+                init();
+            }));
+            addDrawableChild(new ModernButton(x + mainW + gap, rowY, sqW, bh, inSq ? "✓Đội" : "+Đội",
+                    UiTheme.Tone.ACCENT, inSq, b -> {
+                cfg.toggleSquadMember(bp.name);
+                init();
+            }));
+            addDrawableChild(new ModernButton(x + mainW + sqW + gap * 2, rowY, startW, bh, "▶",
+                    UiTheme.Tone.SUCCESS, false, b -> BotApiClient.sendPower(client, bp.name, true)));
+            addDrawableChild(new ModernButton(x + mainW + sqW + startW + gap * 3, rowY, stopW, bh, "■",
+                    UiTheme.Tone.DANGER, false, b -> BotApiClient.sendPower(client, bp.name, false)));
+            addDrawableChild(new ModernButton(x + w - editW, rowY, editW, bh, "⚙",
+                    UiTheme.Tone.WARN, false, b -> {
+                editingBotId = bp.id;
+                editDraftType = bp.type;
+                editDraftRandom = bp.randomUsername;
+                init();
+            }));
+        }
+
+        // Bottom controls row (aligned to exact 6th slot height)
+        int py = y + h - bh;
+        addDrawableChild(new ModernButton(x, py, 28, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (botPage > 0) { botPage--; init(); }
+        }));
+        pageBadgeText = (botPage + 1) + "/" + totalPages;
+        pageBadgeX = x + 44;
+        pageBadgeY = py + (bh - 8) / 2;
+        addDrawableChild(new ModernButton(x + 60, py, 28, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (botPage + 1 < totalPages) { botPage++; init(); }
+        }));
+        int bx = x + 92;
+        int rem = w - 92 - gap * 2;
+        int sqBtnW = Math.max(70, rem * 42 / 100);
+        int onlBtnW = Math.max(58, rem * 34 / 100);
+        int authBtnW = Math.max(46, rem - sqBtnW - onlBtnW);
+        addDrawableChild(new ModernButton(bx, py, sqBtnW, bh,
+                vi ? "Đa Bot: " + (cfg.broadcastToSquad ? "ON" : "OFF") : "Squad: " + (cfg.broadcastToSquad ? "ON" : "OFF"),
+                UiTheme.Tone.ACCENT, cfg.broadcastToSquad, b -> {
+            cfg.broadcastToSquad = !cfg.broadcastToSquad;
+            ClientConfig.save();
+            init();
+        }));
+        addDrawableChild(new ModernButton(bx + sqBtnW + gap, py, onlBtnW, bh,
+                vi ? "Online" : "Players", UiTheme.Tone.INFO, false, b -> {
+            squadShowOnline = true;
+            playerPage = 0;
+            init();
+        }));
+        addDrawableChild(new ModernButton(x + w - authBtnW, py, authBtnW, bh, "!auth",
+                UiTheme.Tone.WARN, false, b -> TouchSmpClientMod.sendAuthToBot(client, active.name)));
+    }
+
+    private void buildBotEditor(ClientConfig.BotProfile ep, int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int gap = 3;
+        int rowGap = h < 142 ? 2 : 3;
+        int bh = fitRowH(h, 6, rowGap, 19);
+        int step = bh + rowGap;
+
+        int hw = (w - gap) / 2;
+        editNameBox = addStyledInput(x, y, hw, bh, 32, ep.name, vi ? "Tên Bot" : "Bot Name");
+        editInstBox = addStyledInput(x + hw + gap, y, hw, bh, 24, ep.instance, "instance (render / aistudio)");
+
+        int r1 = y + step;
+        int tw = (w - gap * 2) / 3;
+        editVerBox = addStyledInput(x, r1, tw, bh, 16, ep.version, "ver (1.20.4 / 1.21.4)");
+        addDrawableChild(new ModernButton(x + tw + gap, r1, tw, bh,
+                "render".equals(editDraftType) ? "Loại: Render" : "Loại: Thường",
+                "render".equals(editDraftType) ? UiTheme.Tone.WARN : UiTheme.Tone.INFO, false, b -> {
+            editDraftType = "render".equals(editDraftType) ? "standard" : "render";
+            init();
+        }));
+        String randLbl = editDraftRandom == null
+                ? (vi ? "Random: Chung" : "Rand: Inherit")
+                : (editDraftRandom ? (vi ? "Random: BẬT" : "Rand: ON") : (vi ? "Random: TẮT" : "Rand: OFF"));
+        addDrawableChild(new ModernButton(x + (tw + gap) * 2, r1, tw, bh, randLbl,
+                UiTheme.Tone.ACCENT, Boolean.TRUE.equals(editDraftRandom), b -> {
+            if (editDraftRandom == null) editDraftRandom = Boolean.TRUE;
+            else if (editDraftRandom) editDraftRandom = Boolean.FALSE;
+            else editDraftRandom = null;
+            init();
+        }));
+
+        int r2 = r1 + step;
+        editUrlBox = addStyledInput(x, r2, w, bh, 180, ep.apiBaseUrl,
+                vi ? "URL riêng (để trống = dùng URL chung: " + cfg.apiBaseUrl + ")" : "Override URL (empty = global)");
+
+        int r3 = r2 + step;
+        editKeyBox = addStyledInput(x, r3, w, bh, 180, ep.apiKey,
+                vi ? "Key riêng (để trống = key chung + @" + (ep.hasInstance() ? ep.instance : "instance") + ")" : "Override key (empty = shared)");
+
+        int r4 = r3 + step;
+        addDrawableChild(new ModernButton(x, r4, hw, bh,
+                vi ? "Key: " + cfg.resolveKeySourceLabel(ep) : "Key: " + cfg.resolveKeySourceLabel(ep),
+                UiTheme.Tone.NEUTRAL, false, b -> {}));
+        addDrawableChild(new ModernButton(x + hw + gap, r4, hw, bh,
+                vi ? "↻ Ping & Bắt tay node này" : "↻ Ping & Handshake",
+                UiTheme.Tone.INFO, false, b -> {
+            BotApiClient.sendPing(client, ep, true);
+            BotApiClient.sendHandshake(client, ep, true);
+        }));
+
+        int r5 = y + h - bh;
+        int qw = (w - gap * 2) / 3;
+        addDrawableChild(new ModernButton(x, r5, qw, bh, vi ? "✔ Lưu & Chọn" : "✔ Save", UiTheme.Tone.SUCCESS, true, b -> {
+            String n = editNameBox.getText().trim();
+            if (n.isEmpty()) return;
+            ClientConfig.BotProfile saved = cfg.addOrUpdateBot(
+                    ep.id, n,
+                    editInstBox.getText().trim(),
+                    editUrlBox.getText().trim(),
+                    editDraftType,
+                    editVerBox.getText().trim(),
+                    editDraftRandom,
+                    editKeyBox.getText().trim()
+            );
+            editingBotId = null;
+            if (saved != null) {
+                BotState.get(saved.name).instanceMismatch = false;
+                BotApiClient.fetchState(client, saved.name, false);
+                BotApiClient.restartLiveStream(client);
+            }
+            init();
+        }));
+        addDrawableChild(new ModernButton(x + qw + gap, r5, qw, bh, vi ? "← Quay lại" : "← Back",
+                UiTheme.Tone.NEUTRAL, false, b -> {
+            editingBotId = null;
+            init();
+        }));
+        addDrawableChild(new ModernButton(x + (qw + gap) * 2, r5, qw, bh, vi ? "✖ Xoá Bot" : "✖ Delete",
+                UiTheme.Tone.DANGER, false, b -> {
+            cfg.removeBot(ep.id);
+            editingBotId = null;
+            init();
+        }));
+    }
+
+    private void buildOnlinePlayersView(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int gap = 3;
+        int rowGap = h < 142 ? 2 : 3;
+        int bh = fitRowH(h, 6, rowGap, 19);
+        int step = bh + rowGap;
 
         List<String> players = TouchSmpClientMod.getOnlinePlayerNames(client);
         int perPage = 5;
@@ -682,55 +913,49 @@ public class TouchSmpScreen extends Screen {
         int start = playerPage * perPage;
         int end = Math.min(players.size(), start + perPage);
 
-        int ry = y + 23;
         for (int i = start; i < end; i++) {
             String pName = players.get(i);
-            boolean isB1 = pName.equalsIgnoreCase(cfg.primaryBot);
-            boolean isB2 = pName.equalsIgnoreCase(cfg.secondaryBot);
-            boolean inSq = cfg.isInSquad(pName);
-
-            int rowY = ry + (i - start) * 20;
-            addDrawableChild(new ModernButton(x, rowY, w - 188, 17, pName,
-                    isB1 ? UiTheme.Tone.SUCCESS : (isB2 ? UiTheme.Tone.WARN : UiTheme.Tone.NEUTRAL), isB1 || isB2,
+            boolean isKnown = cfg.isKnownBotName(pName);
+            int rowY = y + (i - start) * step;
+            int addW = 46;
+            int denW = 42;
+            int atkW = 42;
+            int mainW = Math.max(80, w - (addW + denW + atkW + gap * 3));
+            addDrawableChild(new ModernButton(x, rowY, mainW, bh, (isKnown ? "★ " : "") + pName,
+                    isKnown ? UiTheme.Tone.SUCCESS : UiTheme.Tone.NEUTRAL, isKnown,
                     b -> sendBot(cfg.cmd("den") + " " + pName)));
-            addDrawableChild(new ModernButton(x + w - 185, rowY, 26, 17, "B1", UiTheme.Tone.SUCCESS, isB1, b -> {
-                cfg.primaryBot = pName;
-                ClientConfig.save();
+            addDrawableChild(new ModernButton(x + mainW + gap, rowY, addW, bh, vi ? "+Bot" : "+Bot",
+                    UiTheme.Tone.ACCENT, isKnown, b -> {
+                ClientConfig.BotProfile added = cfg.selectBot(pName);
+                BotApiClient.fetchState(client, added.name, false);
+                BotApiClient.restartLiveStream(client);
+                squadShowOnline = false;
                 init();
             }));
-            addDrawableChild(new ModernButton(x + w - 156, rowY, 26, 17, "B2", UiTheme.Tone.WARN, isB2, b -> {
-                cfg.secondaryBot = isB2 ? "" : pName;
-                ClientConfig.save();
-                init();
-            }));
-            addDrawableChild(new ModernButton(x + w - 127, rowY, 38, 17, inSq ? "✓Đội" : "+Đội", UiTheme.Tone.ACCENT, inSq, b -> {
-                cfg.toggleSquadMember(pName);
-                init();
-            }));
-            addDrawableChild(new ModernButton(x + w - 86, rowY, 42, 17, "!den", UiTheme.Tone.PRIMARY, false,
-                    b -> sendBot(cfg.cmd("den") + " " + pName)));
-            addDrawableChild(new ModernButton(x + w - 41, rowY, 41, 17, "!danh", UiTheme.Tone.DANGER, false,
-                    b -> sendBot(cfg.cmd("danh") + " " + pName)));
+            addDrawableChild(new ModernButton(x + mainW + addW + gap * 2, rowY, denW, bh, "!den",
+                    UiTheme.Tone.PRIMARY, false, b -> sendBot(cfg.cmd("den") + " " + pName)));
+            addDrawableChild(new ModernButton(x + w - atkW, rowY, atkW, bh, "!danh",
+                    UiTheme.Tone.DANGER, false, b -> sendBot(cfg.cmd("danh") + " " + pName)));
         }
 
-        int py = y + h - 18;
-        addDrawableChild(new ModernButton(x, py, 34, 16, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+        int py = y + h - bh;
+        addDrawableChild(new ModernButton(x, py, 28, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage > 0) { playerPage--; init(); }
         }));
-        addDrawableChild(new ModernButton(x + 37, py, 34, 16, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+        pageBadgeText = (playerPage + 1) + "/" + totalPages;
+        pageBadgeX = x + 44;
+        pageBadgeY = py + (bh - 8) / 2;
+        addDrawableChild(new ModernButton(x + 60, py, 28, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage + 1 < totalPages) { playerPage++; init(); }
         }));
-        addDrawableChild(new ModernButton(x + 76, py, 64, 16, "!players", UiTheme.Tone.INFO, false,
+        addDrawableChild(new ModernButton(x + 92, py, 64, bh, "!players", UiTheme.Tone.INFO, false,
                 b -> sendBot(cfg.cmd("players"))));
-        addDrawableChild(new ModernButton(x + 143, py, 82, 16, vi ? "Đa Bot: " + (cfg.broadcastToSquad ? "ON" : "OFF")
-                : "Squad: " + (cfg.broadcastToSquad ? "ON" : "OFF"),
-                UiTheme.Tone.ACCENT, cfg.broadcastToSquad, b -> {
-            cfg.broadcastToSquad = !cfg.broadcastToSquad;
-            ClientConfig.save();
+        addDrawableChild(new ModernButton(x + 160, py, 68, bh, vi ? "Quét Bot" : "Scan Bots", UiTheme.Tone.WARN, false,
+                b -> TouchSmpClientMod.scanOnlinePlayersForBot(client)));
+        addDrawableChild(new ModernButton(x + w - 76, py, 76, bh, vi ? "← DS Bot" : "← Bots", UiTheme.Tone.SUCCESS, true, b -> {
+            squadShowOnline = false;
             init();
         }));
-        addDrawableChild(new ModernButton(x + w - 108, py, 108, 16, vi ? "Nhận diện (!auth)" : "Auth Bot",
-                UiTheme.Tone.WARN, false, b -> TouchSmpClientMod.sendAuthToBot(client, cfg.primaryBot)));
     }
 
     private void buildBotSettings(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
@@ -745,18 +970,19 @@ public class TouchSmpScreen extends Screen {
             ClientConfig.save();
         }));
         addDrawableChild(new ModernButton(x + w - 50, y, 50, bh, "Ping", UiTheme.Tone.INFO, false,
-                b -> BotApiClient.sendPing(client, true)));
+                b -> BotApiClient.sendPing(client, cfg.getActiveProfile(), true)));
 
         int ky = y + step;
-        apiKeyBox = addStyledInput(x, ky, w - 98, bh, 180, cfg.apiKey, "MOD_API_KEY (touchsmp-secrets.json)");
+        apiKeyBox = addStyledInput(x, ky, w - 98, bh, 180, cfg.apiKey, "MOD_API_KEY gốc (tự nối @render/@aistudio)");
         addDrawableChild(new ModernButton(x + w - 95, ky, 42, bh, vi ? "Lưu Key" : "Key", UiTheme.Tone.WARN, false, b -> {
             cfg.apiKey = apiKeyBox.getText().trim();
             ClientConfig.saveSecrets();
-            BotApiClient.sendHandshake(client, true);
+            BotApiClient.sendHandshake(client, cfg.getActiveProfile(), true);
         }));
         addDrawableChild(new ModernButton(x + w - 50, ky, 50, bh, "Sync", UiTheme.Tone.PRIMARY, false, b -> {
-            BotApiClient.sendHandshake(client, true);
-            BotApiClient.fetchState(client, cfg.primaryBot, true);
+            ClientConfig.BotProfile ap = cfg.getActiveProfile();
+            BotApiClient.sendHandshake(client, ap, true);
+            BotApiClient.fetchState(client, ap.name, true);
         }));
 
         int r1 = ky + step;
@@ -776,7 +1002,7 @@ public class TouchSmpScreen extends Screen {
                 BotApiClient.isStreamConnected() ? UiTheme.Tone.SUCCESS : UiTheme.Tone.INFO, cfg.liveStreamEnabled, b -> {
             cfg.liveStreamEnabled = !cfg.liveStreamEnabled;
             ClientConfig.save();
-            if (cfg.liveStreamEnabled) BotApiClient.startLiveStream(client);
+            if (cfg.liveStreamEnabled) BotApiClient.restartLiveStream(client);
             else BotApiClient.stopLiveStream();
             init();
         }));
@@ -808,9 +1034,9 @@ public class TouchSmpScreen extends Screen {
             ClientConfig.save();
             init();
         }));
-        addDrawableChild(new ModernButton(x + (tw + gap) * 2, r2, tw, bh, (cfg.autoAuthOnJoin ? "✔ " : "✖ ") + "Tự !auth",
-                UiTheme.Tone.WARN, cfg.autoAuthOnJoin, b -> {
-            cfg.autoAuthOnJoin = !cfg.autoAuthOnJoin;
+        addDrawableChild(new ModernButton(x + (tw + gap) * 2, r2, tw, bh, (cfg.randomUsername ? "✔ " : "✖ ") + "Random tên",
+                UiTheme.Tone.WARN, cfg.randomUsername, b -> {
+            cfg.randomUsername = !cfg.randomUsername;
             ClientConfig.save();
             init();
         }));
@@ -1035,19 +1261,25 @@ public class TouchSmpScreen extends Screen {
 
         // Connection dot + title
         ClientConfig cfg = ClientConfig.get();
-        BotState.BotSnapshot s = BotState.get(cfg.primaryBot);
-        int dotCol = switch (BotState.connectionState) {
+        ClientConfig.BotProfile ap = cfg.getActiveProfile();
+        BotState.BotSnapshot s = BotState.get(ap.name);
+        int dotCol = s.instanceMismatch ? 0xFFF87171 : switch (BotState.connectionState) {
             case BotState.CONN_LIVE -> 0xFF34D399;
             case BotState.CONN_API -> 0xFF38BDF8;
             case BotState.CONN_SLEEPING -> 0xFFFBBF24;
+            case BotState.CONN_MISMATCH -> 0xFFF87171;
             default -> 0xFF64748B;
         };
         ctx.fill(panelX + 9, panelY + 10, panelX + 14, panelY + 15, dotCol);
 
         String hp = s.hp >= 0f ? String.format(Locale.ROOT, "%.0f", s.hp) : "--";
         String tot = s.totemCount >= 0 ? String.valueOf(s.totemCount) : "--";
+        String targetLbl = (cfg.broadcastToSquad && !cfg.botSquad.isEmpty())
+                ? ("Đội:" + cfg.botSquad.size())
+                : ap.displayLabel();
+        String stateInfo = s.instanceMismatch ? " [409!]" : (" [HP:" + hp + " T:" + tot + "]");
         String title = "TouchSmpBotBridge v" + TouchSmpClientMod.MOD_VERSION + " (" + McCompat.MC_VERSION + ") • "
-                + cfg.primaryBot + " [HP:" + hp + " T:" + tot + "]";
+                + targetLbl + stateInfo;
         ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(title, panelW - 144), panelX + 19, panelY + 9, UiTheme.textPrimary());
 
         if (!pageBadgeText.isEmpty()) {

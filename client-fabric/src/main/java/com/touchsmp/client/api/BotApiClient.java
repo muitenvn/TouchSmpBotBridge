@@ -80,16 +80,28 @@ public final class BotApiClient {
                 if (cfg.transportMode != ClientConfig.TRANSPORT_API) return;
                 MinecraftClient mc = MinecraftClient.getInstance();
                 if (mc == null || mc.player == null) return;
-                if (cfg.apiKey == null || cfg.apiKey.isBlank()) return;
-                BotState.BotSnapshot primary = BotState.get(cfg.primaryBot);
-                long intervalMs = (streamConnected ? 18_000L :
+                ClientConfig.BotProfile active = cfg.getActiveProfile();
+                BotState.BotSnapshot primary = BotState.get(active.name);
+                List<ClientConfig.BotProfile> allBots = cfg.getBots();
+                long baseInterval = (streamConnected ? 18_000L :
                         (primary.alive ? cfg.pollIntervalAliveSec * 1000L : cfg.pollIntervalIdleSec * 1000L));
+                // Scale slightly if many bots are configured so we never spam backends
+                long intervalMs = allBots.size() > 4 ? Math.max(baseInterval, allBots.size() * 3500L) : baseInterval;
                 long now = System.currentTimeMillis();
                 if (now - lastPollMs >= intervalMs) {
                     lastPollMs = now;
-                    fetchState(mc, cfg.primaryBot, false);
-                    if (cfg.secondaryBot != null && !cfg.secondaryBot.isBlank()) {
-                        fetchState(mc, cfg.secondaryBot, false);
+                    int polled = 0;
+                    for (ClientConfig.BotProfile bp : allBots) {
+                        if (bp == null || !bp.enabled || bp.name.isBlank()) continue;
+                        if (cfg.resolveEffectiveApiKey(bp).isEmpty()) continue;
+                        BotState.BotSnapshot snap = BotState.get(bp.name);
+                        if (snap.instanceMismatch) continue; // stop polling misrouted bot until fixed
+                        fetchState(mc, bp.name, false);
+                        polled++;
+                        if (polled >= 8) break;
+                    }
+                    if (polled == 0 && !cfg.resolveEffectiveApiKey(active).isEmpty()) {
+                        fetchState(mc, active.name, false);
                     }
                 }
             } catch (Exception ignored) {
@@ -102,8 +114,8 @@ public final class BotApiClient {
         POLLER.shutdownNow();
     }
 
-    private static URI resolveUri(String endpointPath) {
-        String base = ClientConfig.get().apiBaseUrl;
+    private static URI resolveUri(ClientConfig.BotProfile profile, String endpointPath) {
+        String base = ClientConfig.get().resolveBaseUrl(profile);
         if (base == null) return null;
         base = base.trim();
         if (!base.startsWith("http://") && !base.startsWith("https://")) return null;
@@ -116,15 +128,33 @@ public final class BotApiClient {
         }
     }
 
-    private static void applyAuth(HttpRequest.Builder builder, boolean jsonBody) {
-        String key = ClientConfig.get().apiKey == null ? "" : ClientConfig.get().apiKey.trim();
+    private static void applyAuth(HttpRequest.Builder builder, ClientConfig.BotProfile profile, boolean jsonBody) {
+        ClientConfig cfg = ClientConfig.get();
+        String key = cfg.resolveEffectiveApiKey(profile);
         if (!key.isEmpty()) {
             builder.header("Authorization", "Bearer " + key);
             builder.header("X-Mod-Key", key);
         }
+        if (profile != null && profile.hasInstance()) {
+            builder.header("X-Bot-Instance", ClientConfig.normalizeInstance(profile.instance));
+        }
+        builder.header("Accept", "application/json");
         builder.header("User-Agent", "TouchSmpBotBridge-Client/" + TouchSmpClientMod.MOD_VERSION + " (" + McCompat.MC_VERSION + ")");
         if (jsonBody) {
             builder.header("Content-Type", "application/json; charset=utf-8");
+        }
+    }
+
+    private static void attachBotIdentity(JsonObject body, ClientConfig.BotProfile profile, String targetName) {
+        String name = (targetName != null && !targetName.isBlank())
+                ? targetName.trim()
+                : (profile != null ? profile.name : ClientConfig.get().primaryBot);
+        body.addProperty("botName", name);
+        if (profile != null && profile.id != null && !profile.id.isBlank()) {
+            body.addProperty("botId", profile.id);
+        }
+        if (profile != null && profile.hasInstance()) {
+            body.addProperty("instance", ClientConfig.normalizeInstance(profile.instance));
         }
     }
 
@@ -134,34 +164,107 @@ public final class BotApiClient {
         return norm.isEmpty() ? "Player" : norm;
     }
 
-    private static Duration timeout() {
-        return Duration.ofSeconds(Math.max(10, ClientConfig.get().requestTimeoutSec));
+    private static Duration timeout(ClientConfig.BotProfile profile) {
+        int sec = Math.max(10, ClientConfig.get().requestTimeoutSec);
+        if (profile != null && !profile.isRender()) {
+            sec = Math.min(sec, 15);
+        }
+        return Duration.ofSeconds(sec);
+    }
+
+    private static void addExcludeUnique(JsonArray arr, java.util.Set<String> seen, String raw) {
+        if (raw == null || raw.isBlank()) return;
+        String clean = raw.trim();
+        if (clean.startsWith(".")) clean = clean.substring(1);
+        if (clean.matches("^[A-Za-z0-9_]{3,16}$") && seen.add(clean.toLowerCase(java.util.Locale.ROOT))) {
+            arr.add(clean);
+        }
+    }
+
+    private static JsonArray buildExcludeUsernames(MinecraftClient mc, ClientConfig.BotProfile currentProfile) {
+        JsonArray arr = new JsonArray();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (mc != null && mc.player != null) {
+            addExcludeUnique(arr, seen, mc.player.getGameProfile().getName());
+        }
+        for (String online : TouchSmpClientMod.getOnlinePlayerNames(mc)) {
+            addExcludeUnique(arr, seen, online);
+        }
+        String curId = currentProfile != null ? currentProfile.id : "";
+        for (ClientConfig.BotProfile other : ClientConfig.get().getBots()) {
+            if (other != null && !other.id.equalsIgnoreCase(curId)) {
+                addExcludeUnique(arr, seen, other.name);
+            }
+        }
+        for (String b : BotState.knownOnlineBots) {
+            if (currentProfile != null && b.equalsIgnoreCase(currentProfile.name)) continue;
+            addExcludeUnique(arr, seen, b);
+        }
+        return arr;
+    }
+
+    private static boolean isInstanceMismatch(String body) {
+        if (body == null || body.isBlank()) return false;
+        String lower = body.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("instance")
+                || lower.contains("luồng")
+                || lower.contains("luong")
+                || lower.contains("wrong stream")
+                || lower.contains("mismatch")
+                || lower.contains("x-bot-instance")
+                || lower.contains("not match")
+                || lower.contains("không khớp");
+    }
+
+    private static String extractErrorReason(String body) {
+        String e = extractString(body, "error");
+        if (!e.isEmpty()) return e;
+        String m = extractString(body, "message");
+        if (!m.isEmpty()) return m;
+        if (body == null || body.isBlank()) return "HTTP 409 conflict";
+        String clip = body.trim().replaceAll("\\s+", " ");
+        return clip.length() > 140 ? clip.substring(0, 140) + "..." : clip;
     }
 
     public static void sendPing(MinecraftClient mc, boolean notify) {
-        URI uri = resolveUri(ClientConfig.get().endpointPing);
+        sendPing(mc, ClientConfig.get().getActiveProfile(), notify);
+    }
+
+    public static void sendPing(MinecraftClient mc, ClientConfig.BotProfile profile, boolean notify) {
+        ClientConfig.BotProfile bp = profile != null ? profile : ClientConfig.get().getActiveProfile();
+        URI uri = resolveUri(bp, ClientConfig.get().endpointPing);
         if (uri == null) {
-            if (notify) notify(mc, "§c[API] URL không hợp lệ!");
+            if (notify) notify(mc, "§c[API] URL không hợp lệ cho " + bp.displayLabel() + "!");
             return;
         }
         long start = System.currentTimeMillis();
-        if (notify) notify(mc, "§e[API] Đang đánh thức & ping Render...");
+        if (notify) notify(mc, "§e[API] Đang ping §f" + bp.displayLabel() + " §7(" + bp.hostOnly(ClientConfig.get().apiBaseUrl) + ")...");
         BotState.connectionState = BotState.CONN_SLEEPING;
-        HttpRequest req = HttpRequest.newBuilder(uri).timeout(timeout()).GET().build();
-        HTTP.sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        HttpRequest.Builder req = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+        applyAuth(req, bp, false);
+        HTTP.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> {
                     long ms = System.currentTimeMillis() - start;
                     if (err != null) {
                         BotState.connectionState = BotState.CONN_SLEEPING;
                         BotState.lastStatusMessage = "Timeout / Render ngủ";
-                        if (notify) notify(mc, "§c[API] Không kết nối được (Render có thể đang ngủ ~40s).");
+                        if (notify) notify(mc, "§c[API] Không kết nối được " + bp.displayLabel() + " (Render có thể đang ngủ ~40s).");
                         return;
                     }
                     BotState.lastApiLatencyMs = ms;
+                    if (resp.statusCode() == 409) {
+                        BotState.BotSnapshot s = BotState.get(bp.name);
+                        s.instanceMismatch = true;
+                        s.instanceMismatchReason = extractErrorReason(resp.body());
+                        BotState.connectionState = BotState.CONN_MISMATCH;
+                        if (notify) notify(mc, "§c[API 409] Sai luồng ở §e" + bp.displayLabel() + "§c: §f" + s.instanceMismatchReason);
+                        return;
+                    }
                     if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                        BotState.get(bp.name).instanceMismatch = false;
                         if (!streamConnected) BotState.connectionState = BotState.CONN_API;
                         BotState.lastStatusMessage = "Ping " + ms + "ms";
-                        if (notify) notify(mc, "§a[API] Render đã thức! §e" + ms + "ms");
+                        if (notify) notify(mc, "§a[API] §f" + bp.displayLabel() + " §ađã phản hồi! §e" + ms + "ms");
                     } else {
                         if (notify) notify(mc, "§e[API] Ping HTTP " + resp.statusCode() + " (" + ms + "ms)");
                     }
@@ -169,7 +272,12 @@ public final class BotApiClient {
     }
 
     public static void sendHandshake(MinecraftClient mc, boolean notify) {
-        URI uri = resolveUri(ClientConfig.get().endpointHandshake);
+        sendHandshake(mc, ClientConfig.get().getActiveProfile(), notify);
+    }
+
+    public static void sendHandshake(MinecraftClient mc, ClientConfig.BotProfile profile, boolean notify) {
+        ClientConfig.BotProfile bp = profile != null ? profile : ClientConfig.get().getActiveProfile();
+        URI uri = resolveUri(bp, ClientConfig.get().endpointHandshake);
         if (uri == null) {
             if (notify) notify(mc, "§c[API] URL không hợp lệ!");
             return;
@@ -180,114 +288,191 @@ public final class BotApiClient {
         body.addProperty("clientPlatform", "fabric");
         body.addProperty("minecraftVersion", McCompat.MC_VERSION);
         body.addProperty("sender", getSender(mc));
-        body.addProperty("botName", ClientConfig.get().primaryBot);
+        attachBotIdentity(body, bp, bp.name);
 
         long start = System.currentTimeMillis();
-        if (notify) notify(mc, "§e[API] Đang bắt tay API v2...");
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+        if (notify) notify(mc, "§e[API] Đang bắt tay với §f" + bp.displayLabel() + "§e...");
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, true);
+        applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, ClientConfig.get().primaryBot, notify, start, true));
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, bp.name, notify, start, true));
+    }
+
+    public static void fetchBotsList(MinecraftClient mc, ClientConfig.BotProfile profile, boolean notify) {
+        ClientConfig.BotProfile bp = profile != null ? profile : ClientConfig.get().getActiveProfile();
+        URI uri = resolveUri(bp, ClientConfig.get().endpointBots);
+        if (uri == null) {
+            if (notify) notify(mc, "§c[API] URL không hợp lệ!");
+            return;
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+        applyAuth(b, bp, false);
+        if (notify) notify(mc, "§e[API] Đang tải danh sách bot từ §f" + bp.hostOnly(ClientConfig.get().apiBaseUrl) + " " + bp.instanceBadge() + "§e...");
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> {
+                    if (err != null) {
+                        if (notify) notify(mc, "§c[API] Không lấy được /api/mod/bots.");
+                        return;
+                    }
+                    int code = resp.statusCode();
+                    if (code == 409) {
+                        String reason = extractErrorReason(resp.body());
+                        BotState.BotSnapshot s = BotState.get(bp.name);
+                        s.instanceMismatch = true;
+                        s.instanceMismatchReason = reason;
+                        BotState.connectionState = BotState.CONN_MISMATCH;
+                        if (notify) notify(mc, "§c[API 409] Sai luồng " + bp.displayLabel() + ": " + reason);
+                        return;
+                    }
+                    if (code < 200 || code >= 300) {
+                        if (notify) notify(mc, "§c[API] /api/mod/bots HTTP " + code);
+                        return;
+                    }
+                    String body = resp.body() == null ? "" : resp.body();
+                    parsePayload(mc, body, bp.name, false, -1L, false);
+                    int added = ClientConfig.get().discoverBots(BotState.knownOnlineBots, bp);
+                    if (notify) {
+                        notify(mc, "§a[Sync Bots] Tìm thấy §f" + BotState.knownOnlineBots.size()
+                                + " §abot (thêm mới §e" + added + "§a). Mở lại tab Chọn Bot để xem!");
+                    }
+                });
     }
 
     public static void fetchState(MinecraftClient mc, String botName, boolean notify) {
-        String bName = (botName == null || botName.isBlank()) ? ClientConfig.get().primaryBot : botName.trim();
+        ClientConfig.BotProfile bp = ClientConfig.get().getProfile(botName);
+        String bName = bp.name;
         String encoded = URLEncoder.encode(bName, StandardCharsets.UTF_8);
-        URI uri = resolveUri(ClientConfig.get().endpointState + "?bot=" + encoded);
+        URI uri = resolveUri(bp, ClientConfig.get().endpointState + "?bot=" + encoded);
         if (uri == null) return;
         long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
-        applyAuth(b, false);
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+        applyAuth(b, bp, false);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bName, notify, start, false));
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, bName, notify, start, false));
     }
 
     public static boolean sendCommand(MinecraftClient mc, String botName, String command, boolean notify) {
-        URI uri = resolveUri(ClientConfig.get().endpointCommand);
+        ClientConfig.BotProfile bp = ClientConfig.get().getProfile(botName);
+        URI uri = resolveUri(bp, ClientConfig.get().endpointCommand);
         if (uri == null) {
-            if (notify) notify(mc, "§c[API] URL không hợp lệ!");
+            if (notify) notify(mc, "§c[API] URL không hợp lệ cho " + bp.displayLabel() + "!");
             return false;
         }
-        String target = (botName == null || botName.isBlank()) ? ClientConfig.get().primaryBot : botName.trim();
+        String target = bp.name;
         JsonObject body = new JsonObject();
-        body.addProperty("botName", target);
+        attachBotIdentity(body, bp, target);
         body.addProperty("command", command);
         body.addProperty("sender", getSender(mc));
         body.addProperty("modVersion", TouchSmpClientMod.MOD_VERSION);
 
-        BotState.get(target).lastCmd = command;
+        BotState.BotSnapshot snap = BotState.get(target);
+        snap.lastCmd = command;
+        snap.lastInstance = bp.instance;
         long start = System.currentTimeMillis();
-        if (notify) notify(mc, "§b[API -> " + target + "] §e" + command);
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+        if (notify) notify(mc, "§b[API -> " + bp.displayLabel() + "] §e" + command);
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, true);
+        applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, target, notify, start, false));
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, notify, start, false));
         return true;
     }
 
     /**
-     * Splits commands into chunks of max 10 items per BACKEND_CONTRACT.md.
+     * Groups commands by each bot's backend bucket (URL + instance + effective API key)
+     * so multi-backend squads (e.g. Render + AI Studio) route cleanly, max 10 items/request.
      */
     public static void sendBatch(MinecraftClient mc, List<String[]> botAndCmdPairs, boolean notify) {
         if (botAndCmdPairs == null || botAndCmdPairs.isEmpty()) return;
-        URI uri = resolveUri(ClientConfig.get().endpointBatch);
-        if (uri == null) {
-            if (notify) notify(mc, "§c[API] URL không hợp lệ!");
-            return;
-        }
+        ClientConfig cfg = ClientConfig.get();
         String sender = getSender(mc);
-        for (int i = 0; i < botAndCmdPairs.size(); i += BATCH_CHUNK_MAX) {
-            int end = Math.min(i + BATCH_CHUNK_MAX, botAndCmdPairs.size());
-            JsonArray arr = new JsonArray();
-            String firstBot = ClientConfig.get().primaryBot;
-            for (int j = i; j < end; j++) {
-                String[] pair = botAndCmdPairs.get(j);
-                String target = (pair[0] == null || pair[0].isBlank()) ? ClientConfig.get().primaryBot : pair[0].trim();
-                if (j == i) firstBot = target;
-                JsonObject item = new JsonObject();
-                item.addProperty("botName", target);
-                item.addProperty("command", pair[1]);
-                item.addProperty("sender", sender);
-                arr.add(item);
-                BotState.get(target).lastCmd = pair[1];
+
+        java.util.Map<String, List<String[]>> buckets = new java.util.LinkedHashMap<>();
+        java.util.Map<String, ClientConfig.BotProfile> bucketProfile = new java.util.LinkedHashMap<>();
+        for (String[] pair : botAndCmdPairs) {
+            ClientConfig.BotProfile bp = cfg.getProfile(pair[0]);
+            String bKey = cfg.resolveBaseUrl(bp) + "|" + bp.instance + "|" + cfg.resolveEffectiveApiKey(bp);
+            buckets.computeIfAbsent(bKey, k -> new ArrayList<>()).add(new String[]{bp.name, pair[1], bp.id});
+            bucketProfile.putIfAbsent(bKey, bp);
+        }
+
+        if (notify) {
+            notify(mc, "§b[API Gộp] §aĐang gửi " + botAndCmdPairs.size() + " lệnh tới " + buckets.size() + " backend...");
+        }
+
+        for (java.util.Map.Entry<String, List<String[]>> entry : buckets.entrySet()) {
+            ClientConfig.BotProfile bp = bucketProfile.get(entry.getKey());
+            URI uri = resolveUri(bp, cfg.endpointBatch);
+            if (uri == null) {
+                if (notify) notify(mc, "§c[API] URL không hợp lệ cho " + bp.displayLabel() + "!");
+                continue;
             }
-            JsonObject body = new JsonObject();
-            body.add("commands", arr);
-            body.addProperty("sender", sender);
-            body.addProperty("botName", firstBot);
-            long start = System.currentTimeMillis();
-            if (notify && i == 0) {
-                notify(mc, "§b[API Gộp] §aĐang gửi " + botAndCmdPairs.size() + " lệnh (tối đa 10/lần)...");
+            List<String[]> list = entry.getValue();
+            for (int i = 0; i < list.size(); i += BATCH_CHUNK_MAX) {
+                int end = Math.min(i + BATCH_CHUNK_MAX, list.size());
+                JsonArray arr = new JsonArray();
+                String firstBot = bp.name;
+                for (int j = i; j < end; j++) {
+                    String[] pair = list.get(j);
+                    if (j == i) firstBot = pair[0];
+                    JsonObject item = new JsonObject();
+                    item.addProperty("botName", pair[0]);
+                    item.addProperty("botId", pair[2]);
+                    if (bp.hasInstance()) item.addProperty("instance", bp.instance);
+                    item.addProperty("command", pair[1]);
+                    item.addProperty("sender", sender);
+                    arr.add(item);
+                    BotState.BotSnapshot sn = BotState.get(pair[0]);
+                    sn.lastCmd = pair[1];
+                    sn.lastInstance = bp.instance;
+                }
+                JsonObject body = new JsonObject();
+                body.add("commands", arr);
+                body.addProperty("sender", sender);
+                attachBotIdentity(body, bp, firstBot);
+                long start = System.currentTimeMillis();
+                String refBot = firstBot;
+                HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+                applyAuth(b, bp, true);
+                HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                        .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, refBot, notify, start, false));
             }
-            String refBot = firstBot;
-            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
-                    .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-            applyAuth(b, true);
-            HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                    .whenComplete((resp, err) -> handleResponse(mc, resp, err, refBot, notify, start, false));
         }
     }
 
     public static void sendPower(MinecraftClient mc, String botName, boolean startBot) {
-        String ep = startBot ? ClientConfig.get().endpointStart : ClientConfig.get().endpointStop;
-        URI uri = resolveUri(ep);
+        ClientConfig cfg = ClientConfig.get();
+        ClientConfig.BotProfile bp = cfg.getProfile(botName);
+        String ep = startBot ? cfg.endpointStart : cfg.endpointStop;
+        URI uri = resolveUri(bp, ep);
         if (uri == null) {
-            notify(mc, "§c[API] URL không hợp lệ!");
+            notify(mc, "§c[API] URL không hợp lệ cho " + bp.displayLabel() + "!");
             return;
         }
-        String target = (botName == null || botName.isBlank()) ? ClientConfig.get().primaryBot : botName.trim();
+        String target = bp.name;
         JsonObject body = new JsonObject();
-        body.addProperty("botName", target);
+        attachBotIdentity(body, bp, target);
         body.addProperty("sender", getSender(mc));
+        if (startBot) {
+            boolean rand = bp.randomUsername != null ? bp.randomUsername : cfg.randomUsername;
+            body.addProperty("random_username", rand);
+            body.addProperty("custom_username", target);
+            if (bp.version != null && !bp.version.isBlank()) {
+                body.addProperty("version", bp.version.trim());
+            }
+            body.add("exclude_usernames", buildExcludeUsernames(mc, bp));
+        }
         long start = System.currentTimeMillis();
-        notify(mc, startBot ? "§a[API] Đang bật Bot §f" + target + "§a..." : "§c[API] Đang tắt Bot §f" + target + "§c...");
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+        notify(mc, startBot
+                ? "§a[API] Đang bật Bot §f" + bp.displayLabel() + "§a..."
+                : "§c[API] Đang tắt Bot §f" + bp.displayLabel() + "§c...");
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, true);
+        applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, target, true, start, false));
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, true, start, false));
     }
 
     // ---- Extended API v2.2 Endpoints (inventory, players, pos, health, chat, action) ----
@@ -309,95 +494,122 @@ public final class BotApiClient {
     }
 
     private static void fetchInfo(MinecraftClient mc, String endpoint, String label) {
-        String target = ClientConfig.get().primaryBot;
+        ClientConfig.BotProfile bp = ClientConfig.get().getActiveProfile();
+        String target = bp.name;
         String enc = URLEncoder.encode(target, StandardCharsets.UTF_8);
-        URI uri = resolveUri(endpoint + "?bot=" + enc);
+        URI uri = resolveUri(bp, endpoint + "?bot=" + enc);
         if (uri == null) {
             notify(mc, "§c[API] URL không hợp lệ!");
             return;
         }
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
-        applyAuth(b, false);
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+        applyAuth(b, bp, false);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> {
                     if (err != null) {
-                        notify(mc, "§c[API] Lỗi kết nối " + endpoint);
+                        notify(mc, "§c[API] Lỗi kết nối " + endpoint + " (" + bp.displayLabel() + ")");
                         return;
                     }
                     if (resp.statusCode() == 404) {
                         notify(mc, "§e[API] Backend chưa bật " + endpoint + " (chờ deploy b-tver).");
                         return;
                     }
+                    if (resp.statusCode() == 409) {
+                        String reason = extractErrorReason(resp.body());
+                        if (isInstanceMismatch(resp.body())) {
+                            BotState.BotSnapshot s = BotState.get(target);
+                            s.instanceMismatch = true;
+                            s.instanceMismatchReason = reason;
+                            BotState.connectionState = BotState.CONN_MISMATCH;
+                            notify(mc, "§c[API 409] Sai luồng ở §e" + bp.displayLabel() + "§c: §f" + reason);
+                        } else {
+                            notify(mc, "§e[API 409 • " + bp.displayLabel() + "] §f" + reason);
+                        }
+                        return;
+                    }
                     if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                         notify(mc, "§c[API] HTTP " + resp.statusCode() + " tại " + endpoint);
                         return;
                     }
+                    BotState.get(target).instanceMismatch = false;
                     String body = resp.body() == null ? "" : resp.body();
                     parsePayload(mc, body, target, false, -1L, false);
                     String msg = extractString(body, "message");
                     if (msg.isEmpty()) msg = extractString(body, "summary");
                     if (msg.isEmpty()) msg = body.length() > 160 ? body.substring(0, 160) + "..." : body;
-                    notify(mc, "§b[" + label + "] §f" + msg);
+                    notify(mc, "§b[" + bp.displayLabel() + " • " + label + "] §f" + msg);
                 });
     }
 
     public static void sendQuickChat(MinecraftClient mc, String message) {
-        URI uri = resolveUri(ClientConfig.get().endpointChat);
+        ClientConfig.BotProfile bp = ClientConfig.get().getActiveProfile();
+        URI uri = resolveUri(bp, ClientConfig.get().endpointChat);
         if (uri == null || message == null || message.isBlank()) return;
-        String target = ClientConfig.get().primaryBot;
+        String target = bp.name;
         JsonObject body = new JsonObject();
-        body.addProperty("botName", target);
+        attachBotIdentity(body, bp, target);
         body.addProperty("sender", getSender(mc));
         body.addProperty("message", message.trim());
         body.addProperty("text", message.trim());
         long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, true);
+        applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> {
                     if (resp != null && resp.statusCode() == 404) {
                         sendCommand(mc, target, ClientConfig.get().cmd("chat") + " " + message.trim(), true);
                         return;
                     }
-                    handleResponse(mc, resp, err, target, true, start, false);
+                    handleResponse(mc, resp, err, bp, target, true, start, false);
                 });
     }
 
     public static void sendAction(MinecraftClient mc, String action, JsonObject params) {
-        URI uri = resolveUri(ClientConfig.get().endpointAction);
+        ClientConfig.BotProfile bp = ClientConfig.get().getActiveProfile();
+        URI uri = resolveUri(bp, ClientConfig.get().endpointAction);
         if (uri == null || action == null || action.isBlank()) return;
-        String target = ClientConfig.get().primaryBot;
+        String target = bp.name;
         JsonObject body = new JsonObject();
-        body.addProperty("botName", target);
+        attachBotIdentity(body, bp, target);
         body.addProperty("sender", getSender(mc));
         body.addProperty("action", action.trim());
         if (params != null) body.add("params", params);
         long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout())
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, true);
+        applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, target, true, start, false));
+                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, true, start, false));
+    }
+
+    public static synchronized void restartLiveStream(MinecraftClient mc) {
+        stopLiveStream();
+        if (ClientConfig.get().liveStreamEnabled && ClientConfig.get().transportMode == ClientConfig.TRANSPORT_API) {
+            startLiveStream(mc);
+        }
     }
 
     public static synchronized void startLiveStream(MinecraftClient mc) {
-        if (!ClientConfig.get().liveStreamEnabled || ClientConfig.get().transportMode != ClientConfig.TRANSPORT_API) {
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.liveStreamEnabled || cfg.transportMode != ClientConfig.TRANSPORT_API) {
             return;
         }
-        if (ClientConfig.get().apiKey == null || ClientConfig.get().apiKey.isBlank()) {
+        ClientConfig.BotProfile bp = cfg.getActiveProfile();
+        if (cfg.resolveEffectiveApiKey(bp).isEmpty()) {
             return;
         }
         if (STREAM_WANTED.get() && streamThread != null && streamThread.isAlive()) {
             return;
         }
-        URI uri = resolveUri(ClientConfig.get().endpointEvents);
+        String enc = URLEncoder.encode(bp.name, StandardCharsets.UTF_8);
+        URI uri = resolveUri(bp, cfg.endpointEvents + "?bot=" + enc);
         if (uri == null) {
             notify(mc, "§c[Live] URL API không hợp lệ!");
             return;
         }
         STREAM_WANTED.set(true);
-        streamThread = new Thread(() -> runStreamLoop(mc, uri), "TouchSmp-SSE");
+        streamThread = new Thread(() -> runStreamLoop(mc, bp, uri), "TouchSmp-SSE");
         streamThread.setDaemon(true);
         streamThread.start();
     }
@@ -421,7 +633,7 @@ public final class BotApiClient {
         if (t != null) t.interrupt();
     }
 
-    private static void runStreamLoop(MinecraftClient mc, URI uri) {
+    private static void runStreamLoop(MinecraftClient mc, ClientConfig.BotProfile bp, URI uri) {
         int backoffMs = 2000;
         while (STREAM_WANTED.get()) {
             try {
@@ -429,14 +641,23 @@ public final class BotApiClient {
                         .timeout(Duration.ofSeconds(30))
                         .header("Accept", "text/event-stream")
                         .GET();
-                applyAuth(b, false);
+                applyAuth(b, bp, false);
                 HttpResponse<InputStream> resp = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofInputStream());
                 int code = resp.statusCode();
                 if (code == 401 || code == 403) {
-                    notify(mc, "§c[Live] Sai MOD_API_KEY (HTTP " + code + ") - Đã dừng Live.");
+                    notify(mc, "§c[Live] Sai MOD_API_KEY cho " + bp.displayLabel() + " (HTTP " + code + ") - Đã dừng Live.");
                     STREAM_WANTED.set(false);
                     streamConnected = false;
                     BotState.connectionState = BotState.CONN_OFF;
+                    return;
+                }
+                if (code == 409) {
+                    BotState.BotSnapshot s = BotState.get(bp.name);
+                    s.instanceMismatch = true;
+                    BotState.connectionState = BotState.CONN_MISMATCH;
+                    notify(mc, "§c[Live 409] Sai luồng ở §e" + bp.displayLabel() + "§c - Đã dừng Live.");
+                    STREAM_WANTED.set(false);
+                    streamConnected = false;
                     return;
                 }
                 if (code == 503 || code == 404) {
@@ -453,6 +674,7 @@ public final class BotApiClient {
                     continue;
                 }
                 streamConnected = true;
+                BotState.get(bp.name).instanceMismatch = false;
                 BotState.connectionState = BotState.CONN_LIVE;
                 backoffMs = 2000;
                 activeStreamBody = resp.body();
@@ -466,7 +688,7 @@ public final class BotApiClient {
                         } else if (line.isEmpty() && dataBuf.length() > 0) {
                             String payload = dataBuf.toString();
                             dataBuf.setLength(0);
-                            parsePayload(mc, payload, ClientConfig.get().primaryBot, false, -1L, false);
+                            parsePayload(mc, payload, bp.name, false, -1L, false);
                         }
                     }
                 }
@@ -490,12 +712,12 @@ public final class BotApiClient {
     }
 
     private static void handleResponse(MinecraftClient mc, HttpResponse<String> resp, Throwable err,
-                                       String botLabel, boolean notify, long startMs, boolean isHandshake) {
+                                       ClientConfig.BotProfile bp, String botLabel, boolean notify, long startMs, boolean isHandshake) {
         long ms = System.currentTimeMillis() - startMs;
         if (err != null) {
             BotState.connectionState = BotState.CONN_SLEEPING;
             BotState.lastStatusMessage = "Không phản hồi / Render ngủ";
-            if (notify) notify(mc, "§c[API] Không kết nối được tới server Bot (Render có thể đang ngủ).");
+            if (notify) notify(mc, "§c[API] Không kết nối được tới " + bp.displayLabel() + " (Render có thể đang ngủ).");
             return;
         }
         BotState.lastApiLatencyMs = ms;
@@ -504,7 +726,23 @@ public final class BotApiClient {
         if (code == 401 || code == 403) {
             BotState.connectionState = BotState.CONN_OFF;
             BotState.lastStatusMessage = "Sai API Key (HTTP " + code + ")";
-            if (notify) notify(mc, "§c[API] Sai MOD_API_KEY (HTTP " + code + ")!");
+            if (notify) notify(mc, "§c[API] Sai MOD_API_KEY cho §e" + bp.displayLabel() + " §c(HTTP " + code + ")!");
+            return;
+        }
+        if (code == 409) {
+            String reason = extractErrorReason(body);
+            if (isInstanceMismatch(body)) {
+                BotState.BotSnapshot s = BotState.get(botLabel);
+                s.instanceMismatch = true;
+                s.instanceMismatchReason = reason;
+                BotState.connectionState = BotState.CONN_MISMATCH;
+                BotState.lastStatusMessage = "HTTP 409 sai luồng";
+                if (notify) {
+                    notify(mc, "§c[API 409] Sai luồng ở §e" + bp.displayLabel() + "§c: §f" + reason);
+                }
+            } else if (notify) {
+                notify(mc, "§e[API 409 • " + bp.displayLabel() + "] §f" + reason);
+            }
             return;
         }
         if (code == 429) {
@@ -514,10 +752,14 @@ public final class BotApiClient {
         if (code < 200 || code >= 300) {
             String errMsg = extractString(body, "error");
             if (notify) {
-                notify(mc, "§c[API] Lỗi HTTP " + code + (errMsg.isEmpty() ? "" : ": " + errMsg));
+                notify(mc, "§c[API] Lỗi HTTP " + code + " (" + bp.displayLabel() + ")" + (errMsg.isEmpty() ? "" : ": " + errMsg));
             }
             return;
         }
+        BotState.BotSnapshot s = BotState.get(botLabel);
+        s.instanceMismatch = false;
+        s.instanceMismatchReason = "";
+        s.lastInstance = bp.instance;
         if (!streamConnected) BotState.connectionState = BotState.CONN_API;
         parsePayload(mc, body, botLabel, notify, ms, isHandshake);
     }

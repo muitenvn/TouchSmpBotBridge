@@ -1,4 +1,4 @@
-# Hợp đồng API Đồng bộ: TouchSmpBotBridge `v4.8.0` / Client `v1.0.3` ↔ `muitenvn/b-tver`
+# Hợp đồng API Đồng bộ: TouchSmpBotBridge `v4.8.0` / Client `v1.0.4` ↔ `muitenvn/b-tver`
 
 Đối chiếu với `muitenvn/b-tver` (commit `0c96c35` + bản mở rộng 90 lệnh / 18 endpoint `/api/mod/*` + tách luồng `render` / `aistudio`).
 

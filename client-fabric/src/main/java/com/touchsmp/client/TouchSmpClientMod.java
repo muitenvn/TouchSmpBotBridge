@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.3";
+    public static final String MOD_VERSION = "1.0.4";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -82,10 +82,12 @@ public class TouchSmpClientMod implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             joinAuthDelayTicks = 50;
             BotApiClient.ensurePollerRunning();
-            if (ClientConfig.get().transportMode == ClientConfig.TRANSPORT_API && !ClientConfig.get().apiKey.isBlank()) {
-                BotApiClient.sendHandshake(client, false);
-                BotApiClient.fetchState(client, ClientConfig.get().primaryBot, false);
-                if (ClientConfig.get().liveStreamEnabled) {
+            ClientConfig cfg = ClientConfig.get();
+            ClientConfig.BotProfile active = cfg.getActiveProfile();
+            if (cfg.transportMode == ClientConfig.TRANSPORT_API && !cfg.resolveEffectiveApiKey(active).isEmpty()) {
+                BotApiClient.sendHandshake(client, active, false);
+                BotApiClient.fetchState(client, active.name, false);
+                if (cfg.liveStreamEnabled) {
                     BotApiClient.startLiveStream(client);
                 }
             }
@@ -103,8 +105,9 @@ public class TouchSmpClientMod implements ClientModInitializer {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
 
         Runtime.getRuntime().addShutdownHook(new Thread(BotApiClient::shutdown));
-        LOGGER.info("TouchSmpBotBridge Client {} (MC {}) initialized! Primary bot: {}",
-                MOD_VERSION, McCompat.MC_VERSION, ClientConfig.get().primaryBot);
+        LOGGER.info("TouchSmpBotBridge Client {} (MC {}) initialized! Active bot: {} ({} profile(s))",
+                MOD_VERSION, McCompat.MC_VERSION, ClientConfig.get().getActiveProfile().displayLabel(),
+                ClientConfig.get().getBots().size());
     }
 
     private static void registerClientCommands() {
@@ -130,6 +133,44 @@ public class TouchSmpClientMod implements ClientModInitializer {
                             + (cfg.showQuickOpenButtons ? "§aBẬT" : "§cTẮT")));
                     return 1;
                 }))
+                .then(ClientCommandManager.literal("next").executes(ctx -> {
+                    ClientConfig cfg = ClientConfig.get();
+                    ClientConfig.BotProfile bp = cfg.cycleTargetBot(1);
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    BotApiClient.fetchState(mc, bp.name, false);
+                    BotApiClient.restartLiveStream(mc);
+                    ctx.getSource().sendFeedback(Text.literal("§a[TouchSMP] Đã chuyển Bot đích: §f"
+                            + bp.displayLabel() + " §7(key=" + cfg.resolveKeySourceLabel(bp) + ")"));
+                    return 1;
+                }))
+                .then(ClientCommandManager.literal("bots").executes(ctx -> {
+                    ClientConfig cfg = ClientConfig.get();
+                    ClientConfig.BotProfile active = cfg.getActiveProfile();
+                    StringBuilder sb = new StringBuilder("§b[TouchSMP] Danh sách Bot (" + cfg.getBots().size() + "):");
+                    for (ClientConfig.BotProfile p : cfg.getBots()) {
+                        boolean isAct = p.id.equalsIgnoreCase(active.id);
+                        sb.append("\n").append(isAct ? "§a★ " : "§7- ")
+                                .append("§f").append(p.name)
+                                .append(p.hasInstance() ? (" §d@" + p.instance) : "")
+                                .append(" §7(").append(p.hostOnly(cfg.apiBaseUrl))
+                                .append(", key=").append(cfg.resolveKeySourceLabel(p)).append(")");
+                    }
+                    ctx.getSource().sendFeedback(Text.literal(sb.toString()));
+                    return 1;
+                }))
+                .then(ClientCommandManager.literal("bot")
+                    .then(ClientCommandManager.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(ctx -> {
+                            String target = com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "name");
+                            ClientConfig cfg = ClientConfig.get();
+                            ClientConfig.BotProfile bp = cfg.selectBot(target);
+                            MinecraftClient mc = MinecraftClient.getInstance();
+                            BotApiClient.fetchState(mc, bp.name, false);
+                            BotApiClient.restartLiveStream(mc);
+                            ctx.getSource().sendFeedback(Text.literal("§a[TouchSMP] Bot đích: §f"
+                                    + bp.displayLabel() + " §7(key=" + cfg.resolveKeySourceLabel(bp) + ")"));
+                            return 1;
+                        })))
             )
         );
     }
@@ -179,7 +220,7 @@ public class TouchSmpClientMod implements ClientModInitializer {
         if (joinAuthDelayTicks > 0) {
             joinAuthDelayTicks--;
             if (joinAuthDelayTicks == 0 && ClientConfig.get().autoAuthOnJoin) {
-                sendAuthToBot(mc, ClientConfig.get().primaryBot);
+                sendAuthToBot(mc, ClientConfig.get().getActiveProfile().name);
             }
         }
 
@@ -196,40 +237,45 @@ public class TouchSmpClientMod implements ClientModInitializer {
         if (mc == null || mc.player == null) return;
 
         ClientConfig cfg = ClientConfig.get();
-        // Auto-detect incoming Bot TPA
+        String matchedBot = "";
+        for (ClientConfig.BotProfile bp : cfg.getBots()) {
+            if (bp != null && !bp.name.isBlank() && lower.contains(bp.name.toLowerCase(Locale.ROOT))) {
+                matchedBot = bp.name;
+                break;
+            }
+        }
+        if (matchedBot.isEmpty() && cfg.primaryBot != null && !cfg.primaryBot.isBlank()
+                && lower.contains(cfg.primaryBot.toLowerCase(Locale.ROOT))) {
+            matchedBot = cfg.primaryBot;
+        }
+        if (matchedBot.isEmpty()) return;
+
+        // Auto-detect incoming Bot TPA from ANY configured bot
         if (lower.contains("teleport to you") || lower.contains("dịch chuyển đến bạn") || lower.contains("muốn dịch chuyển")) {
-            String known = cfg.primaryBot;
-            boolean fromBot = !known.isBlank() && lower.contains(known.toLowerCase(Locale.ROOT));
-            if (fromBot || (!cfg.secondaryBot.isBlank() && lower.contains(cfg.secondaryBot.toLowerCase(Locale.ROOT)))) {
-                String senderName = fromBot ? known : cfg.secondaryBot;
-                BotState.pendingTpaSender = senderName;
-                BotState.pendingTpaExpireMs = System.currentTimeMillis() + 60_000L;
-                if (cfg.autoAcceptBotTpa && System.currentTimeMillis() - lastAutoAcceptMs > 4000L) {
-                    lastAutoAcceptMs = System.currentTimeMillis();
-                    mc.player.networkHandler.sendChatCommand("tpaccept");
-                    mc.player.sendMessage(Text.literal("§a[TPA] Tự động chấp nhận từ Bot §e" + senderName), false);
-                }
+            BotState.pendingTpaSender = matchedBot;
+            BotState.pendingTpaExpireMs = System.currentTimeMillis() + 60_000L;
+            if (cfg.autoAcceptBotTpa && System.currentTimeMillis() - lastAutoAcceptMs > 4000L) {
+                lastAutoAcceptMs = System.currentTimeMillis();
+                mc.player.networkHandler.sendChatCommand("tpaccept");
+                mc.player.sendMessage(Text.literal("§a[TPA] Tự động chấp nhận từ Bot §e" + matchedBot), false);
             }
         }
 
         // Parse simple fallback telemetry from bot whispers
-        if (cfg.primaryBot != null && !cfg.primaryBot.isBlank()
-                && lower.contains(cfg.primaryBot.toLowerCase(Locale.ROOT))) {
-            BotState.BotSnapshot s = BotState.get(cfg.primaryBot);
-            Matcher mh = HP_PATTERN.matcher(raw);
-            if (mh.find()) {
-                try {
-                    s.hp = Float.parseFloat(mh.group(1));
-                    s.alive = s.hp > 0f;
-                } catch (Exception ignored) {
-                }
+        BotState.BotSnapshot s = BotState.get(matchedBot);
+        Matcher mh = HP_PATTERN.matcher(raw);
+        if (mh.find()) {
+            try {
+                s.hp = Float.parseFloat(mh.group(1));
+                s.alive = s.hp > 0f;
+            } catch (Exception ignored) {
             }
-            Matcher mt = TOTEM_PATTERN.matcher(raw);
-            if (mt.find()) {
-                try {
-                    s.totemCount = Integer.parseInt(mt.group(1));
-                } catch (Exception ignored) {
-                }
+        }
+        Matcher mt = TOTEM_PATTERN.matcher(raw);
+        if (mt.find()) {
+            try {
+                s.totemCount = Integer.parseInt(mt.group(1));
+            } catch (Exception ignored) {
             }
         }
     }

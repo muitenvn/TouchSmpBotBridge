@@ -16,11 +16,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Splits shareable settings (config/touchsmp-bridge.json) from the secret API key
- * (config/touchsmp-secrets.json) so keys are never accidentally shared or committed.
+ * Splits shareable settings (config/touchsmp-bridge.json) from secret API keys
+ * (config/touchsmp-secrets.json -> apiKey + optional per-bot botKeys) so keys are never leaked.
+ * Supports unlimited Bot profiles, each with its own optional backend URL, instance tag
+ * (e.g. "render" / "aistudio"), host type, MC version, and randomUsername override.
  */
 public final class ClientConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
@@ -42,6 +45,58 @@ public final class ClientConfig {
     public static final int HUD_TOP_RIGHT = 1;
     public static final int HUD_BOTTOM_LEFT = 2;
 
+    public static final class BotProfile {
+        public String id = "";
+        public String name = "";
+        public String instance = "";          // e.g. "render", "aistudio", or ""
+        public String type = "render";        // "render" | "standard"
+        public String apiBaseUrl = "";        // empty = inherit global ClientConfig.apiBaseUrl
+        public transient String apiKey = "";  // stored ONLY in touchsmp-secrets.json -> botKeys.<id>
+        public String version = "";           // optional MC version for /bot/start (e.g. "1.20.4", "1.21.4")
+        public Boolean randomUsername = null; // null = inherit global ClientConfig.randomUsername
+        public boolean enabled = true;
+
+        public BotProfile() {
+        }
+
+        public BotProfile(String id, String name, String instance, String type, String apiBaseUrl, String version) {
+            this.id = sanitizeId(id, name);
+            this.name = name == null ? "" : name.trim();
+            this.instance = normalizeInstance(instance);
+            this.type = normalizeType(type);
+            this.apiBaseUrl = apiBaseUrl == null ? "" : apiBaseUrl.trim();
+            this.version = version == null ? "" : version.trim();
+            this.enabled = true;
+        }
+
+        public boolean hasInstance() {
+            return instance != null && !instance.isBlank();
+        }
+
+        public boolean isRender() {
+            return "render".equals(normalizeType(type));
+        }
+
+        public String instanceBadge() {
+            return hasInstance() ? ("@" + normalizeInstance(instance)) : "";
+        }
+
+        public String displayLabel() {
+            String base = (name == null || name.isBlank()) ? id : name;
+            return hasInstance() ? (base + " @" + normalizeInstance(instance)) : base;
+        }
+
+        public String hostOnly(String fallbackUrl) {
+            String u = (apiBaseUrl != null && !apiBaseUrl.isBlank()) ? apiBaseUrl.trim() : (fallbackUrl == null ? "" : fallbackUrl.trim());
+            if (u.isEmpty()) return "(empty)";
+            int scheme = u.indexOf("://");
+            if (scheme >= 0) u = u.substring(scheme + 3);
+            int slash = u.indexOf('/');
+            if (slash >= 0) u = u.substring(0, slash);
+            return u;
+        }
+    }
+
     // Connection & Backend API v2
     public String apiBaseUrl = "https://b-tver.onrender.com";
     public transient String apiKey = ""; // stored ONLY in touchsmp-secrets.json
@@ -51,6 +106,7 @@ public final class ClientConfig {
     public int pollIntervalAliveSec = 6;
     public int pollIntervalIdleSec = 20;
     public int requestTimeoutSec = 45;
+    public boolean randomUsername = true;
 
     // Endpoints (customizable without rebuilding)
     public String endpointPing = "/api/mod/ping";
@@ -72,9 +128,11 @@ public final class ClientConfig {
     public String endpointChat = "/api/mod/chat";
     public String endpointAction = "/api/mod/action";
 
-    // Bots & Squad
+    // Bots & Squad (unlimited profiles + active target ID)
+    public String activeBotId = "render-1";
     public String primaryBot = "HuyHoangVN";
-    public String secondaryBot = "";
+    public String secondaryBot = "MinhKhoiVN";
+    public List<BotProfile> bots = new ArrayList<>();
     public List<String> botSquad = new ArrayList<>();
     public boolean broadcastToSquad = false;
 
@@ -100,7 +158,7 @@ public final class ClientConfig {
     public boolean showSecondaryHud = true;
     public boolean showQuickOpenButtons = true;
 
-    // Customizable 74-command map synced with b-tver
+    // Customizable 90-command map synced with b-tver
     public Map<String, String> commandsMap = defaultCommandsMap();
 
     private static final ClientConfig INSTANCE = new ClientConfig();
@@ -120,8 +178,45 @@ public final class ClientConfig {
         return FabricLoader.getInstance().getConfigDir().resolve("touchsmp-secrets.json");
     }
 
+    public static String normalizeInstance(String raw) {
+        if (raw == null) return "";
+        return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static String normalizeType(String raw) {
+        if (raw == null) return "render";
+        String t = raw.trim().toLowerCase(Locale.ROOT);
+        if (t.equals("standard") || t.equals("normal") || t.equals("always-on")
+                || t.equals("alwayson") || t.equals("vps") || t.equals("thuong")
+                || t.equals("aistudio") || t.equals("ai-studio")) {
+            return "standard";
+        }
+        return "render";
+    }
+
+    public static String sanitizeId(String rawId, String fallbackName) {
+        String src = (rawId != null && !rawId.isBlank()) ? rawId : (fallbackName == null ? "bot" : fallbackName);
+        String slug = src.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "-");
+        slug = slug.replaceAll("^-+|-+$", "");
+        return slug.isEmpty() ? "bot" : slug;
+    }
+
+    /**
+     * Appends "@<instance>" to a shared MOD_API_KEY so one key can route across
+     * multiple backends (e.g. @render, @aistudio). Skips appending if already containing '@'.
+     */
+    public static String appendInstanceSuffix(String key, String instance) {
+        if (key == null) return "";
+        String k = key.trim();
+        if (k.isEmpty()) return "";
+        String inst = normalizeInstance(instance);
+        if (inst.isEmpty()) return k;
+        if (k.contains("@")) return k;
+        return k + "@" + inst;
+    }
+
     public boolean isVietnamese() {
-        return language == null || !language.toLowerCase().startsWith("en");
+        return language == null || !language.toLowerCase(Locale.ROOT).startsWith("en");
     }
 
     public String cmd(String key) {
@@ -134,6 +229,218 @@ public final class ClientConfig {
         return defaultCommandsMap().getOrDefault(key, "!" + key);
     }
 
+    public List<BotProfile> getBots() {
+        ensureBotDefaults();
+        return bots;
+    }
+
+    public BotProfile findProfile(String idOrName) {
+        if (idOrName == null || idOrName.isBlank()) return null;
+        String q = idOrName.trim();
+        if (bots != null) {
+            for (BotProfile p : bots) {
+                if (p != null && p.id != null && p.id.equalsIgnoreCase(q)) return p;
+            }
+            for (BotProfile p : bots) {
+                if (p != null && p.name != null && p.name.equalsIgnoreCase(q)) return p;
+            }
+        }
+        return null;
+    }
+
+    public BotProfile getProfile(String idOrName) {
+        BotProfile found = findProfile(idOrName);
+        if (found != null) return found;
+        String fallbackName = (idOrName != null && !idOrName.isBlank()) ? idOrName.trim() : primaryBot;
+        if (fallbackName == null || fallbackName.isBlank()) fallbackName = "HuyHoangVN";
+        return new BotProfile(fallbackName, fallbackName, "", "render", "", "");
+    }
+
+    public BotProfile getActiveProfile() {
+        ensureBotDefaults();
+        BotProfile p = findProfile(activeBotId);
+        if (p != null) return p;
+        p = findProfile(primaryBot);
+        if (p != null) {
+            activeBotId = p.id;
+            return p;
+        }
+        if (!bots.isEmpty()) {
+            BotProfile first = bots.get(0);
+            activeBotId = first.id;
+            primaryBot = first.name;
+            return first;
+        }
+        return getProfile(primaryBot);
+    }
+
+    public String getSecondaryBotName() {
+        BotProfile active = getActiveProfile();
+        if (secondaryBot != null && !secondaryBot.isBlank() && !secondaryBot.equalsIgnoreCase(active.name)) {
+            return secondaryBot.trim();
+        }
+        for (BotProfile p : getBots()) {
+            if (p != null && p.enabled && !p.name.equalsIgnoreCase(active.name)) {
+                return p.name;
+            }
+        }
+        return "";
+    }
+
+    public String resolveBaseUrl(BotProfile p) {
+        if (p != null && p.apiBaseUrl != null && !p.apiBaseUrl.isBlank()) {
+            String u = p.apiBaseUrl.trim();
+            if (u.startsWith("http://") || u.startsWith("https://")) {
+                return u;
+            }
+        }
+        return apiBaseUrl == null ? "" : apiBaseUrl.trim();
+    }
+
+    public String resolveEffectiveApiKey(BotProfile p) {
+        if (p != null && p.apiKey != null && !p.apiKey.isBlank()) {
+            return p.apiKey.trim();
+        }
+        String shared = apiKey == null ? "" : apiKey.trim();
+        if (shared.isEmpty()) return "";
+        return appendInstanceSuffix(shared, p != null ? p.instance : "");
+    }
+
+    public String resolveKeySourceLabel(BotProfile p) {
+        if (p != null && p.apiKey != null && !p.apiKey.isBlank()) {
+            return "botKeys." + p.id;
+        }
+        String shared = apiKey == null ? "" : apiKey.trim();
+        if (shared.isEmpty()) return "missing";
+        if (p != null && p.hasInstance()) {
+            return shared.contains("@") ? "shared (có @)" : ("shared+@" + normalizeInstance(p.instance));
+        }
+        return "shared";
+    }
+
+    public String formatBotBadge(BotProfile p) {
+        if (p == null) return primaryBot;
+        return p.displayLabel();
+    }
+
+    public BotProfile selectBot(String idOrName) {
+        ensureBotDefaults();
+        BotProfile p = findProfile(idOrName);
+        if (p == null && idOrName != null && !idOrName.isBlank()) {
+            p = addOrUpdateBot(null, idOrName.trim(), "", "", "render", "", null, null);
+        }
+        if (p != null) {
+            activeBotId = p.id;
+            primaryBot = p.name;
+            broadcastToSquad = false;
+            save();
+        }
+        return getActiveProfile();
+    }
+
+    public BotProfile cycleTargetBot(int delta) {
+        ensureBotDefaults();
+        if (bots.isEmpty()) return getActiveProfile();
+        BotProfile cur = getActiveProfile();
+        int idx = 0;
+        for (int i = 0; i < bots.size(); i++) {
+            if (bots.get(i).id.equalsIgnoreCase(cur.id)) {
+                idx = i;
+                break;
+            }
+        }
+        int next = ((idx + delta) % bots.size() + bots.size()) % bots.size();
+        return selectBot(bots.get(next).id);
+    }
+
+    public BotProfile addOrUpdateBot(String existingId, String name, String instance, String url,
+                                     String type, String version, Boolean randomUser, String customKey) {
+        ensureBotDefaults();
+        String cleanName = (name == null ? "" : name.trim());
+        if (cleanName.isEmpty()) return null;
+
+        BotProfile target = (existingId != null && !existingId.isBlank()) ? findProfile(existingId) : null;
+        if (target == null) {
+            target = findProfile(cleanName);
+        }
+        boolean created = (target == null);
+        if (created) {
+            String baseId = sanitizeId(existingId, cleanName);
+            String uniqueId = baseId;
+            int n = 2;
+            while (findProfile(uniqueId) != null) {
+                uniqueId = baseId + "-" + n++;
+            }
+            target = new BotProfile(uniqueId, cleanName, instance, type, url, version);
+            bots.add(target);
+        } else {
+            target.name = cleanName;
+            target.instance = normalizeInstance(instance);
+            target.type = normalizeType(type);
+            target.apiBaseUrl = url == null ? "" : url.trim();
+            target.version = version == null ? "" : version.trim();
+        }
+        target.randomUsername = randomUser;
+        if (customKey != null) {
+            target.apiKey = customKey.trim();
+            saveSecrets();
+        }
+        if (created || target.id.equalsIgnoreCase(activeBotId)) {
+            activeBotId = target.id;
+            primaryBot = target.name;
+        }
+        save();
+        return target;
+    }
+
+    public boolean removeBot(String idOrName) {
+        ensureBotDefaults();
+        BotProfile target = findProfile(idOrName);
+        if (target == null) return false;
+        bots.remove(target);
+        botSquad.removeIf(s -> s.equalsIgnoreCase(target.name) || s.equalsIgnoreCase(target.id));
+        if (target.id.equalsIgnoreCase(activeBotId)) {
+            if (!bots.isEmpty()) {
+                activeBotId = bots.get(0).id;
+                primaryBot = bots.get(0).name;
+            } else {
+                activeBotId = "";
+                primaryBot = "";
+            }
+        }
+        save();
+        saveSecrets();
+        return true;
+    }
+
+    public int discoverBots(List<String> names, BotProfile sourceNode) {
+        if (names == null || names.isEmpty()) return 0;
+        ensureBotDefaults();
+        int added = 0;
+        for (String raw : names) {
+            if (raw == null || raw.isBlank()) continue;
+            String bn = raw.trim();
+            if (findProfile(bn) != null) continue;
+            BotProfile p = new BotProfile(
+                    bn, bn,
+                    sourceNode != null ? sourceNode.instance : "",
+                    sourceNode != null ? sourceNode.type : "render",
+                    sourceNode != null ? sourceNode.apiBaseUrl : "",
+                    sourceNode != null ? sourceNode.version : ""
+            );
+            String uniqueId = p.id;
+            int n = 2;
+            while (findProfile(uniqueId) != null) {
+                uniqueId = p.id + "-" + n++;
+            }
+            p.id = uniqueId;
+            bots.add(p);
+            added++;
+        }
+        if (added > 0) save();
+        return added;
+    }
+
     public List<String> activeTargets() {
         List<String> list = new ArrayList<>();
         if (broadcastToSquad && !botSquad.isEmpty()) {
@@ -143,8 +450,13 @@ public final class ClientConfig {
                 }
             }
         }
-        if (list.isEmpty() && primaryBot != null && !primaryBot.isBlank()) {
-            list.add(primaryBot.trim());
+        if (list.isEmpty()) {
+            BotProfile active = getActiveProfile();
+            if (active != null && active.name != null && !active.name.isBlank()) {
+                list.add(active.name.trim());
+            } else if (primaryBot != null && !primaryBot.isBlank()) {
+                list.add(primaryBot.trim());
+            }
         }
         return list;
     }
@@ -167,16 +479,59 @@ public final class ClientConfig {
         save();
     }
 
+    public boolean isKnownBotName(String name) {
+        if (name == null || name.isBlank()) return false;
+        String n = name.trim();
+        if (findProfile(n) != null) return true;
+        if (primaryBot != null && primaryBot.equalsIgnoreCase(n)) return true;
+        if (secondaryBot != null && secondaryBot.equalsIgnoreCase(n)) return true;
+        return containsIgnoreCase(botSquad, n);
+    }
+
     public void ensureBotDefaults() {
-        if (primaryBot == null || primaryBot.isBlank()) {
-            primaryBot = "HuyHoangVN";
-        }
-        if (secondaryBot == null) {
-            secondaryBot = "";
+        if (bots == null) {
+            bots = new ArrayList<>();
         }
         if (botSquad == null) {
             botSquad = new ArrayList<>();
         }
+        if (bots.isEmpty()) {
+            String p1 = (primaryBot == null || primaryBot.isBlank()) ? "HuyHoangVN" : primaryBot.trim();
+            bots.add(new BotProfile("render-1", p1, "render", "render", "", "1.20.4"));
+            String p2 = (secondaryBot != null && !secondaryBot.isBlank()) ? secondaryBot.trim() : "MinhKhoiVN";
+            if (!p2.equalsIgnoreCase(p1)) {
+                bots.add(new BotProfile("host-2", p2, "aistudio", "standard", "", "1.21.4"));
+            }
+            for (String sq : botSquad) {
+                if (sq != null && !sq.isBlank() && findProfile(sq) == null) {
+                    bots.add(new BotProfile(sq, sq, "", "render", "", ""));
+                }
+            }
+        } else {
+            // Ensure every loaded profile has a non-empty unique id and normalized fields
+            for (BotProfile p : bots) {
+                if (p == null) continue;
+                p.id = sanitizeId(p.id, p.name);
+                p.name = (p.name == null || p.name.isBlank()) ? p.id : p.name.trim();
+                p.instance = normalizeInstance(p.instance);
+                p.type = normalizeType(p.type);
+                if (p.apiBaseUrl == null) p.apiBaseUrl = "";
+                if (p.apiKey == null) p.apiKey = "";
+                if (p.version == null) p.version = "";
+            }
+        }
+        if (primaryBot == null || primaryBot.isBlank()) {
+            primaryBot = bots.get(0).name;
+        }
+        if (secondaryBot == null) {
+            secondaryBot = "";
+        }
+        BotProfile active = findProfile(activeBotId);
+        if (active == null) active = findProfile(primaryBot);
+        if (active == null) active = bots.get(0);
+        activeBotId = active.id;
+        primaryBot = active.name;
+
         if (commandsMap == null) {
             commandsMap = new LinkedHashMap<>();
         }
@@ -204,6 +559,7 @@ public final class ClientConfig {
                 LOGGER.warn("Failed to read {}: {}", cfg, e.getMessage());
             }
         }
+        INSTANCE.ensureBotDefaults();
         Path sec = secretsFile();
         if (Files.exists(sec)) {
             try {
@@ -212,12 +568,22 @@ public final class ClientConfig {
                 if (obj.has("apiKey") && obj.get("apiKey").isJsonPrimitive()) {
                     INSTANCE.apiKey = obj.get("apiKey").getAsString().trim();
                 }
+                if (obj.has("botKeys") && obj.get("botKeys").isJsonObject()) {
+                    JsonObject bk = obj.getAsJsonObject("botKeys");
+                    for (String k : bk.keySet()) {
+                        if (bk.get(k).isJsonPrimitive()) {
+                            BotProfile bp = INSTANCE.findProfile(k);
+                            if (bp != null) {
+                                bp.apiKey = bk.get(k).getAsString().trim();
+                            }
+                        }
+                    }
+                }
             } catch (Exception e) {
                 LOGGER.warn("Failed to read {}: {}", sec, e.getMessage());
             }
         }
         INSTANCE.ensureBotDefaults();
-        // Ensure files exist on first run for easy editing
         if (!Files.exists(cfg)) {
             save();
         }
@@ -242,8 +608,13 @@ public final class ClientConfig {
             Path sec = secretsFile();
             Files.createDirectories(sec.getParent());
             JsonObject obj = new JsonObject();
-            obj.addProperty("_note", "Keep this file private. Do NOT share or commit your MOD_API_KEY.");
+            obj.addProperty("_note", "Keep this file private. Leave botKeys.<id> empty to share apiKey with auto @<instance> suffix.");
             obj.addProperty("apiKey", INSTANCE.apiKey == null ? "" : INSTANCE.apiKey.trim());
+            JsonObject bk = new JsonObject();
+            for (BotProfile p : INSTANCE.getBots()) {
+                bk.addProperty(p.id, p.apiKey == null ? "" : p.apiKey.trim());
+            }
+            obj.add("botKeys", bk);
             Files.writeString(sec, GSON.toJson(obj), StandardCharsets.UTF_8);
         } catch (IOException e) {
             LOGGER.warn("Failed to save secrets: {}", e.getMessage());
@@ -258,6 +629,7 @@ public final class ClientConfig {
         pollIntervalAliveSec = num(obj, "pollIntervalAliveSec", pollIntervalAliveSec);
         pollIntervalIdleSec = num(obj, "pollIntervalIdleSec", pollIntervalIdleSec);
         requestTimeoutSec = num(obj, "requestTimeoutSec", requestTimeoutSec);
+        randomUsername = bool(obj, "randomUsername", randomUsername);
 
         endpointPing = str(obj, "endpointPing", endpointPing);
         endpointHandshake = str(obj, "endpointHandshake", endpointHandshake);
@@ -278,8 +650,37 @@ public final class ClientConfig {
         endpointChat = str(obj, "endpointChat", endpointChat);
         endpointAction = str(obj, "endpointAction", endpointAction);
 
+        activeBotId = str(obj, "activeBotId", activeBotId);
         primaryBot = str(obj, "primaryBot", primaryBot);
         secondaryBot = str(obj, "secondaryBot", secondaryBot);
+
+        if (obj.has("bots") && obj.get("bots").isJsonArray()) {
+            List<BotProfile> loaded = new ArrayList<>();
+            for (JsonElement el : obj.getAsJsonArray("bots")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject bo = el.getAsJsonObject();
+                String bName = str(bo, "name", "");
+                String bId = str(bo, "id", bName);
+                if (bName.isBlank() && bId.isBlank()) continue;
+                BotProfile bp = new BotProfile(
+                        bId,
+                        bName.isBlank() ? bId : bName,
+                        str(bo, "instance", ""),
+                        str(bo, "type", "render"),
+                        str(bo, "apiBaseUrl", ""),
+                        str(bo, "version", "")
+                );
+                if (bo.has("randomUsername") && bo.get("randomUsername").isJsonPrimitive()) {
+                    bp.randomUsername = bo.get("randomUsername").getAsBoolean();
+                }
+                bp.enabled = bool(bo, "enabled", true);
+                loaded.add(bp);
+            }
+            if (!loaded.isEmpty()) {
+                bots = loaded;
+            }
+        }
+
         if (obj.has("botSquad") && obj.get("botSquad").isJsonArray()) {
             List<String> loaded = new ArrayList<>();
             for (JsonElement el : obj.getAsJsonArray("botSquad")) {
