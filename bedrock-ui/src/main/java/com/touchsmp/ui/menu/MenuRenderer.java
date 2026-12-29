@@ -13,7 +13,9 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.geysermc.cumulus.form.SimpleForm;
+import org.geysermc.cumulus.response.result.InvalidFormResponseResult;
 import org.geysermc.cumulus.util.FormImage;
 import org.geysermc.floodgate.api.FloodgateApi;
 
@@ -28,12 +30,14 @@ import java.util.List;
  * - Java Edition: Classic Chest GUI (never forces Bedrock Forms on Java).
  */
 public class MenuRenderer implements Listener {
+    private final JavaPlugin plugin;
     private final PluginConfig config;
     private final LangManager lang;
     private final ActionExecutor executor;
     private final boolean floodgateEnabled;
 
-    public MenuRenderer(PluginConfig config, LangManager lang, ActionExecutor executor, boolean floodgateEnabled) {
+    public MenuRenderer(JavaPlugin plugin, PluginConfig config, LangManager lang, ActionExecutor executor, boolean floodgateEnabled) {
+        this.plugin = plugin;
         this.config = config;
         this.lang = lang;
         this.executor = executor;
@@ -116,19 +120,58 @@ public class MenuRenderer implements Listener {
             }
         }
 
+        if (config.isDebugClicks()) {
+            StringBuilder mapInfo = new StringBuilder();
+            for (int i = 0; i < sentButtons.size(); i++) {
+                if (i > 0) mapInfo.append(", ");
+                MenuButton b = sentButtons.get(i);
+                mapInfo.append(i).append('=').append(b != null ? b.id() : "EMPTY");
+            }
+            plugin.getLogger().info("[DEBUG] Sending SimpleForm player=" + player.getName()
+                    + " menu=" + menu.id() + " variant=" + variantKey
+                    + " buttons=" + sentButtons.size() + " [" + mapInfo + "]");
+        }
+
         form.validResultHandler(response -> {
             int idx = response.clickedButtonId();
             if (idx >= 0 && idx < sentButtons.size()) {
                 MenuButton clicked = sentButtons.get(idx);
-                if (clicked != null) {
-                    executor.execute(player, menu, clicked);
+                if (config.isDebugClicks()) {
+                    String btnText = response.clickedButton() != null && response.clickedButton().text() != null
+                            ? response.clickedButton().text().replace("\n", " | ")
+                            : "";
+                    plugin.getLogger().info("[DEBUG] SimpleForm VALID player=" + player.getName()
+                            + " menu=" + menu.id() + " clickedButtonId=" + idx
+                            + "/" + sentButtons.size()
+                            + " btn=" + (clicked != null ? clicked.id() : "NULL")
+                            + " text='" + btnText + "'");
                 }
+                if (clicked != null) {
+                    executor.execute(player, menu, clicked, true);
+                }
+            } else {
+                plugin.getLogger().warning("[DEBUG] SimpleForm OUT-OF-RANGE player=" + player.getName()
+                        + " menu=" + menu.id() + " clickedButtonId=" + idx
+                        + " size=" + sentButtons.size());
+            }
+        });
+
+        form.closedOrInvalidResultHandler(result -> {
+            if (result instanceof InvalidFormResponseResult<?> invalid) {
+                plugin.getLogger().warning("[DEBUG] SimpleForm INVALID player=" + player.getName()
+                        + " menu=" + menu.id()
+                        + " componentIndex=" + invalid.componentIndex()
+                        + " error='" + invalid.errorMessage() + "'");
+            } else if (config.isDebugClicks()) {
+                plugin.getLogger().info("[DEBUG] SimpleForm " + result.responseType()
+                        + " player=" + player.getName() + " menu=" + menu.id());
             }
         });
 
         try {
             FloodgateApi.getInstance().sendForm(player.getUniqueId(), form.build());
         } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to send Bedrock form for menu=" + menu.id() + ": " + t.getMessage());
             // Ultra-safe fallback: never leave player stuck
             openJavaChest(player, menu);
         }
@@ -201,7 +244,7 @@ public class MenuRenderer implements Listener {
         }
         MenuButton btn = holder.getButton(event.getSlot());
         if (btn != null) {
-            executor.execute(player, holder.getMenu(), btn);
+            executor.execute(player, holder.getMenu(), btn, false);
         }
     }
 }

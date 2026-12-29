@@ -101,9 +101,9 @@ public class BedrockPackGenerator {
         if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
         }
-        // Guarantee v1.0.3+ when upgrading from older v1.0.1/v1.0.2 cached packs
-        if (pluginUpgraded && patch < 3) {
-            patch = 3;
+        // Guarantee v1.0.4+ when upgrading from older v1.0.1/v1.0.2/v1.0.3 cached packs
+        if (pluginUpgraded && patch < 4) {
+            patch = 4;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
@@ -361,20 +361,11 @@ public class BedrockPackGenerator {
             innerControls.add(named("sub_gap", spacerPanel("100%", 4)));
         }
 
-        // Rows container bound to collection "form_buttons"
+        // Vertical stack of rows (each row_stack owns its own direct form_buttons collection scope)
         JsonObject rowsStack = new JsonObject();
         rowsStack.addProperty("type", "stack_panel");
         rowsStack.addProperty("orientation", "vertical");
         rowsStack.add("size", mixedArr("100%", "100%c"));
-        rowsStack.addProperty("collection_name", "form_buttons");
-        if (!options.isStaticBind()) {
-            JsonArray rcb = new JsonArray();
-            JsonObject lenBind = new JsonObject();
-            lenBind.addProperty("binding_name", "#form_button_contents");
-            lenBind.addProperty("binding_name_override", "#collection_length");
-            rcb.add(lenBind);
-            rowsStack.add("bindings", rcb);
-        }
 
         JsonArray rowControls = new JsonArray();
         Map<String, Integer> btnIndexMap = new HashMap<>();
@@ -478,6 +469,14 @@ public class BedrockPackGenerator {
         hStack.addProperty("anchor_to", anchor);
         hStack.add("offset", arr(row.offsetX(), row.offsetY()));
         hStack.add("size", mixedArr("100%c", maxH));
+        // Direct parent of cell_r_c (collection_index: N) owns form_buttons scope + length binding
+        hStack.addProperty("collection_name", "form_buttons");
+        JsonArray rsb = new JsonArray();
+        JsonObject lenBind = new JsonObject();
+        lenBind.addProperty("binding_name", "#form_button_contents");
+        lenBind.addProperty("binding_name_override", "#collection_length");
+        rsb.add(lenBind);
+        hStack.add("bindings", rsb);
 
         JsonArray hControls = new JsonArray();
         for (int i = 0; i < cells.size(); i++) {
@@ -523,7 +522,7 @@ public class BedrockPackGenerator {
     private JsonObject buildButtonCell(MenuCell cell, MenuButton menuBtn, int collectionIndex, int widthPx) {
         boolean staticBind = options.isStaticBind();
 
-        // Outer wrapper pins exact slot size and carries collection_index
+        // Outer wrapper is a DIRECT child of row_stack (collection_name: "form_buttons")
         JsonObject holder = new JsonObject();
         holder.addProperty("type", "panel");
         holder.add("size", arr(widthPx, cell.height()));
@@ -531,8 +530,10 @@ public class BedrockPackGenerator {
         holder.addProperty("anchor_to", "center");
         holder.addProperty("collection_index", collectionIndex);
 
+        // Inherit @common.button (same base as Mojang server_form buttons & close button)
         JsonObject btn = new JsonObject();
         btn.addProperty("type", "button");
+        btn.addProperty("$pressed_button_name", "button.form_button_click");
         btn.add("size", arr(widthPx, cell.height()));
         btn.add("offset", arr(cell.offsetX(), cell.offsetY()));
         btn.addProperty("layer", 4);
@@ -540,6 +541,9 @@ public class BedrockPackGenerator {
         btn.addProperty("focus_enabled", true);
         btn.addProperty("focus_magnet_enabled", true);
         btn.addProperty("focus_wrap_enabled", true);
+        btn.addProperty("sound_name", "random.click");
+        btn.addProperty("sound_volume", 1.0);
+        btn.addProperty("sound_pitch", 1.0);
         if (collectionIndex == 0) {
             btn.addProperty("default_focus_precedence", 1);
         }
@@ -554,7 +558,7 @@ public class BedrockPackGenerator {
         maps.add(buttonMapping("button.menu_ok", "button.form_button_click", "focused"));
         btn.add("button_mappings", maps);
 
-        // Always keep collection_details so click sends exact index (0..N) to Floodgate/Geyser
+        // Always keep collection_details so button.form_button_click sends exact #collection_index to Floodgate/Geyser
         JsonArray bindings = new JsonArray();
         JsonObject colDetails = new JsonObject();
         colDetails.addProperty("binding_type", "collection_details");
@@ -586,7 +590,7 @@ public class BedrockPackGenerator {
         btn.add("controls", btnControls);
 
         JsonArray hc = new JsonArray();
-        hc.add(named("btn", btn));
+        hc.add(named("btn@common.button", btn));
         holder.add("controls", hc);
         return holder;
     }

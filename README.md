@@ -5,7 +5,7 @@ Repo tổng hợp **3 sản phẩm độc lập**, tách biệt rõ thư mục, 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
 | **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.4.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
-| **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.2`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
+| **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.3`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
 | **3** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java 1.21.4 (PC / PojavLauncher) | `client-v*` *(dự kiến sau)* | `TouchSmpBotBridge-Client-Fabric-<ver>.jar` | *(thêm sau)* |
 
 ---
@@ -18,9 +18,9 @@ Repo tổng hợp **3 sản phẩm độc lập**, tách biệt rõ thư mục, 
 - **Zero-Loss Config Auto-Migration:** tự sao lưu file cũ vào `backups/` và chèn key mới còn thiếu — **không bao giờ ghi đè** `secrets.yml`, `data.yml` hay kit/farm đã sửa.
 - **Server Auto-Updater an toàn (Repo Public):** chỉ lọc tag **`server-v*`** và **`TouchSmpBotBridge-Server-*.jar`**, kiểm SHA-256 + `plugin.yml`, tải sẵn vào `plugins/update/` và chờ lần restart sau (`/bot update [check|download|status]`).
 
-## 2. Bản làm UI ngang/lưới cho Bedrock trên Server (`ui-v1.0.2` / pack `v1.0.3`)
+## 2. Bản làm UI ngang/lưới cho Bedrock trên Server (`ui-v1.0.3` / pack `v1.0.4`)
 - Chi tiết đầy đủ: [bedrock-ui/README.md](bedrock-ui/README.md).
-- **KHÔNG dùng NegiLib** — tự xuất `.mcpack` chuẩn `format_version: 2` (`ui/server_form.json` + texture 9-slice siêu nhẹ `14 KB`, mặc định `pack.bind-mode: "static"` với panel pixel phẳng tương thích Bedrock 1.26.71).
+- **KHÔNG dùng NegiLib** — tự xuất `.mcpack` chuẩn `format_version: 2` (`ui/server_form.json` + texture 9-slice siêu nhẹ `16 KB`, mặc định `pack.bind-mode: "static"` với panel pixel phẳng & `row_stack` `form_buttons` tương thích Bedrock 1.26.71).
 - **Java Edition** giữ nguyên Chest GUI truyền thống; **Bedrock (MCPE)** chuyển `SimpleForm` có cờ ẩn sang lưới/ngang/xen kẽ tùy biến hoàn toàn bằng YAML (`menus/*.yml`).
 - Menu mẫu **`menu_nhanh.yml`**: người thường (8 nút) thấy **`2 - 4 - 2`**, có quyền `touchsmp.bot` (9 nút) thấy **`2 - 4 - 3`** (hiện thêm nút `/bot`).
 - Lệnh nóng: `/tsui reload`, `/tsui pack`, `/tsui open <menu> [player]`, `/tsui list`.

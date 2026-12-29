@@ -33,6 +33,14 @@ public class PluginConfig {
         return raw().getString("default-platform", "both").trim().toLowerCase(Locale.ROOT);
     }
 
+    public boolean isDebugClicks() {
+        return raw().getBoolean("debug-clicks", true);
+    }
+
+    public long getActionDelayTicks() {
+        return Math.max(0L, Math.min(40L, raw().getLong("action-delay-ticks", 2L)));
+    }
+
     public String getPackName() {
         return raw().getString("pack.name", "TouchSmpBedrockUI");
     }

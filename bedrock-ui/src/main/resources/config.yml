@@ -9,6 +9,13 @@ language: "vi"
 # Giao dien mac dinh neu file menu khong khai bao platform
 default-platform: "both"
 
+# Bat log debug khi nguoi choi bam nut tren form Bedrock (in clickedButtonId / closed / invalid / ket qua lenh)
+# Sau khi xac nhan chay on dinh, co the doi ve false
+debug-clicks: true
+
+# So tick tre (runTaskLater) truoc khi chay lenh sau khi bam nut form Bedrock (tranh nuot form moi nhu /bot, /homes)
+action-delay-ticks: 2
+
 pack:
   # Ten & mo ta hien thi trong danh sach Resource Pack cua Bedrock
   name: "TouchSmpBedrockUI"

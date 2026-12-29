@@ -39,8 +39,8 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
         this.langManager = new LangManager(this, pluginConfig);
         this.floodgateEnabled = Bukkit.getPluginManager().isPluginEnabled("floodgate");
 
-        this.actionExecutor = new ActionExecutor(this, langManager, this::openMenuById);
-        this.menuRenderer = new MenuRenderer(pluginConfig, langManager, actionExecutor, floodgateEnabled);
+        this.actionExecutor = new ActionExecutor(this, pluginConfig, langManager, this::openMenuById);
+        this.menuRenderer = new MenuRenderer(this, pluginConfig, langManager, actionExecutor, floodgateEnabled);
         this.menuManager = new MenuManager(this, pluginConfig, langManager, menuRenderer::open);
         this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
         this.geyserBridge = new GeyserPackBridge(this, pluginConfig, langManager);
