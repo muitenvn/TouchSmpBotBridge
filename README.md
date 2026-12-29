@@ -4,14 +4,16 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
-| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.8.1`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
+| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.9.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
 | **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.5`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
 | **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper/Spigot 1.21.4 *(cài 1 lần dùng mãi mãi)* | `updater-v*` *(hiện tại: `updater-v1.0.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
-| **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.5`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
+| **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.6`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
 
 ---
 
-## 1. Bot Controller Server Plugin (`server-v4.8.1`)
+## 1. Bot Controller Server Plugin (`server-v4.9.0`)
+- **Đồng bộ 100% Kit & Form Bedrock (`v4.9.0`):** `kits.yml` (`config-version: 3`) đủ toàn bộ món (`crossbow`, `trident`, `shears`, `powder_snow_bucket`, `oak_log`, `torch`, `netherite_shovel`, `obsidian:64`, `respawn_anchor:64`, `glowstone:64`), hỗ trợ cấp thẳng (`direct`) / thả đồ (`drop`) + `!macdo`, toàn bộ Kit hiện trên Form 1 chạm kèm icon gốc Bedrock + Custom Give.
+- **Đồng bộ lệnh động & song song `botName`/`bot_name` (`v4.9.0`):** thêm `/bot synccmds` gọi bất đồng bộ `GET /api/mod/commands` (fallback êm về `config.yml` khi 404/offline), gửi đồng thời `botName` + `bot_name` + `?bot=`.
 - **Chỉ định đích `--bot <tên>` nghiêm ngặt (`v4.8.1`):** hỗ trợ `--bot <tên>`, `bot=<tên>` hoặc tên bot ở cuối cho `kit`, `give`, `tp`, `here`, `inv`, `cmd` (và `chat`). Không fallback âm thầm sang `HuyHoangVN` khi bot đích offline hoặc không khớp node; tự gửi `!macdo` tới đúng node của bot nhận Kit.
 - **Tách luồng 2 backend chỉ với 1 `MOD_API_KEY`:** `nodes.<id>.instance` (`render` / `aistudio`), tự gắn header `X-Bot-Instance: <instance>` trên mọi request HTTP và tự nối hậu tố `@<instance>` vào key dùng chung khi `node-keys.<node>` để trống.
 - **Giữ `random-username: true` không trùng tên:** hỗ trợ `random-username` & `custom-username` riêng từng node (`render-1: HuyHoangVN`, `host-2: MinhKhoiVN`), gửi kèm `exclude_usernames` (người chơi & bot online trên Paper).
@@ -30,10 +32,11 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 - Tự cập nhật `TouchSmpBotBridge`, `TouchSmpBedrockUI` + đồng bộ `.mcpack` sang `plugins/Geyser-Spigot/packs/`, và dễ thêm plugin mới trong `config.yml` → `targets:`.
 - Lệnh: `/tsupdate [check|download|status|apply|reload]`.
 
-## 4. Java Client Mod (`client-v1.0.5` — Fabric `1.20.4` + `1.21.4`)
+## 4. Java Client Mod (`client-v1.0.6` — Fabric `1.20.4` + `1.21.4`)
 - Chi tiết: [client-fabric/README.md](client-fabric/README.md).
-- Dual-target: `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.5.jar` (Java 17) & `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.5.jar` (Java 21).
-- **Chọn Bot đích không giới hạn** (`Bot → Chọn Bot`, footer `⇄ <Bot> @instance`, `/botui bot <tên>`, `/botui next`, `/botui bots`, nút `⇄ Đổi Bot` trên Vòng tròn), **luôn truyền `--bot <activeBot>`** khi gọi `/bot kit|here|tp|inv` sang Server Plugin, **tách luồng 1 `MOD_API_KEY`** (`@render` / `@aistudio` + `X-Bot-Instance` + `botName`/`botId`), **phân nhóm batch theo backend**, `exclude_usernames`, chặn retry HTTP `409`.
+- Dual-target: `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.6.jar` (Java 17) & `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.6.jar` (Java 21).
+- **Đồng bộ Kit 100% + an toàn Mixin/PojavLauncher (`v1.0.6`):** `KitCatalog` khớp hoàn toàn với `kits.yml`, nút mở nhanh 4 hướng không đè ô đồ/công thức trên màn hình điện thoại (`ScreenButtonInjector`), `CameraMixin` & `touchsmpbridge.mixins.json` dùng `defaultRequire: 0` + kiểm tra null an toàn, `/botui synccmds` gọi `GET /api/mod/commands` (fallback êm), gửi song song `botName` + `bot_name`.
+- **Chọn Bot đích không giới hạn** (`Bot → Chọn Bot`, footer `⇄ <Bot> @instance`, `/botui bot <tên>`, `/botui next`, `/botui bots`, nút `⇄ Đổi Bot` trên Vòng tròn), **luôn truyền `--bot <activeBot>`** khi gọi `/bot kit|here|tp|inv` sang Server Plugin, **tách luồng 1 `MOD_API_KEY`** (`@render` / `@aistudio` + `X-Bot-Instance` + `botName`/`bot_name`/`botId`), **phân nhóm batch theo backend**, `exclude_usernames`, chặn retry HTTP `409`.
 
 ## Build trên Termux + `proot-distro` Ubuntu
 

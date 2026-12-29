@@ -28,7 +28,7 @@ import java.util.Locale;
 public class BotCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = Arrays.asList(
             "quick", "nodes", "health", "pos", "players", "invapi", "near", "waypoint",
-            "kit", "give", "item", "hud", "ping", "status",
+            "kit", "give", "item", "hud", "ping", "status", "synccmds",
             "tp", "here", "inv", "switch", "cmd", "chat",
             "allow", "block", "unblock", "unbind", "list", "reload"
     );
@@ -151,6 +151,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             case "item", "remote" -> remoteItem.giveRemoteItem(player);
             case "hud" -> hud.toggle(player);
             case "ping" -> api.handshake(player, null);
+            case "synccmds", "synccommands" -> api.syncCommandsFromBackend(player, config.getActiveNode());
             case "status" -> {
                 com.touchsmp.bridge.api.BotNode node = config.getActiveNode();
                 player.sendMessage(actions.getStatusSummary(player)
@@ -329,12 +330,17 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                     + " | BotRuntime=" + api.getCachedState().runtimeStatus);
             return true;
         }
+        if (args.length >= 1 && (args[0].equalsIgnoreCase("synccmds") || args[0].equalsIgnoreCase("synccommands"))) {
+            api.syncCommandsFromBackend(null, config.getActiveNode());
+            sender.sendMessage("[Bot] Syncing commands from GET /api/mod/commands (" + config.getActiveNode().getId() + ")...");
+            return true;
+        }
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
             plugin.reloadAll();
             sender.sendMessage("[Bot] Reloaded config.yml, kits.yml, secrets.yml & lang/" + lang.getActiveLang() + ".yml!");
             return true;
         }
-        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | nodes | list | status | reload");
+        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | nodes | synccmds | list | status | reload");
         return true;
     }
 

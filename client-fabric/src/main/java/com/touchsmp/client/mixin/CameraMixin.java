@@ -22,13 +22,16 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setRotation(float yaw, float pitch);
 
-    @Inject(method = "update", at = @At("TAIL"))
+    @Inject(method = "update", at = @At("TAIL"), require = 0)
     private void touchsmp$applyDuelCamera(BlockView area, Entity focusedEntity, boolean thirdPerson,
                                           boolean inverseView, float tickDelta, CallbackInfo ci) {
-        if (!DuelCameraController.active) {
+        if (!DuelCameraController.active || focusedEntity == null) {
             return;
         }
         MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null) {
+            return;
+        }
         DuelCameraController.onRenderFrame(client);
         if (!DuelCameraController.hasPose()) {
             return;

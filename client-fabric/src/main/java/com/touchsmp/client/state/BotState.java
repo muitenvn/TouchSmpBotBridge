@@ -85,6 +85,8 @@ public final class BotState {
     public static volatile String lastStatusMessage = "";
     public static volatile List<String> knownOnlineBots = new ArrayList<>();
     public static volatile List<String> knownOwners = new ArrayList<>();
+    public static volatile List<String> knownBackendCommands = new ArrayList<>();
+    public static volatile long lastCommandsSyncMs = 0L;
 
     public static volatile String pendingTpaSender = "";
     public static volatile long pendingTpaExpireMs = 0L;

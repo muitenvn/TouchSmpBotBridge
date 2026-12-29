@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge Server Plugin v4.4.0 - Kits & Custom Give Config
+# TouchSmpBotBridge Server Plugin v4.9.0 - Kits & Custom Give Config
 # Chinh sua xong go /bot reload trong game de ap dung ngay!
 # Dinh dang dong vat pham:
 #   "MATERIAL:SO_LUONG"
@@ -9,7 +9,7 @@
 # Auto-migration CHI bo sung khoa settings.* con thieu, KHONG ghi de kit ban da sua.
 # =========================================================
 
-config-version: 2
+config-version: 3
 
 settings:
   # Che do trao do mac dinh:
@@ -136,7 +136,7 @@ kits:
 
   mining:
     label: "&6&lKit Đào Mỏ"
-    description: "&fCúp • Rìu • Xẻng • Shield • 64 Gỗ/Cuội • 64 Đuốc • Nước • 16 Pearl • Cà rốt"
+    description: "&fCúp • Rìu • Xẻng • Kéo • Shield • 64 Gỗ/Cuội • 64 Đuốc • Nước/Tuyết • 16 Pearl • Cà rốt"
     icon: "textures/items/diamond_pickaxe.png"
     material: "NETHERITE_PICKAXE"
     clear-first: false
@@ -145,11 +145,13 @@ kits:
       - "NETHERITE_PICKAXE:1:EFFICIENCY=5,UNBREAKING=3,FORTUNE=3,MENDING=1"
       - "NETHERITE_AXE:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
       - "NETHERITE_SHOVEL:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "SHEARS:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
       - "SHIELD:1:UNBREAKING=3,MENDING=1"
       - "OAK_LOG:64"
       - "COBBLESTONE:64"
       - "TORCH:64"
       - "WATER_BUCKET:1"
+      - "POWDER_SNOW_BUCKET:1"
       - "ENDER_PEARL:16"
       - "GOLDEN_CARROT:64"
 
@@ -187,7 +189,7 @@ kits:
 
   combat:
     label: "&d&lNhóm Combat"
-    description: "&f64 Obs • 64 Crystal • 64 Glowstone • 64 Wind Charge • 64 Pháo • 16 Pearl • 32 Tơ"
+    description: "&f64 Obs • 64 Anchor • 64 Crystal • 64 Glowstone • 64 Wind Charge • 64 Pháo • 16 Pearl • 32 Tơ"
     icon: "textures/items/end_crystal.png"
     material: "END_CRYSTAL"
     clear-first: false
@@ -204,7 +206,7 @@ kits:
 
   mlg:
     label: "&3&lNhóm MLG"
-    description: "&fWater Bucket • Powder Snow Bucket • 64 Đá • Cúp Netherite • Shears"
+    description: "&fNước • Tuyết bột • 64 Đá • 64 Gỗ • 64 Đuốc • Cúp • Xẻng • Kéo"
     icon: "textures/items/bucket_water.png"
     material: "WATER_BUCKET"
     clear-first: false
@@ -213,7 +215,10 @@ kits:
       - "WATER_BUCKET:1"
       - "POWDER_SNOW_BUCKET:1"
       - "COBBLESTONE:64"
+      - "OAK_LOG:64"
+      - "TORCH:64"
       - "NETHERITE_PICKAXE:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
+      - "NETHERITE_SHOVEL:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
       - "SHEARS:1:EFFICIENCY=5,UNBREAKING=3,MENDING=1"
 
   food:

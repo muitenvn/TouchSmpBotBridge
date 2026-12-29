@@ -150,6 +150,7 @@ public final class BotApiClient {
                 ? targetName.trim()
                 : (profile != null ? profile.name : ClientConfig.get().primaryBot);
         body.addProperty("botName", name);
+        body.addProperty("bot_name", name);
         if (profile != null && profile.id != null && !profile.id.isBlank()) {
             body.addProperty("botId", profile.id);
         }
@@ -418,6 +419,7 @@ public final class BotApiClient {
                     if (j == i) firstBot = pair[0];
                     JsonObject item = new JsonObject();
                     item.addProperty("botName", pair[0]);
+                    item.addProperty("bot_name", pair[0]);
                     item.addProperty("botId", pair[2]);
                     if (bp.hasInstance()) item.addProperty("instance", bp.instance);
                     item.addProperty("command", pair[1]);
@@ -473,6 +475,109 @@ public final class BotApiClient {
         applyAuth(b, bp, true);
         HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, true, start, false));
+    }
+
+    /**
+     * Dynamically fetches command definitions from GET /api/mod/commands.
+     * Falls back gracefully to ClientConfig.commandsMap on HTTP 404 or network error.
+     */
+    public static void syncCommandsFromBackend(MinecraftClient mc, ClientConfig.BotProfile profile, boolean notify) {
+        ClientConfig cfg = ClientConfig.get();
+        ClientConfig.BotProfile bp = profile != null ? profile : cfg.getActiveProfile();
+        String enc = URLEncoder.encode(bp.name, StandardCharsets.UTF_8);
+        URI uri = resolveUri(bp, cfg.endpointCommands + "?bot=" + enc);
+        if (uri == null) {
+            if (notify) notify(mc, "§c[API] URL không hợp lệ!");
+            return;
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+        applyAuth(b, bp, false);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> {
+                    int fallbackCount = cfg.commandsMap != null ? cfg.commandsMap.size() : ClientConfig.defaultCommandsMap().size();
+                    if (err != null) {
+                        if (notify) notify(mc, "§e[Sync Lệnh] Backend chưa phản hồi, dùng fallback §f" + fallbackCount + " §elệnh từ config.");
+                        return;
+                    }
+                    int code = resp.statusCode();
+                    if (code == 404 || code == 501) {
+                        if (notify) notify(mc, "§e[Sync Lệnh] Backend chưa bật " + cfg.endpointCommands + " — dùng fallback §f" + fallbackCount + " §elệnh config.");
+                        return;
+                    }
+                    if (code == 409) {
+                        String reason = extractErrorReason(resp.body());
+                        BotState.BotSnapshot s = BotState.get(bp.name);
+                        s.instanceMismatch = true;
+                        s.instanceMismatchReason = reason;
+                        BotState.connectionState = BotState.CONN_MISMATCH;
+                        if (notify) notify(mc, "§c[API 409] Sai luồng ở §e" + bp.displayLabel() + "§c: §f" + reason);
+                        return;
+                    }
+                    if (code < 200 || code >= 300) {
+                        if (notify) notify(mc, "§e[Sync Lệnh] HTTP " + code + " — dùng fallback §f" + fallbackCount + " §elệnh config.");
+                        return;
+                    }
+                    List<String> synced = parseCommandsList(resp.body());
+                    if (!synced.isEmpty()) {
+                        BotState.knownBackendCommands = synced;
+                        BotState.lastCommandsSyncMs = System.currentTimeMillis();
+                        if (notify) {
+                            notify(mc, "§a[Sync Lệnh] Đã đồng bộ §f" + synced.size() + " §alệnh động từ §e" + bp.displayLabel() + "§a!");
+                        }
+                    } else if (notify) {
+                        notify(mc, "§e[Sync Lệnh] Phản hồi rỗng — giữ fallback §f" + fallbackCount + " §elệnh config.");
+                    }
+                });
+    }
+
+    private static List<String> parseCommandsList(String raw) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) return out;
+        try {
+            JsonElement rootEl = JsonParser.parseString(raw.trim());
+            collectCommandNames(rootEl, seen);
+            out.addAll(seen);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private static void collectCommandNames(JsonElement el, java.util.Set<String> seen) {
+        if (el == null || el.isJsonNull()) return;
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+            String s = el.getAsString().trim();
+            if (!s.isEmpty() && s.length() <= 48) {
+                seen.add(s.startsWith("!") ? s : ("!" + s));
+            }
+            return;
+        }
+        if (el.isJsonArray()) {
+            for (JsonElement item : el.getAsJsonArray()) {
+                collectCommandNames(item, seen);
+            }
+            return;
+        }
+        if (el.isJsonObject()) {
+            JsonObject o = el.getAsJsonObject();
+            String direct = firstString(o, "command", "name", "cmd", "trigger");
+            if (!direct.isEmpty() && direct.length() <= 48) {
+                seen.add(direct.startsWith("!") ? direct : ("!" + direct));
+            }
+            if (o.has("commands")) collectCommandNames(o.get("commands"), seen);
+            if (o.has("groups")) {
+                JsonElement grp = o.get("groups");
+                if (grp.isJsonArray()) {
+                    collectCommandNames(grp, seen);
+                } else if (grp.isJsonObject()) {
+                    for (java.util.Map.Entry<String, JsonElement> e : grp.getAsJsonObject().entrySet()) {
+                        collectCommandNames(e.getValue(), seen);
+                    }
+                }
+            }
+            if (o.has("items")) collectCommandNames(o.get("items"), seen);
+            if (o.has("list")) collectCommandNames(o.get("list"), seen);
+        }
     }
 
     // ---- Extended API v2.2 Endpoints (inventory, players, pos, health, chat, action) ----

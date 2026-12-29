@@ -8,7 +8,7 @@
     "HandledScreenAccessor"
   ],
   "injectors": {
-    "defaultRequire": 1
+    "defaultRequire": 0
   },
   "refmap": "touchsmpbridge-${mc_version}-refmap.json"
 }

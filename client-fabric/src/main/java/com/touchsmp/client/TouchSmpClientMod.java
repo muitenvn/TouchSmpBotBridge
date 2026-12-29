@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.5";
+    public static final String MOD_VERSION = "1.0.6";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -141,6 +141,11 @@ public class TouchSmpClientMod implements ClientModInitializer {
                     BotApiClient.restartLiveStream(mc);
                     ctx.getSource().sendFeedback(Text.literal("§a[TouchSMP] Đã chuyển Bot đích: §f"
                             + bp.displayLabel() + " §7(key=" + cfg.resolveKeySourceLabel(bp) + ")"));
+                    return 1;
+                }))
+                .then(ClientCommandManager.literal("synccmds").executes(ctx -> {
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    BotApiClient.syncCommandsFromBackend(mc, ClientConfig.get().getActiveProfile(), true);
                     return 1;
                 }))
                 .then(ClientCommandManager.literal("bots").executes(ctx -> {

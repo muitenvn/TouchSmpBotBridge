@@ -1,15 +1,15 @@
 name: TouchSmpBotBridge
-version: 4.8.1
+version: 4.9.0
 main: com.touchsmp.bridge.TouchSmpBotPlugin
 api-version: '1.20'
 author: TouchSMP
-description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (Multi-Backend instance routing, single-key @instance, exclude_usernames, strict --bot targeting, 90 Bot commands, 18 /api/mod endpoints, kits.yml, zero-loss migration).
+description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (Multi-Backend @instance routing, strict --bot targeting, dual botName/bot_name, dynamic GET /api/mod/commands sync, full 100% Kit parity, kits.yml, zero-loss migration).
 softdepend:
   - floodgate
 commands:
   bot:
     description: Open TouchSMP Bot control menu or run whitelisted subcommands
-    usage: /bot [quick|nodes|health|pos|players|invapi|near|waypoint|kit <id> [direct|drop] [--bot <name>]|give <item> [amount] [--bot <name>]|item|ping|status|hud|tp [--bot <name>]|here [--bot <name>]|inv [--bot <name>]|switch <bot>|allow|block|unblock|unbind|list|cmd [--bot <name>] <...>|chat|reload]
+    usage: /bot [quick|nodes|health|pos|players|invapi|near|waypoint|kit <id> [direct|drop] [--bot <name>]|give <item> [amount] [--bot <name>]|item|ping|status|synccmds|hud|tp [--bot <name>]|here [--bot <name>]|inv [--bot <name>]|switch <bot>|allow|block|unblock|unbind|list|cmd [--bot <name>] <...>|chat|reload]
     aliases: [tsmp, botmenu, b]
 permissions:
   touchsmp.bot:

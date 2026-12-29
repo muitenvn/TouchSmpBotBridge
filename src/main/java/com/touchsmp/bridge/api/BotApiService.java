@@ -46,6 +46,7 @@ public class BotApiService {
     private final Map<String, Integer> nodeLatencies = new ConcurrentHashMap<>();
     private final Map<String, AtomicBoolean> nodePollLocks = new ConcurrentHashMap<>();
     private final Map<String, BotStateSnapshot> stateCache = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> backendCommandsCache = new ConcurrentHashMap<>();
 
     public BotApiService(JavaPlugin plugin, PluginConfig config, LangManager lang, AccessGuard guard) {
         this.plugin = plugin;
@@ -248,7 +249,9 @@ public class BotApiService {
             body.addProperty("is_bedrock", guard.isBedrockPlayer(p) || rawName.startsWith("."));
         }
         if (config.isMultiBotParamEnabled()) {
-            body.addProperty("botName", node != null ? node.getBotName() : config.getActiveBotConfigName());
+            String targetName = node != null ? node.getBotName() : config.getActiveBotConfigName();
+            body.addProperty("botName", targetName);
+            body.addProperty("bot_name", targetName);
         }
     }
 
@@ -282,6 +285,7 @@ public class BotApiService {
         cfg.addProperty("enable_spawn_chest", config.getSessionBoolean("enable-spawn-chest", true));
         if (config.isMultiBotParamEnabled()) {
             cfg.addProperty("botName", botUser);
+            cfg.addProperty("bot_name", botUser);
         }
         if (node != null && node.hasInstance()) {
             cfg.addProperty("instance", node.getInstance());
@@ -503,6 +507,7 @@ public class BotApiService {
             JsonObject payload = new JsonObject();
             if (config.isMultiBotParamEnabled()) {
                 payload.addProperty("botName", node.getBotName());
+                payload.addProperty("bot_name", node.getBotName());
             }
             if (node.hasInstance()) {
                 payload.addProperty("instance", node.getInstance());
@@ -737,7 +742,9 @@ public class BotApiService {
         body.addProperty("command", cmd);
         attachSenderFields(body, player, node);
         if (explicitBotName != null && !explicitBotName.trim().isEmpty()) {
-            body.addProperty("botName", explicitBotName.trim());
+            String t = explicitBotName.trim();
+            body.addProperty("botName", t);
+            body.addProperty("bot_name", t);
         }
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
@@ -865,6 +872,7 @@ public class BotApiService {
         JsonObject payload = new JsonObject();
         if (config.isMultiBotParamEnabled()) {
             payload.addProperty("botName", node.getBotName());
+            payload.addProperty("bot_name", node.getBotName());
         }
         if (node.hasInstance()) {
             payload.addProperty("instance", node.getInstance());
@@ -905,6 +913,138 @@ public class BotApiService {
         if (!guard.isAuthorized(player, true, "api.restart")) return;
         msg(player, lang.msg("api-restarting"));
         stopBot(player, () -> Bukkit.getScheduler().runTaskLater(plugin, () -> startBot(player), 60L));
+    }
+
+    // ---- Dynamic Command Registry Sync (GET /api/mod/commands) ----
+
+    public List<String> getCachedBackendCommands(BotNode node) {
+        return backendCommandsCache.getOrDefault(nodeKey(node), List.of());
+    }
+
+    /**
+     * Dynamically fetches command definitions from GET /api/mod/commands asynchronously.
+     * Falls back cleanly to config.yml commands-map if the endpoint returns 404 or is unreachable.
+     */
+    public void syncCommandsFromBackend(Player player, BotNode targetNode) {
+        if (player != null && !guard.isAuthorized(player, true, "api.commands")) return;
+        BotNode node = targetNode != null ? targetNode : config.getActiveNode();
+        if (node == null || !node.hasValidUrl()) {
+            msg(player, lang.msg("api-invalid-url"));
+            return;
+        }
+        if (!config.hasNodeApiKey(node)) {
+            if (player != null) checkKeyPresent(player, node);
+            return;
+        }
+        URI uri = resolveEndpoint(node, "commands", "/api/mod/commands", node.getBotName());
+        if (uri == null) {
+            msg(player, lang.msg("api-invalid-url"));
+            return;
+        }
+        int fallbackCount = config.raw().getConfigurationSection("commands-map") != null
+                ? config.raw().getConfigurationSection("commands-map").getKeys(false).size()
+                : 0;
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(stateTimeoutSec(node)))
+                .GET();
+        applyAuth(req, node);
+        httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> sync(() -> {
+                    if (err != null) {
+                        msg(player, "§e[Sync Lệnh] Backend §f" + node.getId() + " §echưa phản hồi — dùng fallback §f" + fallbackCount + " §elệnh từ config.yml.");
+                        return;
+                    }
+                    int code = resp.statusCode();
+                    if (code == 404 || code == 501) {
+                        msg(player, "§e[Sync Lệnh] Backend chưa hỗ trợ GET /api/mod/commands — dùng fallback §f" + fallbackCount + " §elệnh từ config.yml.");
+                        return;
+                    }
+                    if (code == 401 || code == 403) {
+                        setNodeState(node, ApiState.AUTH_FAILED);
+                        msg(player, lang.msg("api-bad-key", "code", String.valueOf(code)));
+                        return;
+                    }
+                    if (code == 409) {
+                        setNodeState(node, ApiState.INSTANCE_MISMATCH);
+                        logInstanceMismatch(node, "SyncCommands", resp.body());
+                        msg(player, lang.msg("api-instance-mismatch",
+                                "node", node.getId(),
+                                "instance", node.hasInstance() ? node.getInstance() : "none",
+                                "reason", formatErrorReason(resp.body())));
+                        return;
+                    }
+                    if (code < 200 || code >= 300) {
+                        msg(player, "§e[Sync Lệnh] HTTP " + code + " — giữ fallback §f" + fallbackCount + " §elệnh từ config.yml.");
+                        return;
+                    }
+                    setNodeState(node, ApiState.ONLINE);
+                    List<String> synced = parseCommandsList(resp.body());
+                    if (!synced.isEmpty()) {
+                        backendCommandsCache.put(nodeKey(node), synced);
+                        String ok = "§a[Sync Lệnh] Đã đồng bộ §f" + synced.size() + " §alệnh động từ §e" + node.getId() + " " + node.getTypeBadge() + "§a!";
+                        if (player != null) msg(player, ok);
+                        else plugin.getLogger().info("[SyncCommands][" + node.getId() + "] Synced " + synced.size() + " commands from GET /api/mod/commands.");
+                    } else {
+                        msg(player, "§e[Sync Lệnh] Phản hồi rỗng — giữ fallback §f" + fallbackCount + " §elệnh từ config.yml.");
+                    }
+                }));
+    }
+
+    private List<String> parseCommandsList(String raw) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) return out;
+        try {
+            JsonElement rootEl = JsonParser.parseString(raw.trim());
+            collectCommandNames(rootEl, seen);
+            out.addAll(seen);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private void collectCommandNames(JsonElement el, java.util.Set<String> seen) {
+        if (el == null || el.isJsonNull()) return;
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+            String s = el.getAsString().trim();
+            if (!s.isEmpty() && s.length() <= 48) {
+                seen.add(s.startsWith("!") ? s : ("!" + s));
+            }
+            return;
+        }
+        if (el.isJsonArray()) {
+            for (JsonElement item : el.getAsJsonArray()) {
+                collectCommandNames(item, seen);
+            }
+            return;
+        }
+        if (el.isJsonObject()) {
+            JsonObject o = el.getAsJsonObject();
+            String direct = null;
+            for (String k : new String[]{"command", "name", "cmd", "trigger"}) {
+                if (o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsJsonPrimitive().isString()) {
+                    direct = o.get(k).getAsString().trim();
+                    if (!direct.isEmpty()) break;
+                }
+            }
+            if (direct != null && !direct.isEmpty() && direct.length() <= 48) {
+                seen.add(direct.startsWith("!") ? direct : ("!" + direct));
+            }
+            if (o.has("commands")) collectCommandNames(o.get("commands"), seen);
+            if (o.has("groups")) {
+                JsonElement grp = o.get("groups");
+                if (grp.isJsonArray()) {
+                    collectCommandNames(grp, seen);
+                } else if (grp.isJsonObject()) {
+                    for (Map.Entry<String, JsonElement> e : grp.getAsJsonObject().entrySet()) {
+                        collectCommandNames(e.getValue(), seen);
+                    }
+                }
+            }
+            if (o.has("items")) collectCommandNames(o.get("items"), seen);
+            if (o.has("list")) collectCommandNames(o.get("list"), seen);
+        }
     }
 
     // ---- Extended API v2.2 Endpoints (inventory, players, pos, health, chat, action) ----

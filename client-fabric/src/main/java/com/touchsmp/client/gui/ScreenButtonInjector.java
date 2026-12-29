@@ -42,8 +42,11 @@ public final class ScreenButtonInjector {
     }
 
     private static void injectInventoryButtons(Screen screen, boolean creative, int scaledWidth) {
+        if (!(screen instanceof HandledScreenAccessor)) {
+            return;
+        }
         List<ClickableWidget> buttons = Screens.getButtons(screen);
-        ModernButton botBtn = new ModernButton(0, 0, creative ? 40 : 44, 18,
+        ModernButton botBtn = new ModernButton(0, 0, creative ? 40 : 42, 18,
                 "Bot", UiTheme.Tone.PRIMARY, false, b -> {
             if (b != null) {
                 net.minecraft.client.MinecraftClient.getInstance().setScreen(new TouchSmpScreen(screen));
@@ -67,7 +70,7 @@ public final class ScreenButtonInjector {
             boolean show = ClientConfig.get().showQuickOpenButtons;
             fBot.visible = show;
             fRad.visible = show;
-            if (show) {
+            if (show && scr instanceof HandledScreenAccessor) {
                 positionInventoryButtons(scr, creative, scr.width, fBot, fRad);
             }
         });
@@ -78,27 +81,61 @@ public final class ScreenButtonInjector {
         HandledScreenAccessor acc = (HandledScreenAccessor) screen;
         int invX = acc.touchsmp$getX();
         int invY = acc.touchsmp$getY();
+        int panelW = creative ? CREATIVE_INV_W : SURVIVAL_INV_W;
+        int rightEdge = invX + panelW;
+        int rightSpace = scaledWidth - rightEdge;
+
         if (creative) {
-            int rightSpace = scaledWidth - (invX + CREATIVE_INV_W);
             if (rightSpace >= 46) {
-                botBtn.setX(invX + CREATIVE_INV_W + 4);
+                // Plenty of room on the right (standard & wide mobile landscape)
+                botBtn.setX(rightEdge + 4);
                 botBtn.setY(Math.max(4, invY + 6));
-                radialBtn.setX(invX + CREATIVE_INV_W + 4);
+                radialBtn.setX(rightEdge + 4);
                 radialBtn.setY(Math.max(25, invY + 27));
-            } else {
-                int y = Math.max(2, invY - 46);
-                botBtn.setX(Math.max(4, invX + CREATIVE_INV_W - 40));
+            } else if (invY >= 22) {
+                // Place cleanly above creative panel edge when width is tight
+                int y = invY - 21;
+                botBtn.setX(Math.max(4, Math.min(scaledWidth - 44, rightEdge - 40)));
                 botBtn.setY(y);
                 radialBtn.setX(Math.max(4, botBtn.getX() - 23));
                 radialBtn.setY(y);
+            } else {
+                // Ultra-compact fallback pinned top-right clear of tabs
+                botBtn.setX(Math.max(4, scaledWidth - 44));
+                botBtn.setY(3);
+                radialBtn.setX(Math.max(4, botBtn.getX() - 23));
+                radialBtn.setY(3);
             }
-        } else {
-            int y = Math.max(3, invY - 21);
-            int rightEdge = Math.min(scaledWidth - 4, invX + SURVIVAL_INV_W);
-            botBtn.setX(Math.max(28, rightEdge - 44));
+            return;
+        }
+
+        // Survival InventoryScreen: smart 4-way non-overlapping placement for PojavLauncher
+        if (invY >= 23) {
+            // Standard: above top-right of inventory panel (never covers slots or recipe book!)
+            int y = invY - 21;
+            int clampedRight = Math.min(scaledWidth - 4, rightEdge);
+            botBtn.setX(Math.max(28, clampedRight - 42));
             botBtn.setY(y);
             radialBtn.setX(Math.max(4, botBtn.getX() - 23));
             radialBtn.setY(y);
+        } else if (rightSpace >= 48) {
+            // Short screen height (high GUI scale on PojavLauncher): mount vertically on the right
+            botBtn.setX(rightEdge + 4);
+            botBtn.setY(Math.max(4, invY + 4));
+            radialBtn.setX(rightEdge + 4);
+            radialBtn.setY(Math.max(25, invY + 25));
+        } else if (invX >= 48) {
+            // Recipe book closed / shifted right: mount top-left clear of inventory
+            botBtn.setX(4);
+            botBtn.setY(4);
+            radialBtn.setX(4);
+            radialBtn.setY(25);
+        } else {
+            // Last-resort corner pin
+            botBtn.setX(Math.max(4, scaledWidth - 46));
+            botBtn.setY(2);
+            radialBtn.setX(Math.max(4, botBtn.getX() - 23));
+            radialBtn.setY(2);
         }
     }
 
@@ -114,5 +151,15 @@ public final class ScreenButtonInjector {
         });
         buttons.add(botBtn);
         buttons.add(radialBtn);
+
+        ScreenEvents.beforeRender(screen).register((scr, ctx, mouseX, mouseY, delta) -> {
+            boolean show = ClientConfig.get().showQuickOpenButtons;
+            botBtn.visible = show;
+            radialBtn.visible = show;
+            if (show) {
+                botBtn.setX(Math.max(4, scr.width - 96));
+                radialBtn.setX(Math.max(4, scr.width - 28));
+            }
+        });
     }
 }
