@@ -6,15 +6,19 @@ import com.touchsmp.client.compat.McCompat;
 import com.touchsmp.client.config.ClientConfig;
 import com.touchsmp.client.gui.BotHudRenderer;
 import com.touchsmp.client.gui.BotRadialScreen;
+import com.touchsmp.client.gui.ScreenButtonInjector;
 import com.touchsmp.client.gui.TouchSmpScreen;
 import com.touchsmp.client.kit.KitDeliveryService;
 import com.touchsmp.client.state.BotState;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -36,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.0";
+    public static final String MOD_VERSION = "1.0.1";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -45,6 +49,9 @@ public class TouchSmpClientMod implements ClientModInitializer {
     private static KeyBinding smartMineKey;
     private static KeyBinding duelCameraKey;
     private static KeyBinding emergencyStopKey;
+
+    private static Screen pendingScreen = null;
+    private static int pendingScreenDelayTicks = 0;
 
     private static int joinAuthDelayTicks = -1;
     private static long lastBotCmdMs = 0L;
@@ -62,6 +69,9 @@ public class TouchSmpClientMod implements ClientModInitializer {
         smartMineKey = registerKey("key.touchsmpbridge.smart_mine", GLFW.GLFW_KEY_K);
         duelCameraKey = registerKey("key.touchsmpbridge.duel_camera", GLFW.GLFW_KEY_V);
         emergencyStopKey = registerKey("key.touchsmpbridge.emergency_stop", GLFW.GLFW_KEY_X);
+
+        ScreenButtonInjector.register();
+        registerClientCommands();
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         McCompat.registerHudRenderer((ctx, tickDelta) -> {
@@ -83,6 +93,8 @@ public class TouchSmpClientMod implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             joinAuthDelayTicks = -1;
+            pendingScreen = null;
+            pendingScreenDelayTicks = 0;
             DuelCameraController.onDisconnect();
             KitDeliveryService.cancel();
             BotApiClient.stopLiveStream();
@@ -95,6 +107,38 @@ public class TouchSmpClientMod implements ClientModInitializer {
                 MOD_VERSION, McCompat.MC_VERSION, ClientConfig.get().primaryBot);
     }
 
+    private static void registerClientCommands() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+            dispatcher.register(ClientCommandManager.literal("botui")
+                .executes(ctx -> {
+                    scheduleOpenScreen(new TouchSmpScreen(null));
+                    return 1;
+                })
+                .then(ClientCommandManager.literal("radial").executes(ctx -> {
+                    scheduleOpenScreen(new BotRadialScreen());
+                    return 1;
+                }))
+                .then(ClientCommandManager.literal("cam").executes(ctx -> {
+                    DuelCameraController.toggle(MinecraftClient.getInstance());
+                    return 1;
+                }))
+                .then(ClientCommandManager.literal("buttons").executes(ctx -> {
+                    ClientConfig cfg = ClientConfig.get();
+                    cfg.showQuickOpenButtons = !cfg.showQuickOpenButtons;
+                    ClientConfig.save();
+                    ctx.getSource().sendFeedback(Text.literal("§b[TouchSMP] §fNút mở nhanh (Túi đồ/Pause): "
+                            + (cfg.showQuickOpenButtons ? "§aBẬT" : "§cTẮT")));
+                    return 1;
+                }))
+            )
+        );
+    }
+
+    public static void scheduleOpenScreen(Screen screen) {
+        pendingScreen = screen;
+        pendingScreenDelayTicks = 2; // wait for ChatScreen to close cleanly
+    }
+
     private static KeyBinding registerKey(String translationKey, int defaultKey) {
         return KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 translationKey, InputUtil.Type.KEYSYM, defaultKey, "category.touchsmpbridge.main"));
@@ -102,6 +146,16 @@ public class TouchSmpClientMod implements ClientModInitializer {
 
     private void onClientTick(MinecraftClient mc) {
         if (mc.player == null) return;
+
+        if (pendingScreen != null) {
+            if (pendingScreenDelayTicks > 0) {
+                pendingScreenDelayTicks--;
+            } else {
+                Screen s = pendingScreen;
+                pendingScreen = null;
+                mc.setScreen(s);
+            }
+        }
 
         while (openMenuKey.wasPressed()) {
             mc.setScreen(new TouchSmpScreen(null));

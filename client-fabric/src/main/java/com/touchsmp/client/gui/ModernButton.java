@@ -7,7 +7,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 /**
- * Crisp elevated button widget with tone colors, active accent bar, and safe text clipping.
+ * Tactile beveled button blending modern Obsidian Glass gradients with clean Minecraft keycap depth.
  */
 public class ModernButton extends ButtonWidget {
     private UiTheme.Tone tone;
@@ -40,40 +40,50 @@ public class ModernButton extends ButtonWidget {
         int h = getHeight();
         boolean hovered = this.isHovered() && this.active;
 
-        int bg = this.active ? UiTheme.buttonBg(tone, hovered, toggled) : 0xAA171A21;
-        int br = this.active ? UiTheme.buttonBorder(tone, hovered, toggled) : 0x663A3F4B;
+        int topCol = this.active ? UiTheme.buttonTop(tone, hovered, toggled) : 0xCC191E26;
+        int botCol = this.active ? UiTheme.buttonBottom(tone, hovered, toggled) : 0xCC14181F;
+        int br = this.active ? UiTheme.buttonBorder(tone, hovered, toggled) : 0x663A4252;
 
-        // Main rounded-corner visual approximation (1px clipped corners)
-        ctx.fill(x + 1, y, x + w - 1, y + h, bg);
-        ctx.fill(x, y + 1, x + 1, y + h - 1, bg);
-        ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, bg);
+        // Soft drop shadow beneath elevated button
+        if (h >= 16) {
+            ctx.fill(x + 2, y + h, x + w - 2, y + h + 1, 0x44000000);
+        }
 
-        // Subtle crisp border
+        // Rounded outer body (vertical gradient)
+        ctx.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, topCol, botCol);
+        ctx.fill(x + 2, y, x + w - 2, y + 1, topCol);
+        ctx.fill(x + 2, y + h - 1, x + w - 2, y + h, botCol);
+
+        // Crisp 1px chamfered border
         ctx.fill(x + 1, y, x + w - 1, y + 1, br);
         ctx.fill(x + 1, y + h - 1, x + w - 1, y + h, br);
         ctx.fill(x, y + 1, x + 1, y + h - 1, br);
         ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, br);
 
-        // Accent indicator strip for active/toggled buttons
+        // Subtle inner top specular highlight & bottom keycap depth lip
+        if (this.active) {
+            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, hovered ? 0x42FFFFFF : 0x24FFFFFF);
+            if (!toggled && h >= 17) {
+                ctx.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, 0x40000000);
+            }
+        }
+
+        // Luminous bottom accent strip for active/toggled buttons
         if (toggled && this.active) {
             ctx.fill(x + 3, y + h - 2, x + w - 3, y + h - 1, UiTheme.toneColor(tone));
         }
 
-        // Top gloss highlight on hover
-        if (hovered) {
-            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, 0x2AFFFFFF);
-        }
-
+        // Centered label with safe clipping (fixes +1px downward drift on compact buttons)
         MinecraftClient mc = MinecraftClient.getInstance();
         TextRenderer tr = mc.textRenderer;
         String text = getMessage().getString();
-        int maxTextW = Math.max(8, w - 6);
+        int maxTextW = Math.max(8, w - 8);
         String display = text;
         if (tr.getWidth(display) > maxTextW) {
             display = tr.trimToWidth(display, Math.max(4, maxTextW - tr.getWidth("…"))) + "…";
         }
         int tx = x + (w - tr.getWidth(display)) / 2;
-        int ty = y + (h - tr.fontHeight) / 2 + 1;
+        int ty = y + (h - tr.fontHeight + 1) / 2;
         int col = this.active ? (toggled ? 0xFFFFFFFF : UiTheme.textPrimary()) : 0xFF7B8596;
         ctx.drawTextWithShadow(tr, display, tx, ty, col);
     }

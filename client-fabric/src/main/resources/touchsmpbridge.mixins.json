@@ -4,7 +4,8 @@
   "package": "com.touchsmp.client.mixin",
   "compatibilityLevel": "${mixin_compat}",
   "client": [
-    "CameraMixin"
+    "CameraMixin",
+    "HandledScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

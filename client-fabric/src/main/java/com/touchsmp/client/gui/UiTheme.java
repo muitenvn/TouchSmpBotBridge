@@ -8,8 +8,8 @@ import com.touchsmp.client.config.ClientConfig;
 public final class UiTheme {
     public static final int THEME_COUNT = 5;
 
-    private static final String[] NAMES_VI = {"Obsidian Glass", "Slate Cyber", "Đá Sâu", "Gỗ Sồi", "MC Gốc"};
-    private static final String[] NAMES_EN = {"Obsidian Glass", "Slate Cyber", "Deep Stone", "Oak Wood", "MC Native"};
+    private static final String[] NAMES_VI = {"Obsidian", "Cyber", "Đá Sâu", "Gỗ Sồi", "MC Gốc"};
+    private static final String[] NAMES_EN = {"Obsidian", "Cyber", "Stone", "Oak", "Vanilla"};
 
     public enum Tone {
         NEUTRAL, PRIMARY, SUCCESS, WARN, DANGER, INFO, ACCENT
@@ -34,51 +34,61 @@ public final class UiTheme {
 
     public static int scrimBg() {
         return switch (idx()) {
-            case 1 -> 0xB8090D16;
-            case 2 -> 0xA8101012;
-            case 3 -> 0xA8140F0A;
-            case 4 -> 0x99000000;
-            default -> 0xB00B1018;
+            case 1 -> 0xBD070B14;
+            case 2 -> 0xAD0E1014;
+            case 3 -> 0xAD140F0A;
+            case 4 -> 0x9E000000;
+            default -> 0xB8090E16;
         };
     }
 
     public static int panelBg() {
         return switch (idx()) {
-            case 1 -> 0xF2101522;
-            case 2 -> 0xEE1D1F23;
-            case 3 -> 0xEE2B2017;
-            case 4 -> 0xEA202020;
-            default -> 0xF0151B26;
+            case 1 -> 0xF50E1421;
+            case 2 -> 0xF21B1F26;
+            case 3 -> 0xF2261C14;
+            case 4 -> 0xEE1E1E1E;
+            default -> 0xF4121824;
         };
     }
 
     public static int cardBg() {
         return switch (idx()) {
-            case 1 -> 0xE6182033;
-            case 2 -> 0xDD272A30;
-            case 3 -> 0xDD38291D;
-            case 4 -> 0xD82C2C2C;
-            default -> 0xE61E2636;
+            case 1 -> 0xEE151E30;
+            case 2 -> 0xE6242932;
+            case 3 -> 0xE633251A;
+            case 4 -> 0xE02A2A2A;
+            default -> 0xEC1B2333;
+        };
+    }
+
+    public static int inputBg() {
+        return switch (idx()) {
+            case 1 -> 0xF2080D17;
+            case 2 -> 0xF013161B;
+            case 3 -> 0xF01B130D;
+            case 4 -> 0xEC141414;
+            default -> 0xF20B1019;
         };
     }
 
     public static int headerBg() {
         return switch (idx()) {
-            case 1 -> 0xFA0C111C;
-            case 2 -> 0xF515171A;
-            case 3 -> 0xF5211811;
-            case 4 -> 0xF0181818;
-            default -> 0xFA10151F;
+            case 1 -> 0xFA0A101B;
+            case 2 -> 0xF814181E;
+            case 3 -> 0xF81E1610;
+            case 4 -> 0xF5161616;
+            default -> 0xFA0D131D;
         };
     }
 
     public static int borderColor() {
         return switch (idx()) {
-            case 1 -> 0xFF284162;
-            case 2 -> 0xFF454B54;
-            case 3 -> 0xFF634832;
-            case 4 -> 0xFF5A5A5A;
-            default -> 0xFF344563;
+            case 1 -> 0xFF2B466A;
+            case 2 -> 0xFF474E5A;
+            case 3 -> 0xFF694B33;
+            case 4 -> 0xFF5E5E5E;
+            default -> 0xFF334461;
         };
     }
 
@@ -94,16 +104,16 @@ public final class UiTheme {
 
     public static int dividerColor() {
         return switch (idx()) {
-            case 1 -> 0x5522D3EE;
+            case 1 -> 0x6622D3EE;
             case 2 -> 0x44FFFFFF;
-            case 3 -> 0x55D97706;
+            case 3 -> 0x66D97706;
             case 4 -> 0x44FFFFFF;
-            default -> 0x446082B6;
+            default -> 0x555477AE;
         };
     }
 
     public static int textPrimary() {
-        return 0xFFF1F5F9;
+        return 0xFFF3F6FB;
     }
 
     public static int textMuted() {
@@ -118,40 +128,47 @@ public final class UiTheme {
             case DANGER -> 0xFFF87171;
             case INFO -> 0xFF38BDF8;
             case ACCENT -> 0xFFA78BFA;
-            default -> borderColor();
+            default -> primaryAccent();
         };
     }
 
-    public static int buttonBg(Tone tone, boolean hovered, boolean active) {
-        if (active) {
-            return withAlpha(blend(toneColor(tone), 0xFF141923, 0.55f), 0xF2);
-        }
-        int base = switch (tone) {
-            case PRIMARY -> 0xFF1F365B;
-            case SUCCESS -> 0xFF163D34;
-            case WARN -> 0xFF423217;
-            case DANGER -> 0xFF471F24;
-            case INFO -> 0xFF17364A;
-            case ACCENT -> 0xFF2D224A;
+    public static int buttonTop(Tone tone, boolean hovered, boolean active) {
+        int base = buttonBase(tone);
+        if (active) return blend(base, toneColor(tone), 0.34f);
+        if (hovered) return blend(base, 0xFFFFFFFF, 0.14f);
+        return blend(base, 0xFFFFFFFF, 0.08f);
+    }
+
+    public static int buttonBottom(Tone tone, boolean hovered, boolean active) {
+        int base = buttonBase(tone);
+        if (active) return blend(base, toneColor(tone), 0.16f);
+        if (hovered) return blend(base, toneColor(tone), 0.18f);
+        return blend(base, 0xFF000000, 0.18f);
+    }
+
+    public static int buttonBase(Tone tone) {
+        return switch (tone) {
+            case PRIMARY -> 0xFF213C68;
+            case SUCCESS -> 0xFF17453A;
+            case WARN -> 0xFF4A3616;
+            case DANGER -> 0xFF522027;
+            case INFO -> 0xFF173D57;
+            case ACCENT -> 0xFF342459;
             default -> switch (idx()) {
-                case 1 -> 0xFF182235;
-                case 2 -> 0xFF2B2F36;
-                case 3 -> 0xFF3D2E21;
-                case 4 -> 0xFF363636;
-                default -> 0xFF1E2636;
+                case 1 -> 0xFF1B273D;
+                case 2 -> 0xFF2E333C;
+                case 3 -> 0xFF423123;
+                case 4 -> 0xFF3B3B3B;
+                default -> 0xFF212B3D;
             };
         };
-        if (hovered) {
-            return blend(base, toneColor(tone), 0.28f);
-        }
-        return base;
     }
 
     public static int buttonBorder(Tone tone, boolean hovered, boolean active) {
         if (active) return toneColor(tone);
         if (hovered) return blend(toneColor(tone), 0xFFFFFFFF, 0.25f);
         if (tone == Tone.NEUTRAL) return borderColor();
-        return withAlpha(toneColor(tone), 0xB8);
+        return withAlpha(toneColor(tone), 0xC4);
     }
 
     public static int withAlpha(int argb, int alpha) {

@@ -206,22 +206,23 @@ public class TouchKeyboardScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, UiTheme.scrimBg());
-        ctx.fill(cardX, cardY, cardX + cardW, cardY + cardH, UiTheme.panelBg());
-        ctx.fill(cardX, cardY, cardX + cardW, cardY + 22, UiTheme.headerBg());
+        ctx.fill(cardX - 2, cardY + 2, cardX + cardW + 2, cardY + cardH + 3, 0x55000000);
+        ctx.fill(cardX + 1, cardY, cardX + cardW - 1, cardY + cardH, UiTheme.panelBg());
+        ctx.fill(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + 22, UiTheme.headerBg());
         int br = UiTheme.borderColor();
-        ctx.fill(cardX, cardY, cardX + cardW, cardY + 1, UiTheme.primaryAccent());
-        ctx.fill(cardX, cardY + cardH - 1, cardX + cardW, cardY + cardH, br);
-        ctx.fill(cardX, cardY, cardX + 1, cardY + cardH, br);
-        ctx.fill(cardX + cardW - 1, cardY, cardX + cardW, cardY + cardH, br);
+        ctx.fill(cardX + 2, cardY, cardX + cardW - 2, cardY + 1, UiTheme.primaryAccent());
+        ctx.fill(cardX + 1, cardY + cardH - 1, cardX + cardW - 1, cardY + cardH, br);
+        ctx.fill(cardX, cardY + 1, cardX + 1, cardY + cardH - 1, br);
+        ctx.fill(cardX + cardW - 1, cardY + 1, cardX + cardW, cardY + cardH - 1, br);
 
         ctx.drawTextWithShadow(textRenderer, "⌨ " + fieldTitle, cardX + 8, cardY + 7, UiTheme.textPrimary());
 
-        // Input box
-        ctx.fill(boxX, boxY, boxX + boxW, boxY + boxH, 0xFF0E131B);
-        ctx.fill(boxX, boxY, boxX + boxW, boxY + 1, UiTheme.primaryAccent());
-        ctx.fill(boxX, boxY + boxH - 1, boxX + boxW, boxY + boxH, UiTheme.primaryAccent());
-        ctx.fill(boxX, boxY, boxX + 1, boxY + boxH, UiTheme.primaryAccent());
-        ctx.fill(boxX + boxW - 1, boxY, boxX + boxW, boxY + boxH, UiTheme.primaryAccent());
+        // Styled input well
+        ctx.fill(boxX + 1, boxY, boxX + boxW - 1, boxY + boxH, UiTheme.inputBg());
+        ctx.fill(boxX + 1, boxY, boxX + boxW - 1, boxY + 1, UiTheme.primaryAccent());
+        ctx.fill(boxX + 1, boxY + boxH - 1, boxX + boxW - 1, boxY + boxH, UiTheme.primaryAccent());
+        ctx.fill(boxX, boxY + 1, boxX + 1, boxY + boxH - 1, UiTheme.primaryAccent());
+        ctx.fill(boxX + boxW - 1, boxY + 1, boxX + boxW, boxY + boxH - 1, UiTheme.primaryAccent());
 
         String text = buffer.toString();
         boolean showCursor = ((System.currentTimeMillis() / 500L) % 2L) == 0L;

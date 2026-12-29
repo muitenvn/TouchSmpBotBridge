@@ -92,8 +92,12 @@ public class BotRadialScreen extends Screen {
 
         String hpStr = s.hp >= 0f ? String.format(Locale.ROOT, "%.0f", s.hp) : "--";
         String totStr = s.totemCount >= 0 ? String.valueOf(s.totemCount) : "--";
-        String status = "HP: " + hpStr + " | Totem: " + totStr + (s.pvpMode ? " | §cPvP ON" : " | §aAn toàn");
-        ctx.drawCenteredTextWithShadow(textRenderer, status, cx, cy - 26, UiTheme.textMuted());
+        String status = "HP: " + hpStr + "  •  Totem: " + totStr + (s.pvpMode ? "  •  §cPvP ON" : "  •  §aAn toàn");
+        int sw = textRenderer.getWidth(status) + 14;
+        ctx.fill(cx - sw / 2, cy - 31, cx + sw / 2, cy - 16, UiTheme.cardBg());
+        ctx.fill(cx - sw / 2, cy - 31, cx + sw / 2, cy - 30, UiTheme.borderColor());
+        ctx.fill(cx - sw / 2, cy - 17, cx + sw / 2, cy - 16, UiTheme.borderColor());
+        ctx.drawCenteredTextWithShadow(textRenderer, status, cx, cy - 27, UiTheme.textPrimary());
 
         super.render(ctx, mouseX, mouseY, delta);
     }

@@ -94,9 +94,10 @@ java {
 }
 
 jar {
-    inputs.property 'archivesName', project.base.archivesName
+    def baseName = project.base.archivesName.get()
+    inputs.property 'archivesName', baseName
     from('../README.md') {
-        rename { "README_${project.base.archivesName}.md" }
+        rename { "README_${baseName}.md" }
     }
 }
 

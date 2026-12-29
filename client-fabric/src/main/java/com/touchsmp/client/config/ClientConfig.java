@@ -88,6 +88,7 @@ public final class ClientConfig {
     public int hudMode = HUD_FULL;
     public int hudCorner = HUD_TOP_LEFT;
     public boolean showSecondaryHud = true;
+    public boolean showQuickOpenButtons = true;
 
     // Customizable 74-command map synced with b-tver
     public Map<String, String> commandsMap = defaultCommandsMap();
@@ -290,6 +291,7 @@ public final class ClientConfig {
         hudMode = num(obj, "hudMode", hudMode);
         hudCorner = num(obj, "hudCorner", hudCorner);
         showSecondaryHud = bool(obj, "showSecondaryHud", showSecondaryHud);
+        showQuickOpenButtons = bool(obj, "showQuickOpenButtons", showQuickOpenButtons);
 
         if (obj.has("commandsMap") && obj.get("commandsMap").isJsonObject()) {
             JsonObject mapObj = obj.getAsJsonObject("commandsMap");
