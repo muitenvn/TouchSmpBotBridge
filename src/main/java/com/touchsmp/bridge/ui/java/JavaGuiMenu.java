@@ -569,9 +569,17 @@ public class JavaGuiMenu implements Listener {
         for (int i = 0; i < known.size() && i < 21; i++) {
             String bName = known.get(i);
             boolean active = bName.equalsIgnoreCase(current);
+            com.touchsmp.bridge.api.BotNode node = config.getNodeForBot(bName);
+            boolean matchedNode = node != null && node.getBotName().equalsIgnoreCase(bName);
+            List<String> lore = new ArrayList<>();
+            lore.add(Bukkit.getPlayerExact(bName) != null ? lang.get("menus.power.switch-online") : lang.get("menus.power.switch-offline"));
+            if (matchedNode) {
+                lore.add("&7Node: &f" + node.getId() + " &e" + node.getTypeBadge());
+                lore.add("&7Host: &b" + node.getHostOnly());
+            }
             setButton(inv, h, CONTENT_SLOTS[i], active ? Material.ENCHANTED_BOOK : Material.NAME_TAG,
-                    (active ? "&a&l★ " : "&f&l") + bName,
-                    List.of(Bukkit.getPlayerExact(bName) != null ? lang.get("menus.power.switch-online") : lang.get("menus.power.switch-offline")),
+                    (active ? "&a&l★ " : "&f&l") + bName + (matchedNode ? (" &7" + node.getTypeBadge()) : ""),
+                    lore,
                     () -> { actions.setActiveBotName(bName); player.sendMessage(lang.msg("switched-bot", "bot", bName)); openPowerMenu(player); });
         }
         setSplitButton(inv, h, 39, Material.PAPER, lang.get("menus.power.switch-add"), () ->

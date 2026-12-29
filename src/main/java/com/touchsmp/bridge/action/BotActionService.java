@@ -243,7 +243,7 @@ public class BotActionService {
     public String getOwnerRemoveCommand(String targetName) { return c("owner_remove", "!xoachu") + " " + targetName.trim(); }
     public String getBotQuitCommand() { return c("bot_quit", "!thoat"); }
     public String getSyncCommand() { return c("sync", "!hud"); }
-    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.4.0"; }
+    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.6.0"; }
     public String getPlayersListCommand() { return c("players", "!players"); }
     public String getMsgCommand(String target, String text) { return c("msg", "!msg") + " " + target.trim() + " " + text.trim(); }
     public String getServerCmd(String slashCmd) {
@@ -289,6 +289,8 @@ public class BotActionService {
 
     public String getStatusSummary(Player player) {
         Player botEntity = findOnlineBot();
-        return api.getCachedState().buildSummary(lang, getActiveBotName(), api.getApiState(), botEntity != null);
+        com.touchsmp.bridge.api.BotNode node = config.getActiveNode();
+        return api.getCachedState().buildSummary(lang, getActiveBotName(), api.getNodeState(node), botEntity != null)
+                + " §7" + node.getTypeBadge();
     }
 }

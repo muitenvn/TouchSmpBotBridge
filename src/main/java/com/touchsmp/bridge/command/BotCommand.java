@@ -27,7 +27,7 @@ import java.util.Locale;
  */
 public class BotCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBCOMMANDS = Arrays.asList(
-            "quick", "kit", "give", "item", "hud", "ping", "status",
+            "quick", "nodes", "kit", "give", "item", "hud", "ping", "status",
             "tp", "here", "inv", "switch", "cmd", "chat",
             "allow", "block", "unblock", "unbind", "list", "reload"
     );
@@ -83,6 +83,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
             case "quick", "q" -> plugin.openMenuFor(player, true);
+            case "nodes", "node" -> player.sendMessage(api.buildNodesReport(true));
             case "kit", "kits" -> {
                 if (args.length < 2) {
                     plugin.openKitsMenuFor(player);
@@ -115,8 +116,12 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             case "item", "remote" -> remoteItem.giveRemoteItem(player);
             case "hud" -> hud.toggle(player);
             case "ping" -> api.handshake(player, null);
-            case "status" -> player.sendMessage(actions.getStatusSummary(player)
-                    + "\n" + lang.get("status.key-source", "source", config.getApiKeySource()));
+            case "status" -> {
+                com.touchsmp.bridge.api.BotNode node = config.getActiveNode();
+                player.sendMessage(actions.getStatusSummary(player)
+                        + "\n§7Node: §f" + node.getId() + " §e" + node.getTypeBadge() + " §7(" + node.getHostOnly() + ")"
+                        + "\n" + lang.get("status.key-source", "source", config.getNodeKeySource(node)));
+            }
             case "tp" -> actions.teleportPlayerToBot(player);
             case "here" -> actions.teleportBotToPlayer(player);
             case "inv", "tui" -> actions.openBotInventory(player);
@@ -227,10 +232,16 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("[Bot] Blocked: " + guard.getBlockedPlayers());
             return true;
         }
+        if (args.length >= 1 && (args[0].equalsIgnoreCase("nodes") || args[0].equalsIgnoreCase("node"))) {
+            sender.sendMessage(api.buildNodesReport(false));
+            return true;
+        }
         if (args.length >= 1 && args[0].equalsIgnoreCase("status")) {
+            com.touchsmp.bridge.api.BotNode node = config.getActiveNode();
             sender.sendMessage("[Bot] Active=" + actions.getActiveBotName()
-                    + " | ApiState=" + api.getApiState()
-                    + " | KeySource=" + config.getApiKeySource()
+                    + " | Node=" + node.getId() + " " + node.getTypeBadge()
+                    + " | ApiState=" + api.getNodeState(node)
+                    + " | KeySource=" + config.getNodeKeySource(node)
                     + " | BotRuntime=" + api.getCachedState().runtimeStatus);
             return true;
         }
@@ -239,7 +250,7 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("[Bot] Reloaded config.yml, kits.yml, secrets.yml & lang/" + lang.getActiveLang() + ".yml!");
             return true;
         }
-        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | list | status | reload");
+        sender.sendMessage("Console usage: /bot <allow|block|unblock|unbind|switch> <name> | nodes | list | status | reload");
         return true;
     }
 

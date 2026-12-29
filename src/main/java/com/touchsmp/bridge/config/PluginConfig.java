@@ -1,5 +1,6 @@
 package com.touchsmp.bridge.config;
 
+import com.touchsmp.bridge.api.BotNode;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -17,12 +18,12 @@ import java.util.Set;
 /**
  * Typed configuration wrapper that separates:
  * - config.yml: human-edited settings & comments (NEVER overwritten by plugin saves; auto-migrated with backup)
- * - secrets.yml: MOD_API_KEY (+ optional github-token) or TSMP_MOD_API_KEY env var
+ * - secrets.yml: MOD_API_KEY + per-node node-keys (or env vars TSMP_MOD_API_KEY / TSMP_NODE_KEY_<ID>)
  * - data.yml: dynamic runtime state (UUID bindings, in-game allow/block edits, active bot, form overrides)
  */
 public class PluginConfig {
     private static final String DEFAULT_KEY_PLACEHOLDER = "CHANGE_ME_MOD_API_KEY";
-    private static final Set<String> CONFIG_SKIP_DEEP_MERGE = Set.of("quick-farms", "presets");
+    private static final Set<String> CONFIG_SKIP_DEEP_MERGE = Set.of("quick-farms", "presets", "nodes");
 
     private final JavaPlugin plugin;
     private File secretsFile;
@@ -205,6 +206,14 @@ public class PluginConfig {
         return clamp(raw().getInt("api.state-timeout-seconds", 10), 3, 30);
     }
 
+    public int getStandardTimeoutSec() {
+        return clamp(raw().getInt("api.standard-timeout-seconds", 12), 4, 45);
+    }
+
+    public int getStandardStateTimeoutSec() {
+        return clamp(raw().getInt("api.standard-state-timeout-seconds", 6), 3, 20);
+    }
+
     public int getBatchChunkSize() {
         return clamp(raw().getInt("api.batch-chunk-size", 10), 1, 10);
     }
@@ -228,6 +237,118 @@ public class PluginConfig {
 
     public boolean isMultiBotParamEnabled() {
         return raw().getBoolean("api.multi-bot-param", false);
+    }
+
+    // ---- Multi-Backend Nodes (Render + Standard/Always-On hosts in parallel) ----
+
+    public List<BotNode> getNodes() {
+        List<BotNode> list = new ArrayList<>();
+        ConfigurationSection sec = raw().getConfigurationSection("nodes");
+        if (sec != null) {
+            boolean first = true;
+            for (String id : sec.getKeys(false)) {
+                ConfigurationSection ns = sec.getConfigurationSection(id);
+                if (ns == null) continue;
+                boolean enabled = ns.getBoolean("enabled", true);
+                String type = ns.getString("type", BotNode.TYPE_RENDER);
+                String label = ns.getString("label", "");
+                String url = ns.getString("url", "");
+                String botName = ns.getString("bot-name", first ? getActiveBotConfigName() : id);
+                String version = ns.getString("version", "");
+                boolean autoStart = ns.getBoolean("auto-start", true);
+                boolean autoStop = ns.getBoolean("auto-stop", true);
+                list.add(new BotNode(id, enabled, type, label, url, botName, version, autoStart, autoStop, first));
+                first = false;
+            }
+        }
+        if (list.isEmpty()) {
+            list.add(new BotNode(
+                    "default", true, BotNode.TYPE_RENDER, "Render",
+                    getApiUrl(), getActiveBotConfigName(),
+                    getSessionString("version", "1.20.4"),
+                    getLifecycleBoolean("auto-start", true),
+                    getLifecycleBoolean("auto-stop-on-shutdown", true),
+                    true
+            ));
+        }
+        return list;
+    }
+
+    public List<BotNode> getEnabledNodes() {
+        List<BotNode> out = new ArrayList<>();
+        for (BotNode n : getNodes()) {
+            if (n.isEnabled()) out.add(n);
+        }
+        return out;
+    }
+
+    public BotNode getNodeForBot(String botName) {
+        List<BotNode> enabled = getEnabledNodes();
+        if (botName != null && !botName.trim().isEmpty()) {
+            String target = botName.trim();
+            for (BotNode n : enabled) {
+                if (n.getBotName().equalsIgnoreCase(target)) return n;
+            }
+            for (BotNode n : getNodes()) {
+                if (n.getBotName().equalsIgnoreCase(target) && n.isEnabled()) return n;
+            }
+        }
+        if (!enabled.isEmpty()) return enabled.get(0);
+        return getNodes().get(0);
+    }
+
+    public BotNode getActiveNode() {
+        return getNodeForBot(getActiveBotConfigName());
+    }
+
+    private boolean isNodeKeyValid(String raw) {
+        if (raw == null) return false;
+        String k = raw.trim();
+        return !k.isEmpty()
+                && !DEFAULT_KEY_PLACEHOLDER.equalsIgnoreCase(k)
+                && !k.toUpperCase(Locale.ROOT).startsWith("CHANGE_ME");
+    }
+
+    public String getNodeApiKey(BotNode node) {
+        if (node == null) return getApiKey();
+        String envId = node.getId().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
+        String nodeEnv = System.getenv("TSMP_NODE_KEY_" + envId);
+        if (isNodeKeyValid(nodeEnv)) return nodeEnv.trim();
+
+        if (secretsConfig != null) {
+            String sk = secretsConfig.getString("node-keys." + node.getId(), "");
+            if (isNodeKeyValid(sk)) return sk.trim();
+        }
+        // Only the primary/legacy node falls back to global mod-api-key so keys never leak across hosts
+        if (node.isPrimaryFallback()) {
+            return getApiKey();
+        }
+        return "";
+    }
+
+    public String getNodeKeySource(BotNode node) {
+        if (node == null) return getApiKeySource();
+        String envId = node.getId().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
+        String nodeEnv = System.getenv("TSMP_NODE_KEY_" + envId);
+        if (isNodeKeyValid(nodeEnv)) return "env:TSMP_NODE_KEY_" + envId;
+        if (secretsConfig != null && isNodeKeyValid(secretsConfig.getString("node-keys." + node.getId(), ""))) {
+            return "secrets.yml:node-keys." + node.getId();
+        }
+        if (node.isPrimaryFallback() && !getApiKey().isEmpty()) {
+            return getApiKeySource();
+        }
+        return "missing";
+    }
+
+    public boolean hasNodeApiKey(BotNode node) {
+        return !getNodeApiKey(node).isEmpty();
+    }
+
+    public boolean hasAnyNodeApiKey() {
+        for (BotNode n : getEnabledNodes()) {
+            if (hasNodeApiKey(n)) return true;
+        }
+        return hasApiKey();
     }
 
     // ---- Lifecycle & Session getters (data.yml override -> config.yml default) ----
@@ -322,6 +443,9 @@ public class PluginConfig {
 
     public List<String> getKnownBots() {
         List<String> list = new ArrayList<>();
+        for (BotNode n : getEnabledNodes()) {
+            addUniqueIgnoreCase(list, n.getBotName());
+        }
         for (String b : raw().getStringList("bots.known-names")) {
             addUniqueIgnoreCase(list, b);
         }
@@ -341,8 +465,8 @@ public class PluginConfig {
         }
         String a = raw().getString("bots.active-name", "");
         if (a != null && !a.trim().isEmpty()) return a.trim();
-        String c = getSessionString("custom-username", "HuyHoangVN");
-        return c.isEmpty() ? "HuyHoangVN" : c;
+        String c = getSessionString("custom-username", "MinhKhoiVN");
+        return c.isEmpty() ? "MinhKhoiVN" : c;
     }
 
     public void setActiveBotConfigName(String newName) {

@@ -18,17 +18,22 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Resilient asynchronous HTTP client for Backend Bot API v2/v2.1 (b-tver on Render).
- * Handles Render Free cold starts (~40s), auth failure short-circuiting, multi-bot
- * state caching, and Bedrock sender metadata cleanly.
+ * Multi-Backend asynchronous HTTP client for Backend Bot API v2/v2.1 (b-tver).
+ * Supports running multiple bots in parallel across separate hosts/RAM:
+ *   - type "render": sends /api/mod/ping wake-up, longer cold-start timeouts (~55s) and retries.
+ *   - type "standard": always-on host (VPS/Railway/Koyeb/Termux), fast timeouts (~12s), skips slow ping.
+ * Each node keeps its own ApiState, latency, poll lock, URL, API key, and bot name.
  */
 public class BotApiService {
     private final JavaPlugin plugin;
@@ -37,9 +42,9 @@ public class BotApiService {
     private final AccessGuard guard;
 
     private volatile HttpClient httpClient;
-    private volatile ApiState apiState = ApiState.UNKNOWN;
-    private volatile int lastLatencyMs = -1;
-    private final AtomicBoolean statePollInFlight = new AtomicBoolean(false);
+    private final Map<String, ApiState> nodeStates = new ConcurrentHashMap<>();
+    private final Map<String, Integer> nodeLatencies = new ConcurrentHashMap<>();
+    private final Map<String, AtomicBoolean> nodePollLocks = new ConcurrentHashMap<>();
     private final Map<String, BotStateSnapshot> stateCache = new ConcurrentHashMap<>();
 
     public BotApiService(JavaPlugin plugin, PluginConfig config, LangManager lang, AccessGuard guard) {
@@ -57,12 +62,32 @@ public class BotApiService {
                 .build();
     }
 
+    private String nodeKey(BotNode node) {
+        return (node == null ? "default" : node.getId().toLowerCase(Locale.ROOT));
+    }
+
+    public ApiState getNodeState(BotNode node) {
+        return nodeStates.getOrDefault(nodeKey(node), ApiState.UNKNOWN);
+    }
+
+    private void setNodeState(BotNode node, ApiState state) {
+        nodeStates.put(nodeKey(node), state);
+    }
+
+    public int getNodeLatencyMs(BotNode node) {
+        return nodeLatencies.getOrDefault(nodeKey(node), -1);
+    }
+
+    private void setNodeLatencyMs(BotNode node, int ms) {
+        nodeLatencies.put(nodeKey(node), ms);
+    }
+
     public ApiState getApiState() {
-        return apiState;
+        return getNodeState(config.getActiveNode());
     }
 
     public int getLastLatencyMs() {
-        return lastLatencyMs;
+        return getNodeLatencyMs(config.getActiveNode());
     }
 
     public BotStateSnapshot getCachedState() {
@@ -76,9 +101,21 @@ public class BotApiService {
         return stateCache.computeIfAbsent(key, k -> new BotStateSnapshot(config.getPvpSkills()));
     }
 
-    private URI resolveEndpoint(String key, String fallbackPath, String botQueryName) {
+    private int cmdTimeoutSec(BotNode node) {
+        return (node != null && node.isStandard()) ? config.getStandardTimeoutSec() : config.getTimeoutSec();
+    }
+
+    private int stateTimeoutSec(BotNode node) {
+        return (node != null && node.isStandard()) ? config.getStandardStateTimeoutSec() : config.getStateTimeoutSec();
+    }
+
+    private int wakeupTimeoutSec(BotNode node) {
+        return (node != null && node.isStandard()) ? config.getStandardTimeoutSec() : config.getWakeupTimeoutSec();
+    }
+
+    private URI resolveEndpoint(BotNode node, String key, String fallbackPath, String botQueryName) {
         String path = config.getEndpoint(key, fallbackPath);
-        String raw = config.getApiUrl();
+        String raw = (node != null && node.hasValidUrl()) ? node.getUrl() : config.getApiUrl();
         if (!raw.startsWith("http://") && !raw.startsWith("https://")) return null;
         try {
             int idx = raw.indexOf("/api/");
@@ -96,8 +133,8 @@ public class BotApiService {
         }
     }
 
-    private void applyAuth(HttpRequest.Builder b) {
-        String key = config.getApiKey();
+    private void applyAuth(HttpRequest.Builder b, BotNode node) {
+        String key = config.getNodeApiKey(node);
         b.header("Accept", "application/json");
         if (!key.isEmpty()) {
             b.header("Authorization", "Bearer " + key);
@@ -112,7 +149,7 @@ public class BotApiService {
         return n.matches("^[A-Za-z0-9_]{3,16}$") ? n : "";
     }
 
-    private void attachSenderFields(JsonObject body, Player p) {
+    private void attachSenderFields(JsonObject body, Player p, BotNode node) {
         if (p == null) return;
         String senderVal = sanitizeMineflayerName(p);
         if (!senderVal.isEmpty()) {
@@ -124,21 +161,26 @@ public class BotApiService {
             body.addProperty("is_bedrock", guard.isBedrockPlayer(p) || rawName.startsWith("."));
         }
         if (config.isMultiBotParamEnabled()) {
-            body.addProperty("botName", config.getActiveBotConfigName());
+            body.addProperty("botName", node != null ? node.getBotName() : config.getActiveBotConfigName());
         }
     }
 
-    private JsonObject buildSessionConfig() {
-        String custom = config.getSessionString("custom-username", "HuyHoangVN");
-        boolean random = config.getSessionBoolean("random-username", false);
+    private JsonObject buildSessionConfig(BotNode node) {
+        String botUser = (node != null && !node.getBotName().isBlank())
+                ? node.getBotName()
+                : config.getSessionString("custom-username", "MinhKhoiVN");
+        boolean random = (node == null || node.isPrimaryFallback()) && config.getSessionBoolean("random-username", false);
+        String ver = (node != null && !node.getVersion().isBlank())
+                ? node.getVersion()
+                : config.getSessionString("version", "1.20.4");
 
         JsonObject cfg = new JsonObject();
         cfg.addProperty("host", config.getSessionString("host", "crossplayvn.seedloaf.gg"));
-        cfg.addProperty("port", config.getSessionString("port", "25565"));
-        cfg.addProperty("version", config.getSessionString("version", "1.21.4"));
+        cfg.addProperty("port", config.getSessionString("port", "59167"));
+        cfg.addProperty("version", ver);
         cfg.addProperty("play_minutes", config.getSessionString("play-minutes", "720"));
         cfg.addProperty("random_username", random);
-        cfg.addProperty("custom_username", custom.isEmpty() ? "HuyHoangVN" : custom);
+        cfg.addProperty("custom_username", botUser);
         cfg.addProperty("enable_attack", config.getSessionBoolean("enable-attack", true));
         cfg.addProperty("min_attack_sec", config.getSessionString("min-attack-sec", "0.2"));
         cfg.addProperty("max_attack_sec", config.getSessionString("max-attack-sec", "60"));
@@ -149,52 +191,90 @@ public class BotApiService {
         cfg.addProperty("command_owners", config.getSessionString("command-owners", "Muitenvn,Ngocmuiten"));
         cfg.addProperty("enable_spawn_chest", config.getSessionBoolean("enable-spawn-chest", true));
         if (config.isMultiBotParamEnabled()) {
-            cfg.addProperty("botName", custom.isEmpty() ? "HuyHoangVN" : custom);
+            cfg.addProperty("botName", botUser);
         }
         return cfg;
     }
 
     /** Ultra-light unauthenticated ping (GET /api/mod/ping) to wake Render Free before handshake. */
     public void wakePing(Consumer<Boolean> done) {
-        URI uri = resolveEndpoint("ping", "/api/mod/ping", null);
+        wakePing(config.getActiveNode(), done);
+    }
+
+    public void wakePing(BotNode node, Consumer<Boolean> done) {
+        URI uri = resolveEndpoint(node, "ping", "/api/mod/ping", null);
         if (uri == null) {
             if (done != null) sync(() -> done.accept(false));
             return;
         }
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .timeout(Duration.ofSeconds(wakeupTimeoutSec(node)))
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-        apiState = ApiState.WAKING;
+        setNodeState(node, ApiState.WAKING);
         httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     boolean ok = err == null && resp.statusCode() >= 200 && resp.statusCode() < 300;
                     if (ok) {
-                        parseBody(resp.body(), config.getActiveBotConfigName());
-                        apiState = ApiState.ONLINE;
+                        parseBody(resp.body(), node.getBotName());
+                        setNodeState(node, ApiState.ONLINE);
                     }
                     if (done != null) done.accept(ok);
                 }));
     }
 
-    public void autoStartBotSequence(int attempt, int maxRetries, int retryIntervalSec) {
+    /** Starts every enabled node with auto-start=true independently and in parallel. */
+    public void autoStartAllNodes(int globalMaxRetries, int globalRetryIntervalSec) {
         if (!plugin.isEnabled()) return;
-        if (!config.hasApiKey()) {
-            apiState = ApiState.AUTH_FAILED;
-            plugin.getLogger().warning("[AutoStart] MOD_API_KEY is not configured! Set it in secrets.yml or TSMP_MOD_API_KEY env var.");
+        List<BotNode> nodes = config.getEnabledNodes();
+        if (nodes.isEmpty()) {
+            plugin.getLogger().warning("[AutoStart] No enabled backend nodes configured.");
             return;
         }
-        URI handshakeUri = resolveEndpoint("handshake", "/api/mod/handshake", null);
+        for (BotNode node : nodes) {
+            if (!node.isAutoStart()) {
+                plugin.getLogger().info("[AutoStart][" + node.getId() + " " + node.getTypeBadge() + "] auto-start disabled, skipping.");
+                continue;
+            }
+            if (!node.hasValidUrl()) {
+                plugin.getLogger().warning("[AutoStart][" + node.getId() + " " + node.getTypeBadge() + "] URL is not configured (" + node.getUrl() + "), skipping.");
+                setNodeState(node, ApiState.UNREACHABLE);
+                continue;
+            }
+            int retries = node.isRender() ? Math.max(1, globalMaxRetries) : Math.min(2, Math.max(1, globalMaxRetries));
+            int interval = node.isRender() ? Math.max(10, globalRetryIntervalSec) : 5;
+            if (node.isRender()) {
+                wakePing(node, ok -> autoStartNodeSequence(node, 1, retries, interval));
+            } else {
+                autoStartNodeSequence(node, 1, retries, interval);
+            }
+        }
+    }
+
+    /** Legacy single-node wrapper retained for compatibility. */
+    public void autoStartBotSequence(int attempt, int maxRetries, int retryIntervalSec) {
+        autoStartNodeSequence(config.getActiveNode(), attempt, maxRetries, retryIntervalSec);
+    }
+
+    private void autoStartNodeSequence(BotNode node, int attempt, int maxRetries, int retryIntervalSec) {
+        if (!plugin.isEnabled()) return;
+        String tag = "[AutoStart][" + node.getId() + " " + node.getTypeBadge() + "]";
+        if (!config.hasNodeApiKey(node)) {
+            setNodeState(node, ApiState.AUTH_FAILED);
+            plugin.getLogger().warning(tag + " API key missing! Configure secrets.yml -> node-keys." + node.getId());
+            return;
+        }
+        URI handshakeUri = resolveEndpoint(node, "handshake", "/api/mod/handshake", null);
         if (handshakeUri == null) {
-            apiState = ApiState.UNREACHABLE;
-            plugin.getLogger().warning("[AutoStart] Invalid api.url in config.yml!");
+            setNodeState(node, ApiState.UNREACHABLE);
+            plugin.getLogger().warning(tag + " Invalid URL: " + node.getUrl());
             return;
         }
 
-        apiState = ApiState.WAKING;
-        plugin.getLogger().info("[AutoStart] Attempt " + attempt + "/" + maxRetries + ": Connecting to Render...");
+        setNodeState(node, ApiState.WAKING);
+        plugin.getLogger().info(tag + " Attempt " + attempt + "/" + maxRetries + ": Connecting to " + node.getHostOnly() + " (" + node.getBotName() + ")...");
 
         JsonObject body = new JsonObject();
         body.addProperty("modName", "TouchSMP-Bridge-AutoStart");
@@ -202,10 +282,10 @@ public class BotApiService {
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(handshakeUri)
-                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .timeout(Duration.ofSeconds(wakeupTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
         long t0 = System.currentTimeMillis();
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
@@ -214,109 +294,128 @@ public class BotApiService {
                     if (err != null || resp.statusCode() < 200 || resp.statusCode() >= 300) {
                         int code = (resp != null) ? resp.statusCode() : -1;
                         if (code == 401 || code == 403) {
-                            apiState = ApiState.AUTH_FAILED;
-                            plugin.getLogger().severe("[AutoStart] Invalid MOD_API_KEY (HTTP " + code + ")! Stopping retries.");
+                            setNodeState(node, ApiState.AUTH_FAILED);
+                            plugin.getLogger().severe(tag + " Invalid API key (HTTP " + code + ")! Stopping retries.");
                             return;
                         }
                         if (attempt < maxRetries) {
-                            apiState = ApiState.WAKING;
-                            plugin.getLogger().warning("[AutoStart] Render may be waking up (HTTP " + code + "). Retrying in " + retryIntervalSec + "s...");
+                            setNodeState(node, ApiState.WAKING);
+                            plugin.getLogger().warning(tag + (node.isRender() ? " Render may be waking up" : " Node unreachable")
+                                    + " (HTTP " + code + "). Retrying in " + retryIntervalSec + "s...");
                             Bukkit.getScheduler().runTaskLater(plugin,
-                                    () -> autoStartBotSequence(attempt + 1, maxRetries, retryIntervalSec),
+                                    () -> autoStartNodeSequence(node, attempt + 1, maxRetries, retryIntervalSec),
                                     retryIntervalSec * 20L);
                         } else {
-                            apiState = ApiState.UNREACHABLE;
-                            plugin.getLogger().warning("[AutoStart] Max retries reached. Could not reach Render.");
+                            setNodeState(node, ApiState.UNREACHABLE);
+                            plugin.getLogger().warning(tag + " Max retries reached.");
                         }
                         return;
                     }
-                    lastLatencyMs = (int) Math.max(1L, System.currentTimeMillis() - t0);
-                    apiState = ApiState.ONLINE;
-                    BotStateSnapshot snap = parseBody(resp.body(), config.getActiveBotConfigName());
+                    setNodeLatencyMs(node, (int) Math.max(1L, System.currentTimeMillis() - t0));
+                    setNodeState(node, ApiState.ONLINE);
+                    BotStateSnapshot snap = parseBody(resp.body(), node.getBotName());
                     if ("running".equalsIgnoreCase(snap.runtimeStatus)
                             || "initializing".equalsIgnoreCase(snap.runtimeStatus)) {
-                        plugin.getLogger().info("[AutoStart] Bot is already active (" + snap.runtimeStatus + ").");
+                        plugin.getLogger().info(tag + " Bot " + node.getBotName() + " is already active (" + snap.runtimeStatus + ").");
                         return;
                     }
-                    startBotSystem(attempt, maxRetries, retryIntervalSec);
+                    startNodeBot(node, attempt, maxRetries, retryIntervalSec);
                 }));
     }
 
-    private void startBotSystem(int attempt, int maxRetries, int retryIntervalSec) {
+    private void startNodeBot(BotNode node, int attempt, int maxRetries, int retryIntervalSec) {
         if (!plugin.isEnabled()) return;
-        URI uri = resolveEndpoint("start", "/api/mod/bot/start", null);
+        String tag = "[AutoStart][" + node.getId() + " " + node.getTypeBadge() + "]";
+        URI uri = resolveEndpoint(node, "start", "/api/mod/bot/start", null);
         if (uri == null) return;
 
-        JsonObject cfg = buildSessionConfig();
+        JsonObject cfg = buildSessionConfig(node);
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .timeout(Duration.ofSeconds(wakeupTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(cfg.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
-        plugin.getLogger().info("[AutoStart] Sending START BOT (" + cfg.get("custom_username").getAsString() + ")...");
+        plugin.getLogger().info(tag + " Sending START BOT (" + cfg.get("custom_username").getAsString()
+                + " v" + cfg.get("version").getAsString() + ")...");
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     if (!plugin.isEnabled()) return;
                     if (err == null && resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                        apiState = ApiState.ONLINE;
-                        BotStateSnapshot snap = parseBody(resp.body(), config.getActiveBotConfigName());
+                        setNodeState(node, ApiState.ONLINE);
+                        BotStateSnapshot snap = parseBody(resp.body(), node.getBotName());
                         snap.runtimeStatus = "initializing";
-                        plugin.getLogger().info("[AutoStart] Bot start command sent successfully!");
+                        plugin.getLogger().info(tag + " Bot start command sent successfully!");
                     } else {
                         int code = (resp != null) ? resp.statusCode() : -1;
                         String detail = (resp != null) ? errSuffix(resp.body()) : "";
-                        plugin.getLogger().warning("[AutoStart] Start failed (HTTP " + code + detail + ").");
+                        plugin.getLogger().warning(tag + " Start failed (HTTP " + code + detail + ").");
                         if (code == 401 || code == 403) {
-                            apiState = ApiState.AUTH_FAILED;
+                            setNodeState(node, ApiState.AUTH_FAILED);
                             return;
                         }
                         if (attempt < maxRetries && code != 400) {
-                            apiState = ApiState.WAKING;
+                            setNodeState(node, ApiState.WAKING);
                             Bukkit.getScheduler().runTaskLater(plugin,
-                                    () -> autoStartBotSequence(attempt + 1, maxRetries, retryIntervalSec),
+                                    () -> autoStartNodeSequence(node, attempt + 1, maxRetries, retryIntervalSec),
                                     retryIntervalSec * 20L);
                         }
                     }
                 }));
     }
 
+    /** Stops all enabled nodes with auto-stop=true concurrently within shutdown-timeout-seconds. */
     public void stopBotSyncOnShutdown() {
-        if (!config.hasApiKey()) return;
-        URI uri = resolveEndpoint("stop", "/api/mod/bot/stop", null);
-        if (uri == null) return;
+        stopAllNodesSyncOnShutdown();
+    }
+
+    public void stopAllNodesSyncOnShutdown() {
         int sec = Math.max(2, Math.min(15, config.raw().getInt("auto-lifecycle.shutdown-timeout-seconds", 5)));
-        try {
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        for (BotNode node : config.getEnabledNodes()) {
+            if (!node.isAutoStop() || !node.hasValidUrl() || !config.hasNodeApiKey(node)) continue;
+            URI uri = resolveEndpoint(node, "stop", "/api/mod/bot/stop", null);
+            if (uri == null) continue;
             JsonObject payload = new JsonObject();
             if (config.isMultiBotParamEnabled()) {
-                payload.addProperty("botName", config.getActiveBotConfigName());
+                payload.addProperty("botName", node.getBotName());
             }
             HttpRequest.Builder req = HttpRequest.newBuilder()
                     .uri(uri)
                     .timeout(Duration.ofSeconds(sec))
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8));
-            applyAuth(req);
-            plugin.getLogger().info("[AutoStop] Server shutting down -> Sending STOP BOT...");
-            HttpResponse<String> resp = httpClient.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                plugin.getLogger().info("[AutoStop] Bot stopped cleanly!");
-            } else {
-                plugin.getLogger().warning("[AutoStop] Stop response: HTTP " + resp.statusCode());
-            }
+            applyAuth(req, node);
+            plugin.getLogger().info("[AutoStop][" + node.getId() + " " + node.getTypeBadge() + "] Sending STOP (" + node.getBotName() + ")...");
+            futures.add(httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .handle((resp, err) -> {
+                        if (err != null) {
+                            plugin.getLogger().warning("[AutoStop][" + node.getId() + "] Failed: " + err.getMessage());
+                        } else if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                            plugin.getLogger().info("[AutoStop][" + node.getId() + "] Stopped cleanly!");
+                        } else {
+                            plugin.getLogger().warning("[AutoStop][" + node.getId() + "] HTTP " + resp.statusCode());
+                        }
+                        return null;
+                    }));
+        }
+        if (futures.isEmpty()) return;
+        try {
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).get(sec + 2L, TimeUnit.SECONDS);
         } catch (Exception e) {
-            plugin.getLogger().warning("[AutoStop] Failed to stop bot on shutdown: " + e.getMessage());
+            plugin.getLogger().warning("[AutoStop] Timed out waiting for nodes to stop: " + e.getMessage());
         }
     }
 
     public void handshake(Player player, Consumer<Boolean> done) {
         if (!guard.isAuthorized(player, true, "api.handshake")) return;
-        if (!checkKeyPresent(player)) {
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) {
             if (done != null) sync(() -> done.accept(false));
             return;
         }
-        URI uri = resolveEndpoint("handshake", "/api/mod/handshake", null);
+        URI uri = resolveEndpoint(node, "handshake", "/api/mod/handshake", null);
         if (uri == null) {
             msg(player, lang.msg("api-invalid-url"));
             if (done != null) sync(() -> done.accept(false));
@@ -337,35 +436,36 @@ public class BotApiService {
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .timeout(Duration.ofSeconds(wakeupTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
-        apiState = ApiState.WAKING;
+        setNodeState(node, ApiState.WAKING);
         long t0 = System.currentTimeMillis();
-        msg(player, lang.msg("api-connecting"));
+        msg(player, lang.msg("api-connecting") + " §7" + node.getTypeBadge() + " §f" + node.getHostOnly());
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     if (err != null) {
-                        apiState = ApiState.UNREACHABLE;
+                        setNodeState(node, ApiState.UNREACHABLE);
                         msg(player, lang.msg("api-connect-failed"));
                         if (done != null) done.accept(false);
                         return;
                     }
                     int code = resp.statusCode();
                     if (code >= 200 && code < 300) {
-                        apiState = ApiState.ONLINE;
-                        lastLatencyMs = (int) Math.max(1L, System.currentTimeMillis() - t0);
-                        BotStateSnapshot snap = parseBody(resp.body(), config.getActiveBotConfigName());
-                        msg(player, lang.msg("api-handshake-ok", "ms", String.valueOf(lastLatencyMs), "status", snap.runtimeStatus));
+                        setNodeState(node, ApiState.ONLINE);
+                        int ms = (int) Math.max(1L, System.currentTimeMillis() - t0);
+                        setNodeLatencyMs(node, ms);
+                        BotStateSnapshot snap = parseBody(resp.body(), node.getBotName());
+                        msg(player, lang.msg("api-handshake-ok", "ms", String.valueOf(ms), "status", snap.runtimeStatus));
                         if (done != null) done.accept(true);
                     } else if (code == 401 || code == 403) {
-                        apiState = ApiState.AUTH_FAILED;
+                        setNodeState(node, ApiState.AUTH_FAILED);
                         msg(player, lang.msg("api-bad-key", "code", String.valueOf(code)));
                         if (done != null) done.accept(false);
                     } else {
-                        apiState = (code >= 500) ? ApiState.WAKING : ApiState.UNREACHABLE;
+                        setNodeState(node, (code >= 500) ? ApiState.WAKING : ApiState.UNREACHABLE);
                         msg(player, lang.msg("api-http-error", "code", String.valueOf(code), "detail", errSuffix(resp.body())));
                         if (done != null) done.accept(false);
                     }
@@ -378,44 +478,49 @@ public class BotApiService {
     }
 
     public void fetchStateSilent(Runnable done) {
-        if (!plugin.isEnabled() || !config.hasApiKey()) {
+        fetchNodeStateSilent(config.getActiveNode(), done);
+    }
+
+    public void fetchNodeStateSilent(BotNode node, Runnable done) {
+        if (!plugin.isEnabled() || node == null || !node.hasValidUrl() || !config.hasNodeApiKey(node)) {
             if (done != null) sync(done);
             return;
         }
-        String botName = config.getActiveBotConfigName();
-        URI uri = resolveEndpoint("state", "/api/mod/state", botName);
+        String botName = node.getBotName();
+        URI uri = resolveEndpoint(node, "state", "/api/mod/state", botName);
         if (uri == null) {
             if (done != null) sync(done);
             return;
         }
-        if (!statePollInFlight.compareAndSet(false, true)) {
+        AtomicBoolean lock = nodePollLocks.computeIfAbsent(nodeKey(node), k -> new AtomicBoolean(false));
+        if (!lock.compareAndSet(false, true)) {
             if (done != null) sync(done);
             return;
         }
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getStateTimeoutSec()))
+                .timeout(Duration.ofSeconds(stateTimeoutSec(node)))
                 .GET();
-        applyAuth(req);
+        applyAuth(req, node);
         long t0 = System.currentTimeMillis();
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> {
-                    statePollInFlight.set(false);
+                    lock.set(false);
                     sync(() -> {
                         if (err != null) {
-                            if (apiState != ApiState.AUTH_FAILED) {
-                                apiState = ApiState.UNREACHABLE;
+                            if (getNodeState(node) != ApiState.AUTH_FAILED) {
+                                setNodeState(node, ApiState.UNREACHABLE);
                             }
                         } else {
                             int code = resp.statusCode();
                             if (code >= 200 && code < 300) {
-                                apiState = ApiState.ONLINE;
-                                lastLatencyMs = (int) Math.max(1L, System.currentTimeMillis() - t0);
+                                setNodeState(node, ApiState.ONLINE);
+                                setNodeLatencyMs(node, (int) Math.max(1L, System.currentTimeMillis() - t0));
                                 parseBody(resp.body(), botName);
                             } else if (code == 401 || code == 403) {
-                                apiState = ApiState.AUTH_FAILED;
+                                setNodeState(node, ApiState.AUTH_FAILED);
                             } else if (code == 502 || code == 503 || code == 504) {
-                                apiState = ApiState.WAKING;
+                                setNodeState(node, ApiState.WAKING);
                             }
                         }
                         if (done != null) done.run();
@@ -429,7 +534,8 @@ public class BotApiService {
 
     public void sendCommand(Player player, String rawCmd, Runnable done) {
         if (!guard.isAuthorized(player, true, "api.command")) return;
-        if (!checkKeyPresent(player)) {
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) {
             if (done != null) sync(done);
             return;
         }
@@ -439,7 +545,7 @@ public class BotApiService {
             if (done != null) sync(done);
             return;
         }
-        URI uri = resolveEndpoint("command", "/api/mod/command", null);
+        URI uri = resolveEndpoint(node, "command", "/api/mod/command", null);
         if (uri == null) {
             msg(player, lang.msg("api-invalid-url"));
             if (done != null) sync(done);
@@ -447,28 +553,29 @@ public class BotApiService {
         }
         JsonObject body = new JsonObject();
         body.addProperty("command", cmd);
-        attachSenderFields(body, player);
+        attachSenderFields(body, player, node);
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getTimeoutSec()))
+                .timeout(Duration.ofSeconds(cmdTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
         msg(player, lang.msg("api-sending-cmd", "cmd", cmd));
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
-                    handleResult(player, resp, err);
+                    handleResult(player, node, resp, err);
                     if (done != null) done.run();
                 }));
     }
 
     public void sendBatch(Player player, List<String> commands) {
         if (!guard.isAuthorized(player, true, "api.batch")) return;
-        if (!checkKeyPresent(player)) return;
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
         if (commands == null || commands.isEmpty()) return;
-        URI uri = resolveEndpoint("batch", "/api/mod/batch", null);
+        URI uri = resolveEndpoint(node, "batch", "/api/mod/batch", null);
         if (uri == null) {
             msg(player, lang.msg("api-invalid-url"));
             return;
@@ -476,7 +583,7 @@ public class BotApiService {
         int chunk = config.getBatchChunkSize();
         for (int i = 0; i < commands.size(); i += chunk) {
             JsonObject body = new JsonObject();
-            attachSenderFields(body, player);
+            attachSenderFields(body, player, node);
             JsonArray arr = new JsonArray();
             for (int j = i; j < Math.min(i + chunk, commands.size()); j++) {
                 String c = normCmd(commands.get(j));
@@ -486,54 +593,55 @@ public class BotApiService {
             body.add("commands", arr);
             HttpRequest.Builder req = HttpRequest.newBuilder()
                     .uri(uri)
-                    .timeout(Duration.ofSeconds(config.getTimeoutSec()))
+                    .timeout(Duration.ofSeconds(cmdTimeoutSec(node)))
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-            applyAuth(req);
+            applyAuth(req, node);
             httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                    .whenComplete((resp, err) -> sync(() -> handleResult(player, resp, err)));
+                    .whenComplete((resp, err) -> sync(() -> handleResult(player, node, resp, err)));
         }
     }
 
     public void startBot(Player player) {
         if (!guard.isAuthorized(player, true, "api.start")) return;
-        if (!checkKeyPresent(player)) return;
-        URI uri = resolveEndpoint("start", "/api/mod/bot/start", null);
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
+        URI uri = resolveEndpoint(node, "start", "/api/mod/bot/start", null);
         if (uri == null) {
             msg(player, lang.msg("api-invalid-url"));
             return;
         }
-        String custom = config.getSessionString("custom-username", "HuyHoangVN");
-        boolean random = config.getSessionBoolean("random-username", false);
+        JsonObject cfg = buildSessionConfig(node);
+        String custom = cfg.get("custom_username").getAsString();
+        boolean random = cfg.get("random_username").getAsBoolean();
         if (!random && !custom.matches("^[A-Za-z0-9_]{3,16}$")) {
             msg(player, lang.msg("api-invalid-bot-name"));
             return;
         }
-        JsonObject cfg = buildSessionConfig();
 
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getWakeupTimeoutSec()))
+                .timeout(Duration.ofSeconds(wakeupTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(cfg.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
-        msg(player, lang.msg("api-starting-bot", "bot", random ? lang.get("messages.random-name") : custom));
+        msg(player, lang.msg("api-starting-bot", "bot", (random ? lang.get("messages.random-name") : custom) + " " + node.getTypeBadge()));
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     if (err != null) {
-                        apiState = ApiState.UNREACHABLE;
+                        setNodeState(node, ApiState.UNREACHABLE);
                         msg(player, lang.msg("api-start-failed"));
                         return;
                     }
                     int code = resp.statusCode();
                     if (code >= 200 && code < 300) {
-                        apiState = ApiState.ONLINE;
+                        setNodeState(node, ApiState.ONLINE);
                         BotStateSnapshot snap = parseBody(resp.body(), custom);
                         snap.runtimeStatus = "initializing";
                         msg(player, lang.msg("api-start-ok"));
                     } else if (code == 401 || code == 403) {
-                        apiState = ApiState.AUTH_FAILED;
+                        setNodeState(node, ApiState.AUTH_FAILED);
                         msg(player, lang.msg("api-bad-key", "code", String.valueOf(code)));
                     } else {
                         msg(player, lang.msg("api-http-error", "code", String.valueOf(code), "detail", errSuffix(resp.body())));
@@ -547,34 +655,35 @@ public class BotApiService {
 
     public void stopBot(Player player, Runnable afterStop) {
         if (!guard.isAuthorized(player, true, "api.stop")) return;
-        if (!checkKeyPresent(player)) return;
-        URI uri = resolveEndpoint("stop", "/api/mod/bot/stop", null);
+        BotNode node = config.getActiveNode();
+        if (!checkKeyPresent(player, node)) return;
+        URI uri = resolveEndpoint(node, "stop", "/api/mod/bot/stop", null);
         if (uri == null) {
             msg(player, lang.msg("api-invalid-url"));
             return;
         }
         JsonObject payload = new JsonObject();
         if (config.isMultiBotParamEnabled()) {
-            payload.addProperty("botName", config.getActiveBotConfigName());
+            payload.addProperty("botName", node.getBotName());
         }
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(uri)
-                .timeout(Duration.ofSeconds(config.getTimeoutSec()))
+                .timeout(Duration.ofSeconds(cmdTimeoutSec(node)))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8));
-        applyAuth(req);
+        applyAuth(req, node);
 
-        msg(player, lang.msg("api-stopping-bot"));
+        msg(player, lang.msg("api-stopping-bot") + " §7" + node.getTypeBadge());
         httpClient.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .whenComplete((resp, err) -> sync(() -> {
                     if (err == null && resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                        apiState = ApiState.ONLINE;
-                        getCachedState().runtimeStatus = "stopped";
+                        setNodeState(node, ApiState.ONLINE);
+                        getStateFor(node.getBotName()).runtimeStatus = "stopped";
                         String m = field(resp.body(), "message");
                         msg(player, lang.msg("api-stop-ok", "msg", (m != null && !m.isEmpty()) ? m : lang.get("messages.api-stop-default")));
                         if (afterStop != null) afterStop.run();
                     } else if (resp != null && (resp.statusCode() == 401 || resp.statusCode() == 403)) {
-                        apiState = ApiState.AUTH_FAILED;
+                        setNodeState(node, ApiState.AUTH_FAILED);
                         msg(player, lang.msg("api-bad-key", "code", String.valueOf(resp.statusCode())));
                     } else {
                         msg(player, lang.msg("api-stop-failed"));
@@ -588,37 +697,63 @@ public class BotApiService {
         stopBot(player, () -> Bukkit.getScheduler().runTaskLater(plugin, () -> startBot(player), 60L));
     }
 
-    private boolean checkKeyPresent(Player player) {
-        if (config.hasApiKey()) return true;
-        msg(player, lang.msg("api-missing-key"));
+    public String buildNodesReport(boolean colorized) {
+        StringBuilder sb = new StringBuilder();
+        List<BotNode> nodes = config.getNodes();
+        String activeBot = config.getActiveBotConfigName();
+        sb.append(colorized ? "§b§l=== DANH SÁCH NODE BOT (" + nodes.size() + ") ===\n"
+                : "=== BOT NODES (" + nodes.size() + ") ===\n");
+        for (BotNode n : nodes) {
+            boolean isActive = n.isEnabled() && n.getBotName().equalsIgnoreCase(activeBot);
+            String state = n.isEnabled() ? getNodeState(n).name() : "DISABLED";
+            int ms = getNodeLatencyMs(n);
+            String keyStat = config.hasNodeApiKey(n) ? "OK" : "MISSING";
+            String badge = n.isRender() ? (colorized ? "§e[Render]" : "[Render]") : (colorized ? "§a[Thường]" : "[Standard]");
+            String star = isActive ? (colorized ? "§b★ " : "* ") : (colorized ? "§7- " : "- ");
+            sb.append(star)
+              .append(colorized ? "§f" : "").append(n.getId())
+              .append(" ").append(badge)
+              .append(colorized ? " §7| Bot: §e" : " | Bot: ").append(n.getBotName())
+              .append(colorized ? " §7| §f" : " | ").append(n.getHostOnly())
+              .append(colorized ? " §7| Key: " + (config.hasNodeApiKey(n) ? "§a" : "§c") : " | Key: ").append(keyStat)
+              .append(colorized ? " §7| " + (n.isEnabled() ? "§f" : "§8") : " | ").append(state)
+              .append(ms >= 0 ? (" (" + ms + "ms)") : "")
+              .append("\n");
+        }
+        return sb.toString().trim();
+    }
+
+    private boolean checkKeyPresent(Player player, BotNode node) {
+        if (config.hasNodeApiKey(node)) return true;
+        msg(player, lang.msg("api-missing-key") + " §7(node=" + node.getId() + ")");
         return false;
     }
 
-    private void handleResult(Player player, HttpResponse<String> resp, Throwable err) {
+    private void handleResult(Player player, BotNode node, HttpResponse<String> resp, Throwable err) {
         if (err != null) {
-            apiState = ApiState.UNREACHABLE;
+            setNodeState(node, ApiState.UNREACHABLE);
             msg(player, lang.msg("api-unreachable"));
             return;
         }
         int code = resp.statusCode();
         if (code == 401 || code == 403) {
-            apiState = ApiState.AUTH_FAILED;
+            setNodeState(node, ApiState.AUTH_FAILED);
             msg(player, lang.msg("api-bad-key", "code", String.valueOf(code)));
             return;
         }
         if (code == 409) {
-            apiState = ApiState.ONLINE;
+            setNodeState(node, ApiState.ONLINE);
             String e = field(resp.body(), "error");
             msg(player, lang.msg("api-bot-not-running", "msg", (e != null && !e.isEmpty()) ? e : lang.get("messages.api-bot-not-running-default")));
             return;
         }
         if (code < 200 || code >= 300) {
-            if (code == 502 || code == 503 || code == 504) apiState = ApiState.WAKING;
+            if (code == 502 || code == 503 || code == 504) setNodeState(node, ApiState.WAKING);
             msg(player, lang.msg("api-http-error", "code", String.valueOf(code), "detail", errSuffix(resp.body())));
             return;
         }
-        apiState = ApiState.ONLINE;
-        parseBody(resp.body(), config.getActiveBotConfigName());
+        setNodeState(node, ApiState.ONLINE);
+        parseBody(resp.body(), node.getBotName());
         String m = field(resp.body(), "message");
         if (m != null && !m.isEmpty()) msg(player, lang.get("prefix") + m);
     }

@@ -1140,8 +1140,12 @@ public class BedrockFormMenu {
                 .content(lang.get("menus.power.switch-content", "bot", current));
         for (String bName : known) {
             boolean online = Bukkit.getPlayerExact(bName) != null;
-            builder.button((bName.equalsIgnoreCase(current) ? "§a§l★ " : "§f§l") + bName
-                            + "\n" + (online ? lang.get("menus.power.switch-online") : lang.get("menus.power.switch-offline")),
+            com.touchsmp.bridge.api.BotNode node = config.getNodeForBot(bName);
+            boolean matchedNode = node != null && node.getBotName().equalsIgnoreCase(bName);
+            String badge = matchedNode ? (" §7" + node.getTypeBadge()) : "";
+            builder.button((bName.equalsIgnoreCase(current) ? "§a§l★ " : "§f§l") + bName + badge
+                            + "\n" + (online ? lang.get("menus.power.switch-online") : lang.get("menus.power.switch-offline"))
+                            + (matchedNode ? (" §7• " + node.getHostOnly()) : ""),
                     FormImage.Type.PATH, icon("name-tag", "textures/items/name_tag.png"));
         }
         builder.button(lang.get("menus.power.switch-add"), FormImage.Type.PATH, icon("paper", "textures/items/paper.png"));

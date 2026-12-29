@@ -1,19 +1,19 @@
 # =========================================================
-# TouchSmpBotBridge SERVER PLUGIN v4.5.0 - Main Configuration
+# TouchSmpBotBridge SERVER PLUGIN v4.6.0 - Main Configuration
 # Runs on Paper/Spigot 1.21.4 + Floodgate (Bedrock Forms + Java Chest GUI).
 # Separate from Java Client Mod (client-v*).
 # Run /bot reload after editing to apply changes immediately.
 # NOTE:
-# - Put MOD_API_KEY in secrets.yml (or env var TSMP_MOD_API_KEY).
+# - Put MOD_API_KEY & per-node keys in secrets.yml (or env TSMP_MOD_API_KEY).
 # - Configure Kits & Custom Give items in kits.yml.
 # - Runtime changes (UUID bindings, allow/block, active bot,
 #   form overrides) are saved in data.yml so comments here stay intact.
 # - Plugin updates are handled by the standalone TouchSmpAutoUpdater plugin.
 # - On future updates, missing keys are auto-merged with timestamped backups
-#   in backups/ — your existing settings are NEVER overwritten.
+#   in backups/ — your existing settings (including nodes:) are NEVER overwritten.
 # =========================================================
 
-config-version: 2
+config-version: 3
 
 language: "vi"
 
@@ -37,13 +37,44 @@ auto-lifecycle:
   auto-stop-on-shutdown: true
   shutdown-timeout-seconds: 5
 
+# =========================================================
+# Multi-Backend Nodes (chay song song nhieu Bot tren nhieu host/RAM rieng)
+# - type: "render"   -> Render Free (hay ngu ~40s): tu goi /ping, timeout dai, retry dai
+# - type: "standard" -> Host thuong / luon bat (VPS, Railway, Koyeb, Termux): timeout ngan
+# Khoa API rieng cua tung node dat trong secrets.yml -> node-keys.<ten-node>
+# (Node dau tien "render-1" neu de trong se tu dung mod-api-key cu de tuong thich nguoc!)
+# =========================================================
+nodes:
+  render-1:
+    enabled: true
+    type: "render"
+    label: "Render Free"
+    url: "https://b-tver.onrender.com"
+    bot-name: "MinhKhoiVN"
+    version: "1.20.4"
+    auto-start: true
+    auto-stop: true
+
+  host-2:
+    enabled: false
+    type: "standard"
+    label: "Host 2"
+    url: "https://CHANGE_ME_NODE_2_URL"
+    bot-name: "HuyHoangVN"
+    version: "1.21.4"
+    auto-start: true
+    auto-stop: true
+
 api:
+  # Legacy fallback if nodes: is removed/empty
   url: "https://b-tver.onrender.com"
   key: ""
   connect-timeout-seconds: 10
   timeout-seconds: 15
   wakeup-timeout-seconds: 55
   state-timeout-seconds: 10
+  standard-timeout-seconds: 12
+  standard-state-timeout-seconds: 6
   batch-chunk-size: 10
   max-command-length: 160
   send-extended-metadata: false
@@ -72,8 +103,9 @@ remote-item:
   cooldown-ms: 450
 
 bots:
-  active-name: "HuyHoangVN"
+  active-name: "MinhKhoiVN"
   known-names:
+    - "MinhKhoiVN"
     - "HuyHoangVN"
 
 # =========================================================
@@ -218,8 +250,8 @@ presets:
 
 session:
   host: "crossplayvn.seedloaf.gg"
-  port: "25565"
-  version: "1.21.4"
+  port: "59167"
+  version: "1.20.4"
   play-minutes: "720"
   play-time-options:
     - "60"
@@ -227,7 +259,7 @@ session:
     - "720"
     - "1440"
   random-username: false
-  custom-username: "HuyHoangVN"
+  custom-username: "MinhKhoiVN"
   enable-attack: true
   min-attack-sec: "0.2"
   max-attack-sec: "60"

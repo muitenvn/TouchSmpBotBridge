@@ -4,16 +4,18 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
-| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.5.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
+| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.6.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
 | **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.5`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
 | **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper/Spigot 1.21.4 *(cài 1 lần dùng mãi mãi)* | `updater-v*` *(hiện tại: `updater-v1.0.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
 | **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.1`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
 
 ---
 
-## 1. Bot Controller Server Plugin (`server-v4.5.0`)
-- Đủ **74 lệnh** `b-tver` theo 5 nhóm (`commands-map`), **11 Kit** trong `kits.yml`, **Whitelist tuyệt đối** (chặn cả OP), **Zero-Loss Config Auto-Migration** (`backups/`).
-- **Đã gỡ bỏ auto-updater nội bộ** — mọi cập nhật giờ do plugin độc lập **`TouchSmpAutoUpdater`** đảm nhận.
+## 1. Bot Controller Server Plugin (`server-v4.6.0`)
+- **Multi-Backend `nodes:`** — chạy song song nhiều Bot trên nhiều host/RAM độc lập, tự phân biệt **`render`** (tự `/ping`, timeout 55s, retry dài) và **`standard`** (VPS/Railway/Koyeb/Termux, timeout ngắn 12s). Lệnh `/bot nodes`.
+- Tách khóa API từng node trong `secrets.yml → node-keys` (node đầu tiên tự fallback sang `mod-api-key` cũ để nâng cấp **không cần cấu hình lại**).
+- Đủ **74 lệnh** `b-tver`, **11 Kit** trong `kits.yml` (đồng bộ `RESPAWN_ANCHOR:64` + full công cụ/vũ khí), **Whitelist tuyệt đối** (chặn cả OP), **Zero-Loss Config Auto-Migration** (`backups/`).
+- **Đã gỡ bỏ auto-updater nội bộ** — mọi cập nhật do **`TouchSmpAutoUpdater`** đảm nhận.
 
 ## 2. Bedrock UI Builder (`ui-v1.0.5` / pack `v1.0.6`)
 - Chi tiết: [bedrock-ui/README.md](bedrock-ui/README.md).
