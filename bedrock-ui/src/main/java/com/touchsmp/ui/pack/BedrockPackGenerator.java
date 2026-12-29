@@ -44,8 +44,23 @@ public class BedrockPackGenerator {
             int[] minEngineVersion,
             String permissionHideMode,
             String pluginVersion,
-            String bindMode
+            String bindMode,
+            boolean reskinVanillaForms,
+            int vanillaGridColumns,
+            int vanillaButtonHeight
     ) {
+        public PackOptions(
+                String packName,
+                String packDescription,
+                String outputFile,
+                int[] minEngineVersion,
+                String permissionHideMode,
+                String pluginVersion,
+                String bindMode
+        ) {
+            this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode, pluginVersion, bindMode, true, 2, 34);
+        }
+
         public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion) {
             return new PackOptions(
                     cfg.getPackName(),
@@ -54,7 +69,10 @@ public class BedrockPackGenerator {
                     cfg.getMinEngineVersion(),
                     cfg.getPermissionHideMode(),
                     pluginVersion == null ? "" : pluginVersion.trim(),
-                    cfg.getPackBindMode()
+                    cfg.getPackBindMode(),
+                    cfg.isReskinVanillaForms(),
+                    cfg.getVanillaGridColumns(),
+                    cfg.getVanillaButtonHeight()
             );
         }
 
@@ -101,9 +119,9 @@ public class BedrockPackGenerator {
         if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
         }
-        // Guarantee v1.0.4+ when upgrading from older v1.0.1/v1.0.2/v1.0.3 cached packs
-        if (pluginUpgraded && patch < 4) {
-            patch = 4;
+        // Guarantee v1.0.5+ when upgrading from older v1.0.1–v1.0.4 cached packs
+        if (pluginUpgraded && patch < 5) {
+            patch = 5;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
@@ -806,8 +824,442 @@ public class BedrockPackGenerator {
         return img;
     }
 
+    private JsonObject buildDarkDialogFrame(int winW, int winH, String childControlRef) {
+        int pad = 6;
+        int innerW = winW - pad * 2;
+        int innerH = winH - pad * 2;
+        int headerH = 20;
+        int gap1 = 2;
+        int divH = 1;
+        int gap2 = 4;
+        int bodyH = innerH - headerH - gap1 - divH - gap2;
+
+        JsonObject panel = new JsonObject();
+        panel.addProperty("type", "panel");
+        panel.add("size", arr(winW, winH));
+        panel.addProperty("anchor_from", "center");
+        panel.addProperty("anchor_to", "center");
+        panel.addProperty("layer", 2);
+
+        JsonArray controls = new JsonArray();
+
+        JsonObject bg = new JsonObject();
+        bg.addProperty("type", "image");
+        bg.addProperty("texture", "textures/ui/tsui_fill");
+        bg.add("nineslice_size", singleInt(3));
+        bg.add("size", arr(winW, winH));
+        bg.add("color", hexToRgbArray("#181C24"));
+        bg.addProperty("alpha", 0.94);
+        bg.addProperty("layer", 1);
+        controls.add(named("bg", bg));
+
+        JsonObject border = new JsonObject();
+        border.addProperty("type", "image");
+        border.addProperty("texture", "textures/ui/tsui_border");
+        border.add("nineslice_size", singleInt(3));
+        border.add("size", arr(winW, winH));
+        border.add("color", hexToRgbArray("#435375"));
+        border.addProperty("alpha", 0.95);
+        border.addProperty("layer", 2);
+        controls.add(named("border", border));
+
+        JsonObject inner = new JsonObject();
+        inner.addProperty("type", "stack_panel");
+        inner.addProperty("orientation", "vertical");
+        inner.addProperty("layer", 3);
+        inner.add("size", arr(innerW, innerH));
+        inner.addProperty("anchor_from", "center");
+        inner.addProperty("anchor_to", "center");
+
+        JsonArray innerControls = new JsonArray();
+
+        // Header bar (#title_text + red close X button)
+        JsonObject header = new JsonObject();
+        header.addProperty("type", "panel");
+        header.add("size", arr(innerW, headerH));
+        JsonArray hc = new JsonArray();
+
+        JsonObject titleLbl = new JsonObject();
+        titleLbl.addProperty("type", "label");
+        titleLbl.addProperty("text", "#title_text");
+        titleLbl.add("color", arrF(1.0, 1.0, 1.0));
+        titleLbl.addProperty("shadow", true);
+        titleLbl.addProperty("font_scale_factor", 1.0);
+        titleLbl.addProperty("anchor_from", "left_middle");
+        titleLbl.addProperty("anchor_to", "left_middle");
+        titleLbl.add("offset", arr(2, 0));
+        titleLbl.add("size", arr(innerW - 24, 18));
+        titleLbl.addProperty("layer", 4);
+        titleLbl.add("bindings", singlePlainBinding("#title_text"));
+        hc.add(named("title_label", titleLbl));
+
+        JsonObject closeWrap = new JsonObject();
+        JsonObject closeRef = new JsonObject();
+        closeRef.addProperty("anchor_from", "right_middle");
+        closeRef.addProperty("anchor_to", "right_middle");
+        closeRef.add("offset", arr(-2, 0));
+        closeRef.add("size", arr(14, 14));
+        closeRef.addProperty("layer", 6);
+        closeWrap.add("close_btn@server_form.tsui_close_button", closeRef);
+        hc.add(closeWrap);
+
+        header.add("controls", hc);
+        innerControls.add(named("header", header));
+        innerControls.add(named("header_gap_1", spacerPanel(innerW, gap1)));
+
+        JsonObject div = new JsonObject();
+        div.addProperty("type", "image");
+        div.addProperty("texture", "textures/ui/tsui_fill");
+        div.add("size", arr(innerW, divH));
+        div.add("color", hexToRgbArray("#435375"));
+        div.addProperty("alpha", 0.6);
+        div.addProperty("layer", 3);
+        innerControls.add(named("header_divider", div));
+        innerControls.add(named("header_gap_2", spacerPanel(innerW, gap2)));
+
+        JsonObject body = new JsonObject();
+        body.addProperty("type", "panel");
+        body.add("size", arr(innerW, bodyH));
+        body.addProperty("layer", 3);
+        JsonArray bc = new JsonArray();
+        JsonObject childWrap = new JsonObject();
+        JsonObject childProps = new JsonObject();
+        childProps.add("size", arr(innerW, bodyH));
+        childWrap.add("content@" + childControlRef, childProps);
+        bc.add(childWrap);
+        body.add("controls", bc);
+        innerControls.add(named("body", body));
+
+        inner.add("controls", innerControls);
+        controls.add(named("inner", inner));
+
+        panel.add("controls", controls);
+        return panel;
+    }
+
+    private JsonObject buildDynamicButtonVisualState(
+            int btnW,
+            int btnH,
+            String fillHex,
+            String borderHex,
+            double opacity,
+            int pressOffsetY
+    ) {
+        JsonObject state = new JsonObject();
+        state.addProperty("type", "panel");
+        state.add("size", arr(btnW, btnH));
+        JsonArray c = new JsonArray();
+
+        JsonObject fill = new JsonObject();
+        fill.addProperty("type", "image");
+        fill.addProperty("texture", "textures/ui/tsui_fill");
+        fill.add("nineslice_size", singleInt(3));
+        fill.add("size", arr(btnW, btnH));
+        fill.add("color", hexToRgbArray(fillHex));
+        fill.addProperty("alpha", round2(opacity));
+        fill.addProperty("layer", 1);
+        c.add(named("fill", fill));
+
+        JsonObject border = new JsonObject();
+        border.addProperty("type", "image");
+        border.addProperty("texture", "textures/ui/tsui_border");
+        border.add("nineslice_size", singleInt(3));
+        border.add("size", arr(btnW, btnH));
+        border.add("color", hexToRgbArray(borderHex));
+        border.addProperty("alpha", 0.95);
+        border.addProperty("layer", 2);
+        c.add(named("border", border));
+
+        // Flat pixel panel (zero stack_panel / "fill" collapse issues on Bedrock 1.26+)
+        JsonObject content = new JsonObject();
+        content.addProperty("type", "panel");
+        content.add("size", arr(btnW, btnH));
+        content.addProperty("anchor_from", "center");
+        content.addProperty("anchor_to", "center");
+        if (pressOffsetY != 0) {
+            content.add("offset", arr(0, pressOffsetY));
+        }
+        content.addProperty("layer", 6);
+
+        JsonArray cc = new JsonArray();
+
+        int iconSz = Math.min(20, Math.max(14, btnH - 12));
+        JsonObject icon = new JsonObject();
+        icon.addProperty("type", "image");
+        icon.add("size", arr(iconSz, iconSz));
+        icon.addProperty("anchor_from", "left_middle");
+        icon.addProperty("anchor_to", "left_middle");
+        icon.add("offset", arr(6, 0));
+        icon.addProperty("layer", 10);
+        JsonArray ib = new JsonArray();
+        JsonObject imt = new JsonObject();
+        imt.addProperty("binding_name", "#form_button_texture");
+        imt.addProperty("binding_name_override", "#texture");
+        imt.addProperty("binding_type", "collection");
+        imt.addProperty("binding_collection_name", "form_buttons");
+        ib.add(imt);
+        JsonObject imf = new JsonObject();
+        imf.addProperty("binding_name", "#form_button_texture_file_system");
+        imf.addProperty("binding_name_override", "#texture_file_system");
+        imf.addProperty("binding_type", "collection");
+        imf.addProperty("binding_collection_name", "form_buttons");
+        ib.add(imf);
+        JsonObject imv = new JsonObject();
+        imv.addProperty("binding_type", "view");
+        imv.addProperty("source_property_name", "(not ((#texture = '') or (#texture = 'loading')))");
+        imv.addProperty("target_property_name", "#visible");
+        ib.add(imv);
+        icon.add("bindings", ib);
+        cc.add(named("icon", icon));
+
+        int textLeft = 6 + iconSz + 4;
+        int lblW = Math.max(28, btnW - textLeft - 4);
+        int lblH = Math.max(16, btnH - 6);
+        JsonObject label = new JsonObject();
+        label.addProperty("type", "label");
+        label.addProperty("text", "#form_button_text");
+        label.add("color", arrF(1.0, 1.0, 1.0));
+        label.addProperty("shadow", true);
+        label.addProperty("text_alignment", "left");
+        label.addProperty("anchor_from", "left_middle");
+        label.addProperty("anchor_to", "left_middle");
+        label.add("offset", arr(textLeft, 0));
+        label.add("size", arr(lblW, lblH));
+        label.addProperty("font_scale_factor", btnW >= 120 ? 0.80 : (btnW >= 86 ? 0.72 : 0.76));
+        label.addProperty("layer", 10);
+        JsonArray lb = new JsonArray();
+        JsonObject lbo = new JsonObject();
+        lbo.addProperty("binding_name", "#form_button_text");
+        lbo.addProperty("binding_type", "collection");
+        lbo.addProperty("binding_collection_name", "form_buttons");
+        lb.add(lbo);
+        label.add("bindings", lb);
+        cc.add(named("label", label));
+
+        content.add("controls", cc);
+        c.add(named("content", content));
+
+        state.add("controls", c);
+        return state;
+    }
+
+    private JsonObject buildDynamicGridButtonTemplate(int slotW, int slotH, int btnW, int btnH) {
+        JsonObject holder = new JsonObject();
+        holder.addProperty("type", "panel");
+        holder.add("size", arr(slotW, slotH));
+
+        JsonObject btn = new JsonObject();
+        btn.addProperty("type", "button");
+        btn.addProperty("$pressed_button_name", "button.form_button_click");
+        btn.add("size", arr(btnW, btnH));
+        btn.addProperty("anchor_from", "center");
+        btn.addProperty("anchor_to", "center");
+        btn.addProperty("layer", 4);
+        btn.addProperty("focus_enabled", true);
+        btn.addProperty("focus_magnet_enabled", true);
+        btn.addProperty("focus_wrap_enabled", true);
+        btn.addProperty("sound_name", "random.click");
+        btn.addProperty("sound_volume", 1.0);
+        btn.addProperty("sound_pitch", 1.0);
+        btn.addProperty("default_control", "default");
+        btn.addProperty("hover_control", "hover");
+        btn.addProperty("pressed_control", "pressed");
+
+        JsonArray maps = new JsonArray();
+        maps.add(buttonMapping("button.menu_select", "button.form_button_click", "pressed"));
+        maps.add(buttonMapping("button.menu_ok", "button.form_button_click", "focused"));
+        btn.add("button_mappings", maps);
+
+        JsonArray bb = new JsonArray();
+        JsonObject colDetails = new JsonObject();
+        colDetails.addProperty("binding_type", "collection_details");
+        colDetails.addProperty("binding_collection_name", "form_buttons");
+        bb.add(colDetails);
+        btn.add("bindings", bb);
+
+        JsonArray bc = new JsonArray();
+        bc.add(named("default", buildDynamicButtonVisualState(btnW, btnH, "#252C3B", "#4A5A78", 0.96, 0)));
+        bc.add(named("hover", buildDynamicButtonVisualState(btnW, btnH, "#36557E", "#78A7DC", 1.0, 0)));
+        bc.add(named("pressed", buildDynamicButtonVisualState(btnW, btnH, "#1E3554", "#5B88BD", 1.0, 1)));
+        btn.add("controls", bc);
+
+        JsonArray hc = new JsonArray();
+        hc.add(named("btn@common.button", btn));
+        holder.add("controls", hc);
+        return holder;
+    }
+
     private void addVanillaLongFormControls(JsonObject root) {
-        // Exact vanilla Mojang SimpleForm fallback (leaves TouchSmpBotBridge & other plugins untouched!)
+        if (options.reskinVanillaForms()) {
+            int winW = 296;
+            int winH = 212;
+            int innerW = winW - 12;   // 284
+            int bodyH = winH - 12 - 20 - 2 - 1 - 4; // 173
+            int paneW = innerW - 8;   // 276 (leaves room for 5px scrollbar)
+            int cols = options.vanillaGridColumns();
+            int btnH = options.vanillaButtonHeight();
+            int slotH = btnH + 4;
+            int slotW = paneW / cols;
+            int btnW = slotW - 4;
+
+            root.add("tsui_vanilla_long_form", buildDarkDialogFrame(winW, winH, "server_form.long_form_panel"));
+
+            JsonObject lfp = new JsonObject();
+            lfp.addProperty("type", "panel");
+            lfp.add("size", arr(innerW, bodyH));
+            lfp.addProperty("layer", 1);
+            lfp.addProperty("anchor_from", "top_left");
+            lfp.addProperty("anchor_to", "top_left");
+            JsonArray lfpc = new JsonArray();
+            JsonObject sp = new JsonObject();
+            sp.addProperty("anchor_to", "top_left");
+            sp.addProperty("anchor_from", "top_left");
+            sp.addProperty("$show_background", false);
+            sp.add("size", arr(innerW, bodyH));
+            sp.addProperty("$scrolling_content", "server_form.long_form_scrolling_content");
+            sp.add("$scroll_size", arr(5, bodyH - 2));
+            sp.add("$scrolling_pane_size", arr(paneW, bodyH - 2));
+            sp.add("$scrolling_pane_offset", arr(0, 0));
+            sp.add("$scroll_bar_right_padding_size", arr(0, 0));
+            JsonObject spw = new JsonObject();
+            spw.add("scrolling_panel@common.scrolling_panel", sp);
+            lfpc.add(spw);
+            lfp.add("controls", lfpc);
+            root.add("long_form_panel", lfp);
+
+            JsonObject lfsc = new JsonObject();
+            lfsc.addProperty("type", "stack_panel");
+            lfsc.add("size", mixedArr(paneW, "100%c"));
+            lfsc.addProperty("orientation", "vertical");
+            lfsc.addProperty("anchor_from", "top_left");
+            lfsc.addProperty("anchor_to", "top_left");
+            JsonArray lfscc = new JsonArray();
+
+            // Inset dark box for #form_text (auto-hidden when empty)
+            JsonObject subBox = new JsonObject();
+            subBox.addProperty("type", "panel");
+            subBox.add("size", mixedArr(paneW, "100%c"));
+            subBox.add("bindings", singleBinding("#form_text", "(not (#form_text = ''))", "#visible"));
+            JsonArray sbc = new JsonArray();
+
+            JsonObject subBg = new JsonObject();
+            subBg.addProperty("type", "image");
+            subBg.addProperty("texture", "textures/ui/tsui_fill");
+            subBg.add("nineslice_size", singleInt(3));
+            subBg.add("size", mixedArr(paneW, "100%sm"));
+            subBg.add("color", hexToRgbArray("#10141C"));
+            subBg.addProperty("alpha", 0.78);
+            subBg.addProperty("layer", 1);
+            sbc.add(named("sub_bg", subBg));
+
+            JsonObject subPad = new JsonObject();
+            subPad.addProperty("type", "stack_panel");
+            subPad.addProperty("orientation", "vertical");
+            subPad.add("size", mixedArr(paneW, "100%c"));
+            subPad.addProperty("layer", 2);
+            JsonArray spc = new JsonArray();
+            spc.add(named("sub_pad_top", spacerPanel(paneW, 3)));
+            JsonObject mlWrap = new JsonObject();
+            mlWrap.addProperty("type", "panel");
+            mlWrap.add("size", mixedArr(paneW, "100%c"));
+            JsonObject ml = new JsonObject();
+            ml.addProperty("type", "label");
+            ml.add("offset", arr(6, 0));
+            ml.add("color", arrF(0.88, 0.91, 0.95));
+            ml.addProperty("font_scale_factor", 0.82);
+            ml.add("size", mixedArr(paneW - 12, "default"));
+            ml.addProperty("anchor_from", "top_left");
+            ml.addProperty("anchor_to", "top_left");
+            ml.addProperty("text", "#form_text");
+            ml.add("bindings", singlePlainBinding("#form_text"));
+            JsonArray mlwc = new JsonArray();
+            mlwc.add(named("main_label", ml));
+            mlWrap.add("controls", mlwc);
+            spc.add(named("label_offset_panel", mlWrap));
+            spc.add(named("sub_pad_bot", spacerPanel(paneW, 3)));
+            subPad.add("controls", spc);
+            sbc.add(named("sub_text_stack", subPad));
+            subBox.add("controls", sbc);
+            lfscc.add(named("subtitle_box", subBox));
+
+            JsonObject subGap = spacerPanel(paneW, 4);
+            subGap.add("bindings", singleBinding("#form_text", "(not (#form_text = ''))", "#visible"));
+            lfscc.add(named("padding", subGap));
+
+            JsonObject wp = new JsonObject();
+            wp.addProperty("type", "panel");
+            wp.add("size", mixedArr(paneW, "100%c"));
+            JsonArray wpc = new JsonArray();
+            JsonObject dbp = new JsonObject();
+            dbp.add("long_form_dynamic_buttons_panel@server_form.long_form_dynamic_buttons_panel", new JsonObject());
+            wpc.add(dbp);
+            wp.add("controls", wpc);
+            lfscc.add(named("wrapping_panel", wp));
+            lfsc.add("controls", lfscc);
+            root.add("long_form_scrolling_content", lfsc);
+
+            // Dynamic scrollable grid template (2 columns by default, auto-wraps to any button count)
+            root.add("tsui_dynamic_grid_button", buildDynamicGridButtonTemplate(slotW, slotH, btnW, btnH));
+
+            if (cols >= 2) {
+                JsonObject grid = new JsonObject();
+                grid.addProperty("type", "grid");
+                grid.add("size", mixedArr(paneW, "100%c"));
+                grid.addProperty("anchor_from", "top_left");
+                grid.addProperty("anchor_to", "top_left");
+                grid.addProperty("grid_rescaling_type", "horizontal");
+                grid.addProperty("grid_item_template", "server_form.tsui_dynamic_grid_button");
+                grid.addProperty("collection_name", "form_buttons");
+                JsonArray gb = new JsonArray();
+                JsonObject gbo = new JsonObject();
+                gbo.addProperty("binding_name", "#form_button_length");
+                gbo.addProperty("binding_name_override", "#maximum_grid_items");
+                gb.add(gbo);
+                grid.add("bindings", gb);
+                root.add("long_form_dynamic_buttons_panel", grid);
+            } else {
+                JsonObject dynPanel = new JsonObject();
+                dynPanel.addProperty("type", "stack_panel");
+                dynPanel.add("size", mixedArr(paneW, "100%c"));
+                dynPanel.addProperty("orientation", "vertical");
+                dynPanel.addProperty("anchor_from", "top_left");
+                dynPanel.addProperty("anchor_to", "top_left");
+                JsonObject dFact = new JsonObject();
+                dFact.addProperty("name", "buttons");
+                JsonObject dIds = new JsonObject();
+                dIds.addProperty("button", "server_form.dynamic_button");
+                dIds.addProperty("label", "@server_form.dynamic_label");
+                dIds.addProperty("header", "@server_form.dynamic_header");
+                dIds.addProperty("divider", "@settings_common.option_group_section_divider");
+                dFact.add("control_ids", dIds);
+                dynPanel.add("factory", dFact);
+                dynPanel.addProperty("collection_name", "form_buttons");
+                JsonArray dpb = new JsonArray();
+                JsonObject dpbo = new JsonObject();
+                dpbo.addProperty("binding_name", "#form_button_contents");
+                dpbo.addProperty("binding_name_override", "#collection_length");
+                dpb.add(dpbo);
+                dynPanel.add("bindings", dpb);
+                root.add("long_form_dynamic_buttons_panel", dynPanel);
+            }
+
+            // Keep dark-reskinned dynamic_button + label/header controls defined
+            root.add("dynamic_button", buildDynamicGridButtonTemplate(paneW, slotH, paneW - 2, btnH));
+            JsonObject dLbl = new JsonObject();
+            dLbl.addProperty("$text", "#form_button_text");
+            JsonArray dlbb = new JsonArray();
+            JsonObject dlbbo = new JsonObject();
+            dlbbo.addProperty("binding_name", "#form_button_text");
+            dlbbo.addProperty("binding_type", "collection");
+            dlbbo.addProperty("binding_collection_name", "form_buttons");
+            dlbb.add(dlbbo);
+            dLbl.add("$text_bindings", dlbb);
+            root.add("dynamic_label@settings_common.option_group_spaced_label", dLbl);
+            root.add("dynamic_header@settings_common.option_group_spaced_header", dLbl.deepCopy());
+            return;
+        }
+
+        // Unskinned vanilla Mojang SimpleForm fallback (when pack.reskin-vanilla-forms: false)
         JsonObject vanilla = new JsonObject();
         vanilla.addProperty("$title_panel", "common_dialogs.standard_title_label");
         vanilla.add("$title_size", mixedArr("100% - 15px", 10));
@@ -988,30 +1440,49 @@ public class BedrockPackGenerator {
     }
 
     private void addVanillaCustomFormControls(JsonObject root) {
-        // Defer custom_form untouched by keeping vanilla bindings minimal via Mojang's template
-        // Since we override server_form.json, we MUST preserve custom_form definitions referenced by factory.
-        JsonObject cf = new JsonObject();
-        cf.addProperty("$title_panel", "common_dialogs.standard_title_label");
-        cf.add("$title_size", mixedArr("100% - 15px", 10));
-        cf.add("$title_max_size", mixedArr("100% - 15px", 10));
-        cf.add("size", arr(225, 200));
-        cf.addProperty("$text_name", "#title_text");
-        cf.addProperty("$title_text_binding_type", "none");
-        cf.addProperty("$child_control", "server_form.custom_form_panel");
-        cf.addProperty("layer", 2);
-        root.add("custom_form@common_dialogs.main_panel_no_buttons", cf);
+        if (options.reskinVanillaForms()) {
+            int winW = 288;
+            int winH = 212;
+            int innerW = winW - 12; // 276
+            int bodyH = winH - 12 - 20 - 2 - 1 - 4; // 173
+            int paneW = innerW - 8; // 268
+            root.add("custom_form", buildDarkDialogFrame(winW, winH, "server_form.custom_form_panel"));
 
-        JsonObject cfp = new JsonObject();
-        cfp.addProperty("anchor_to", "top_left");
-        cfp.addProperty("anchor_from", "top_left");
-        cfp.addProperty("$show_background", false);
-        cfp.add("size", strArr("100%", "100%"));
-        cfp.addProperty("$scrolling_content", "server_form.custom_form_scrolling_content");
-        cfp.add("$scroll_size", mixedArr(5, "100% - 4px"));
-        cfp.add("$scrolling_pane_size", strArr("100% - 4px", "100% - 2px"));
-        cfp.add("$scrolling_pane_offset", arr(2, 0));
-        cfp.add("$scroll_bar_right_padding_size", arr(0, 0));
-        root.add("custom_form_panel@common.scrolling_panel", cfp);
+            JsonObject cfp = new JsonObject();
+            cfp.addProperty("anchor_to", "top_left");
+            cfp.addProperty("anchor_from", "top_left");
+            cfp.addProperty("$show_background", false);
+            cfp.add("size", arr(innerW, bodyH));
+            cfp.addProperty("$scrolling_content", "server_form.custom_form_scrolling_content");
+            cfp.add("$scroll_size", arr(5, bodyH - 2));
+            cfp.add("$scrolling_pane_size", arr(paneW, bodyH - 2));
+            cfp.add("$scrolling_pane_offset", arr(0, 0));
+            cfp.add("$scroll_bar_right_padding_size", arr(0, 0));
+            root.add("custom_form_panel@common.scrolling_panel", cfp);
+        } else {
+            JsonObject cf = new JsonObject();
+            cf.addProperty("$title_panel", "common_dialogs.standard_title_label");
+            cf.add("$title_size", mixedArr("100% - 15px", 10));
+            cf.add("$title_max_size", mixedArr("100% - 15px", 10));
+            cf.add("size", arr(225, 200));
+            cf.addProperty("$text_name", "#title_text");
+            cf.addProperty("$title_text_binding_type", "none");
+            cf.addProperty("$child_control", "server_form.custom_form_panel");
+            cf.addProperty("layer", 2);
+            root.add("custom_form@common_dialogs.main_panel_no_buttons", cf);
+
+            JsonObject cfp = new JsonObject();
+            cfp.addProperty("anchor_to", "top_left");
+            cfp.addProperty("anchor_from", "top_left");
+            cfp.addProperty("$show_background", false);
+            cfp.add("size", strArr("100%", "100%"));
+            cfp.addProperty("$scrolling_content", "server_form.custom_form_scrolling_content");
+            cfp.add("$scroll_size", mixedArr(5, "100% - 4px"));
+            cfp.add("$scrolling_pane_size", strArr("100% - 4px", "100% - 2px"));
+            cfp.add("$scrolling_pane_offset", arr(2, 0));
+            cfp.add("$scroll_bar_right_padding_size", arr(0, 0));
+            root.add("custom_form_panel@common.scrolling_panel", cfp);
+        }
 
         JsonObject gc = new JsonObject();
         gc.addProperty("type", "stack_panel");

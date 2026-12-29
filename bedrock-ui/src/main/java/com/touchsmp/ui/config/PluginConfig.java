@@ -34,7 +34,7 @@ public class PluginConfig {
     }
 
     public boolean isDebugClicks() {
-        return raw().getBoolean("debug-clicks", true);
+        return raw().getBoolean("debug-clicks", false);
     }
 
     public long getActionDelayTicks() {
@@ -68,6 +68,18 @@ public class PluginConfig {
     public String getPackOutputFile() {
         String f = raw().getString("pack.output-file", "TouchSmpBedrockUI.mcpack");
         return (f == null || f.trim().isEmpty()) ? "TouchSmpBedrockUI.mcpack" : f.trim();
+    }
+
+    public boolean isReskinVanillaForms() {
+        return raw().getBoolean("pack.reskin-vanilla-forms", true);
+    }
+
+    public int getVanillaGridColumns() {
+        return Math.max(1, Math.min(3, raw().getInt("pack.vanilla-grid-columns", 2)));
+    }
+
+    public int getVanillaButtonHeight() {
+        return Math.max(24, Math.min(56, raw().getInt("pack.vanilla-button-height", 34)));
     }
 
     public String getPackBindMode() {

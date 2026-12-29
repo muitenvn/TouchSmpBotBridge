@@ -10,8 +10,8 @@ language: "vi"
 default-platform: "both"
 
 # Bat log debug khi nguoi choi bam nut tren form Bedrock (in clickedButtonId / closed / invalid / ket qua lenh)
-# Sau khi xac nhan chay on dinh, co the doi ve false
-debug-clicks: true
+# Da xac nhan chay on dinh tren v1.0.3 -> mac dinh false cho gon Console
+debug-clicks: false
 
 # So tick tre (runTaskLater) truoc khi chay lenh sau khi bam nut form Bedrock (tranh nuot form moi nhu /bot, /homes)
 action-delay-ticks: 2
@@ -29,7 +29,13 @@ pack:
   try-geyser-api-register: true
   # Ten file xuat ra
   output-file: "TouchSmpBedrockUI.mcpack"
-  # Che do gan chu & icon tren nut Bedrock:
+  # Dong bo giao dien TOI + luoi da cot cho TAT CA SimpleForm/CustomForm khac tren server (/bot, /homes, /tpa, SimpleTP, BedrockMenus)
+  reskin-vanilla-forms: true
+  # So cot cho SimpleForm dong (khuyen dung: 2 cho dien thoai man hinh ngang; hoac 1 / 3)
+  vanilla-grid-columns: 2
+  # Chieu cao nut trong SimpleForm dong (px)
+  vanilla-button-height: 34
+  # Che do gan chu & icon tren nut menu tuy chinh YAML:
   #   static  = (Khuyen dung) Ghi thang text/icon tu YAML vao JSON UI, bam nut van dung collection_index.
   #             Khac phuc triet de loi o nut trong / mat binding tren Bedrock 1.26+.
   #   dynamic = Dung binding dong #form_button_text / #form_button_texture (can ho tro cua client).

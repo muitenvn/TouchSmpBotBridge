@@ -1,0 +1,234 @@
+# =========================================================
+# TouchSmpBedrockUI - Mau tuy chon: BOT HUB (2 / 4 / 3)
+# Cach dung: chep file nay vao plugins/TouchSmpBedrockUI/menus/bot_hub.yml
+#            roi chay /tsui pack && /tsui reload (va /geyser reload).
+# Khong ghi de lenh /bot cua TouchSmpBotBridge!
+# Mo nhanh bang: /bothub, /botnhanh, hoac /tsui open bot_hub
+# =========================================================
+
+id: "bot_hub"
+command: "bothub"
+aliases:
+  - "botnhanh"
+
+title: "&b&lTRUNG TÂM BOT"
+subtitle: "&fThao tác nhanh Bot qua TouchSmpBotBridge:"
+
+platform: "both"
+
+panel:
+  width: 274
+  height: 204
+  bg-color: "#181C24"
+  border-color: "#435375"
+  opacity: 0.94
+  row-gap: 5
+  padding: 6
+
+# Ma co rieng (khac voi m1 cua menu_nhanh.yml!)
+flag: "b1"
+
+layout:
+  rows:
+    # Hang 1: 2 nut lon (Menu 74 lenh & Menu Khan Cap)
+    - height: 42
+      gap: 6
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "bot_full"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 24
+          bg-color: "#1F424A"
+          hover-color: "#2C6775"
+          border-color: "#4DB6CC"
+        - button: "bot_quick"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 24
+          bg-color: "#4A262A"
+          hover-color: "#73373E"
+          border-color: "#C45E6A"
+
+    # Hang 2: 4 o vuong tien ich truc tiep (Keo Bot, Bay toi Bot, Tui do, Kit)
+    - height: 50
+      gap: 4
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "bot_here"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#25483A"
+          hover-color: "#337056"
+          border-color: "#56AD87"
+        - button: "bot_tp"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#253A52"
+          hover-color: "#365D87"
+          border-color: "#5789BD"
+        - button: "bot_inv"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#4A3A22"
+          hover-color: "#755A2F"
+          border-color: "#C4974D"
+        - button: "bot_kit"
+          weight: 1.0
+          height: 50
+          style: "vertical"
+          icon-size: 20
+          bg-color: "#3B2D52"
+          hover-color: "#5A4182"
+          border-color: "#8D6EC2"
+
+    # Hang 3: 3 nut trang thai (Trang thai, Ping API, HUD)
+    - height: 42
+      gap: 5
+      padding: 2
+      offset_x: 0
+      offset_y: 0
+      align: "center"
+      cells:
+        - button: "bot_status"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#2B3245"
+          hover-color: "#3E4F75"
+          border-color: "#586E9E"
+        - button: "bot_ping"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#244032"
+          hover-color: "#31634A"
+          border-color: "#52A37A"
+        - button: "bot_hud"
+          weight: 1.0
+          height: 42
+          style: "horizontal"
+          icon-size: 20
+          bg-color: "#303542"
+          hover-color: "#474F63"
+          border-color: "#6C7894"
+
+java:
+  rows: 4
+  slots:
+    bot_full: 11
+    bot_quick: 15
+    bot_here: 19
+    bot_tp: 21
+    bot_inv: 23
+    bot_kit: 25
+    bot_status: 29
+    bot_ping: 31
+    bot_hud: 33
+
+buttons:
+  - id: "bot_full"
+    label: "&b&lMenu Bot Đầy Đủ"
+    subtext: "&f/bot"
+    icon: "textures/blocks/command_block.png"
+    java-material: "COMMAND_BLOCK"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot"
+
+  - id: "bot_quick"
+    label: "&c&lKhẩn Cấp"
+    subtext: "&f/bot quick"
+    icon: "textures/items/totem.png"
+    java-material: "TOTEM_OF_UNDYING"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot quick"
+
+  - id: "bot_here"
+    label: "&a&lKéo Bot"
+    subtext: "&f/bot here"
+    icon: "textures/items/lead.png"
+    java-material: "LEAD"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot here"
+
+  - id: "bot_tp"
+    label: "&9&lTới Bot"
+    subtext: "&f/bot tp"
+    icon: "textures/items/ender_pearl.png"
+    java-material: "ENDER_PEARL"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot tp"
+
+  - id: "bot_inv"
+    label: "&6&lTúi Bot"
+    subtext: "&f/bot inv"
+    icon: "textures/blocks/chest_front.png"
+    java-material: "CHEST"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot inv"
+
+  - id: "bot_kit"
+    label: "&d&lTrao Kit"
+    subtext: "&f/bot kit"
+    icon: "textures/items/netherite_sword.png"
+    java-material: "NETHERITE_SWORD"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot kit"
+
+  - id: "bot_status"
+    label: "&e&lTrạng Thái"
+    subtext: "&f/bot status"
+    icon: "textures/items/compass_item.png"
+    java-material: "COMPASS"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot status"
+
+  - id: "bot_ping"
+    label: "&a&lPing API"
+    subtext: "&f/bot ping"
+    icon: "textures/items/emerald.png"
+    java-material: "EMERALD"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot ping"
+
+  - id: "bot_hud"
+    label: "&f&lBật/Tắt HUD"
+    subtext: "&f/bot hud"
+    icon: "textures/items/spyglass.png"
+    java-material: "SPYGLASS"
+    permission: "touchsmp.bot"
+    actions:
+      - "close"
+      - "player-command: bot hud"

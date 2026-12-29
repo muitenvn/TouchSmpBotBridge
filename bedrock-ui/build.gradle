@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.touchsmp'
-version = '1.0.3'
+version = '1.0.4'
 
 java {
     // Java 17 bytecode builds cleanly on Termux proot-distro OpenJDK 17
