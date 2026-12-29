@@ -1,0 +1,74 @@
+name: Build & Release Fabric Client Mod
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "client-fabric/**"
+      - ".github/workflows/build-client.yml"
+    tags:
+      - "client-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-client:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "1.20.4"
+            jdk: "17"
+          - mc: "1.21.4"
+            jdk: "21"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ matrix.jdk }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "${{ matrix.jdk }}"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Fabric Client Mod (${{ matrix.mc }})
+        run: gradle -p client-fabric -PmcVersion=${{ matrix.mc }} clean build --no-daemon
+
+      - name: Upload Fabric Client JAR (${{ matrix.mc }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: TouchSmpBotBridge-Client-Fabric-${{ matrix.mc }}
+          path: client-fabric/build/libs/TouchSmpBotBridge-Client-Fabric-${{ matrix.mc }}-*.jar
+          if-no-files-found: error
+
+  release-client:
+    if: startsWith(github.ref, 'refs/tags/client-v')
+    needs: build-client
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built client JARs
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish Client JARs to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          make_latest: "false"
+          name: "TouchSmpBotBridge Client Fabric ${{ github.ref_name }}"
+          body: |
+            Dual-target Fabric Java Client Mod built from `client-fabric/`.
+            - **`TouchSmpBotBridge-Client-Fabric-1.20.4-*.jar`** (Java 17, PojavLauncher / TouchController friendly)
+            - **`TouchSmpBotBridge-Client-Fabric-1.21.4-*.jar`** (Java 21, matches Paper 1.21.4)
+            - API v2 + Live SSE (`/api/mod/events`), 74 `b-tver` commands, 11 Kits, Server Bridge (`/bot kit/here/tp/inv`), Touch Keyboard, 5 themes (`Obsidian Glass` default), Dual HUD, Radial Wheel & Cinematic Duel Camera.
+          files: |
+            dist/TouchSmpBotBridge-Client-Fabric-*.jar

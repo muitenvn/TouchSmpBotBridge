@@ -1,0 +1,287 @@
+package com.touchsmp.client;
+
+import com.touchsmp.client.api.BotApiClient;
+import com.touchsmp.client.camera.DuelCameraController;
+import com.touchsmp.client.compat.McCompat;
+import com.touchsmp.client.config.ClientConfig;
+import com.touchsmp.client.gui.BotHudRenderer;
+import com.touchsmp.client.gui.BotRadialScreen;
+import com.touchsmp.client.gui.TouchSmpScreen;
+import com.touchsmp.client.kit.KitDeliveryService;
+import com.touchsmp.client.state.BotState;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class TouchSmpClientMod implements ClientModInitializer {
+    public static final String MOD_ID = "touchsmpbridge";
+    public static final String MOD_VERSION = "1.0.0";
+    public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
+
+    private static KeyBinding openMenuKey;
+    private static KeyBinding radialMenuKey;
+    private static KeyBinding smartCrosshairKey;
+    private static KeyBinding smartMineKey;
+    private static KeyBinding duelCameraKey;
+    private static KeyBinding emergencyStopKey;
+
+    private static int joinAuthDelayTicks = -1;
+    private static long lastBotCmdMs = 0L;
+    private static long lastAutoAcceptMs = 0L;
+    private static final Pattern HP_PATTERN = Pattern.compile("(?i)(?:hp|máu)[:\\s]+(\\d+(?:\\.\\d+)?)");
+    private static final Pattern TOTEM_PATTERN = Pattern.compile("(?i)totem[:\\s]+(\\d+)");
+
+    @Override
+    public void onInitializeClient() {
+        ClientConfig.load();
+
+        openMenuKey = registerKey("key.touchsmpbridge.open_menu", GLFW.GLFW_KEY_H);
+        radialMenuKey = registerKey("key.touchsmpbridge.radial_menu", GLFW.GLFW_KEY_G);
+        smartCrosshairKey = registerKey("key.touchsmpbridge.smart_crosshair", GLFW.GLFW_KEY_J);
+        smartMineKey = registerKey("key.touchsmpbridge.smart_mine", GLFW.GLFW_KEY_K);
+        duelCameraKey = registerKey("key.touchsmpbridge.duel_camera", GLFW.GLFW_KEY_V);
+        emergencyStopKey = registerKey("key.touchsmpbridge.emergency_stop", GLFW.GLFW_KEY_X);
+
+        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+        McCompat.registerHudRenderer((ctx, tickDelta) -> {
+            BotHudRenderer.render(ctx);
+            DuelCameraController.renderCinemaOverlay(ctx);
+        });
+
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            joinAuthDelayTicks = 50;
+            BotApiClient.ensurePollerRunning();
+            if (ClientConfig.get().transportMode == ClientConfig.TRANSPORT_API && !ClientConfig.get().apiKey.isBlank()) {
+                BotApiClient.sendHandshake(client, false);
+                BotApiClient.fetchState(client, ClientConfig.get().primaryBot, false);
+                if (ClientConfig.get().liveStreamEnabled) {
+                    BotApiClient.startLiveStream(client);
+                }
+            }
+        });
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            joinAuthDelayTicks = -1;
+            DuelCameraController.onDisconnect();
+            KitDeliveryService.cancel();
+            BotApiClient.stopLiveStream();
+        });
+
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
+
+        Runtime.getRuntime().addShutdownHook(new Thread(BotApiClient::shutdown));
+        LOGGER.info("TouchSmpBotBridge Client {} (MC {}) initialized! Primary bot: {}",
+                MOD_VERSION, McCompat.MC_VERSION, ClientConfig.get().primaryBot);
+    }
+
+    private static KeyBinding registerKey(String translationKey, int defaultKey) {
+        return KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                translationKey, InputUtil.Type.KEYSYM, defaultKey, "category.touchsmpbridge.main"));
+    }
+
+    private void onClientTick(MinecraftClient mc) {
+        if (mc.player == null) return;
+
+        while (openMenuKey.wasPressed()) {
+            mc.setScreen(new TouchSmpScreen(null));
+        }
+        while (radialMenuKey.wasPressed()) {
+            mc.setScreen(new BotRadialScreen());
+        }
+        while (smartCrosshairKey.wasPressed()) {
+            triggerSmartCrosshair(mc);
+        }
+        while (smartMineKey.wasPressed()) {
+            triggerSmartMine(mc);
+        }
+        while (duelCameraKey.wasPressed()) {
+            DuelCameraController.toggle(mc);
+        }
+        while (emergencyStopKey.wasPressed()) {
+            sendBotCommand(mc, ClientConfig.get().cmd("dung"), true);
+        }
+
+        if (joinAuthDelayTicks > 0) {
+            joinAuthDelayTicks--;
+            if (joinAuthDelayTicks == 0 && ClientConfig.get().autoAuthOnJoin) {
+                sendAuthToBot(mc, ClientConfig.get().primaryBot);
+            }
+        }
+
+        KitDeliveryService.tick(mc);
+        DuelCameraController.onClientTick(mc);
+    }
+
+    private void onGameMessage(Text message) {
+        if (message == null) return;
+        String raw = message.getString();
+        if (raw == null || raw.isEmpty()) return;
+        String lower = raw.toLowerCase(Locale.ROOT);
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null) return;
+
+        ClientConfig cfg = ClientConfig.get();
+        // Auto-detect incoming Bot TPA
+        if (lower.contains("teleport to you") || lower.contains("dịch chuyển đến bạn") || lower.contains("muốn dịch chuyển")) {
+            String known = cfg.primaryBot;
+            boolean fromBot = !known.isBlank() && lower.contains(known.toLowerCase(Locale.ROOT));
+            if (fromBot || (!cfg.secondaryBot.isBlank() && lower.contains(cfg.secondaryBot.toLowerCase(Locale.ROOT)))) {
+                String senderName = fromBot ? known : cfg.secondaryBot;
+                BotState.pendingTpaSender = senderName;
+                BotState.pendingTpaExpireMs = System.currentTimeMillis() + 60_000L;
+                if (cfg.autoAcceptBotTpa && System.currentTimeMillis() - lastAutoAcceptMs > 4000L) {
+                    lastAutoAcceptMs = System.currentTimeMillis();
+                    mc.player.networkHandler.sendChatCommand("tpaccept");
+                    mc.player.sendMessage(Text.literal("§a[TPA] Tự động chấp nhận từ Bot §e" + senderName), false);
+                }
+            }
+        }
+
+        // Parse simple fallback telemetry from bot whispers
+        if (cfg.primaryBot != null && !cfg.primaryBot.isBlank()
+                && lower.contains(cfg.primaryBot.toLowerCase(Locale.ROOT))) {
+            BotState.BotSnapshot s = BotState.get(cfg.primaryBot);
+            Matcher mh = HP_PATTERN.matcher(raw);
+            if (mh.find()) {
+                try {
+                    s.hp = Float.parseFloat(mh.group(1));
+                    s.alive = s.hp > 0f;
+                } catch (Exception ignored) {
+                }
+            }
+            Matcher mt = TOTEM_PATTERN.matcher(raw);
+            if (mt.find()) {
+                try {
+                    s.totemCount = Integer.parseInt(mt.group(1));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    public static void triggerSmartCrosshair(MinecraftClient mc) {
+        if (mc == null || mc.player == null) return;
+        HitResult hr = mc.crosshairTarget;
+        if (hr instanceof EntityHitResult ehr && ehr.getEntity() instanceof PlayerEntity target) {
+            String name = target.getGameProfile().getName();
+            sendBotCommand(mc, ClientConfig.get().cmd("danh") + " " + name, true);
+        } else if (hr instanceof BlockHitResult bhr && hr.getType() == HitResult.Type.BLOCK) {
+            int x = bhr.getBlockPos().getX();
+            int y = bhr.getBlockPos().getY() + 1;
+            int z = bhr.getBlockPos().getZ();
+            sendBotCommand(mc, ClientConfig.get().cmd("goto") + " " + x + " " + y + " " + z, true);
+        } else {
+            mc.player.sendMessage(Text.literal("§e[Tâm ngắm] Chưa trỏ vào người chơi hoặc khối nào!"), false);
+        }
+    }
+
+    public static void triggerSmartMine(MinecraftClient mc) {
+        if (mc == null || mc.player == null || mc.world == null) return;
+        HitResult hr = mc.crosshairTarget;
+        if (hr instanceof BlockHitResult bhr && hr.getType() == HitResult.Type.BLOCK) {
+            String blockId = Registries.BLOCK.getId(mc.world.getBlockState(bhr.getBlockPos()).getBlock()).getPath();
+            sendBotCommand(mc, ClientConfig.get().cmd("dao") + " " + blockId + " 64", true);
+        } else {
+            mc.player.sendMessage(Text.literal("§e[Tâm ngắm] Không có khối nào ở tâm ngắm!"), false);
+        }
+    }
+
+    public static void sendBotCommand(MinecraftClient mc, String command, boolean notify) {
+        sendBotCommandToTargets(mc, ClientConfig.get().activeTargets(), command, notify);
+    }
+
+    public static void sendBotCommandToTargets(MinecraftClient mc, List<String> targets, String command, boolean notify) {
+        if (mc == null || mc.player == null || command == null || command.isBlank()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastBotCmdMs < 140L) return;
+        lastBotCmdMs = now;
+
+        ClientConfig cfg = ClientConfig.get();
+        List<String> list = (targets == null || targets.isEmpty()) ? List.of(cfg.primaryBot) : targets;
+
+        if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
+            if (list.size() == 1) {
+                BotApiClient.sendCommand(mc, list.get(0), command, notify);
+            } else {
+                List<String[]> pairs = new ArrayList<>();
+                for (String b : list) {
+                    pairs.add(new String[]{b, command});
+                }
+                BotApiClient.sendBatch(mc, pairs, notify);
+            }
+            return;
+        }
+        if (cfg.transportMode == ClientConfig.TRANSPORT_MSG) {
+            for (String b : list) {
+                mc.player.networkHandler.sendChatCommand("msg " + b + " " + command);
+            }
+            if (notify) mc.player.sendMessage(Text.literal("§a[/msg -> " + String.join(",", list) + "] §f" + command), false);
+            return;
+        }
+        mc.player.networkHandler.sendChatMessage(command);
+        if (notify) mc.player.sendMessage(Text.literal("§e[Chat] §f" + command), false);
+    }
+
+    public static void sendAuthToBot(MinecraftClient mc, String botName) {
+        if (mc == null || mc.player == null || botName == null || botName.isBlank()) return;
+        String authCmd = ClientConfig.get().cmd("auth") + " " + ClientConfig.get().authModName + " " + MOD_VERSION;
+        mc.player.networkHandler.sendChatCommand("msg " + botName.trim() + " " + authCmd);
+        mc.player.sendMessage(Text.literal("§a[Nhận diện] Đã gửi §e" + authCmd + " §atới §f" + botName), false);
+    }
+
+    public static void scanOnlinePlayersForBot(MinecraftClient mc) {
+        if (mc == null || mc.getNetworkHandler() == null || mc.player == null) return;
+        String self = mc.player.getGameProfile().getName();
+        String authCmd = ClientConfig.get().cmd("auth") + " " + ClientConfig.get().authModName + " " + MOD_VERSION;
+        int count = 0;
+        for (PlayerListEntry e : mc.getNetworkHandler().getPlayerList()) {
+            String name = e.getProfile().getName();
+            if (name == null || name.equalsIgnoreCase(self)) continue;
+            mc.player.networkHandler.sendChatCommand("msg " + name + " " + authCmd);
+            count++;
+            if (count >= 12) break;
+        }
+        mc.player.sendMessage(Text.literal(count > 0
+                ? "§b[Quét Bot] Đã gửi " + authCmd + " tới " + count + " người online."
+                : "§e[Quét Bot] Không có người chơi khác đang online."), false);
+    }
+
+    public static void runServerCommand(MinecraftClient mc, String slashlessCmd) {
+        if (mc == null || mc.player == null || slashlessCmd == null || slashlessCmd.isBlank()) return;
+        String clean = slashlessCmd.trim();
+        if (clean.startsWith("/")) clean = clean.substring(1);
+        mc.player.networkHandler.sendChatCommand(clean);
+    }
+
+    public static List<String> getOnlinePlayerNames(MinecraftClient mc) {
+        List<String> list = new ArrayList<>();
+        if (mc == null || mc.getNetworkHandler() == null) return list;
+        for (PlayerListEntry e : mc.getNetworkHandler().getPlayerList()) {
+            String n = e.getProfile().getName();
+            if (n != null && !n.isBlank()) list.add(n);
+        }
+        list.sort(String.CASE_INSENSITIVE_ORDER);
+        return list;
+    }
+}

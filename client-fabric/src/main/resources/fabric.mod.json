@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "touchsmpbridge",
+  "version": "${version}",
+  "name": "TouchSmpBotBridge Client",
+  "description": "Java Client Mod for TouchSmpBotBridge (${mc_version}): API v2 + Live SSE, 74 b-tver commands, 11 Kits, Server Bridge, Modern 5-theme UI, Dual HUD, Radial Wheel, Touch Keyboard & Cinematic Duel Camera.",
+  "authors": [
+    "TouchSMP"
+  ],
+  "contact": {
+    "homepage": "https://github.com/muitenvn/TouchSmpBotBridge",
+    "sources": "https://github.com/muitenvn/TouchSmpBotBridge"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.touchsmp.client.TouchSmpClientMod"
+    ]
+  },
+  "mixins": [
+    "touchsmpbridge.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": "${loader_dep}",
+    "minecraft": "${mc_version}",
+    "java": ">=${java_release}",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "touchcontroller": "*"
+  }
+}

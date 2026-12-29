@@ -1,0 +1,157 @@
+package com.touchsmp.client.gui;
+
+import com.touchsmp.client.config.ClientConfig;
+import com.touchsmp.client.state.BotState;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+
+import java.util.Locale;
+
+/**
+ * Dual-card modern Bot HUD synced with /api/mod/state & SSE live stream.
+ * Supports Full, Compact, and Hidden modes plus configurable screen corner.
+ */
+public final class BotHudRenderer {
+    private BotHudRenderer() {
+    }
+
+    public static void render(DrawContext ctx) {
+        ClientConfig cfg = ClientConfig.get();
+        if (cfg.hudMode == ClientConfig.HUD_HIDDEN) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || mc.options.hudHidden) return;
+        if (mc.currentScreen != null) return;
+
+        int sw = mc.getWindow().getScaledWidth();
+        int sh = mc.getWindow().getScaledHeight();
+        TextRenderer tr = mc.textRenderer;
+
+        BotState.BotSnapshot primary = BotState.get(cfg.primaryBot);
+        boolean compact = cfg.hudMode == ClientConfig.HUD_COMPACT;
+        int cardW = compact ? 132 : 168;
+        int cardH = compact ? 30 : 54;
+        if (!compact && (BotState.hasPendingTpa() || BotState.queueTotal > 0)) {
+            cardH += 11;
+        }
+
+        int x;
+        int y;
+        if (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) {
+            x = sw - cardW - 6;
+            y = 6;
+        } else if (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) {
+            x = 6;
+            y = sh - cardH - 36;
+        } else {
+            x = 6;
+            y = 6;
+        }
+
+        drawCard(ctx, tr, primary, cfg.primaryBot, x, y, cardW, cardH, compact, true);
+
+        if (cfg.showSecondaryHud && cfg.secondaryBot != null && !cfg.secondaryBot.isBlank()) {
+            BotState.BotSnapshot sec = BotState.get(cfg.secondaryBot);
+            if (sec.alive || sec.lastUpdateMs > 0L) {
+                int sx = (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) ? 6 : (sw - cardW - 6);
+                int sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) ? (sh - 34 - 36) : 6;
+                drawCard(ctx, tr, sec, cfg.secondaryBot, sx, sy, compact ? 124 : 148, compact ? 28 : 42, compact, false);
+            }
+        }
+    }
+
+    private static void drawCard(DrawContext ctx, TextRenderer tr, BotState.BotSnapshot s, String fallbackName,
+                                 int x, int y, int w, int h, boolean compact, boolean isPrimary) {
+        boolean danger = BotState.isInDanger(s);
+        boolean hit = BotState.isRecentlyDamaged(s);
+
+        int bg = hit ? 0xDD45151B : 0xCC111620;
+        int border = danger ? 0xFFF87171 : (hit ? 0xFFFB7185 : UiTheme.borderColor());
+        int connDot = switch (BotState.connectionState) {
+            case BotState.CONN_LIVE -> 0xFF34D399;
+            case BotState.CONN_API -> 0xFF38BDF8;
+            case BotState.CONN_SLEEPING -> 0xFFFBBF24;
+            default -> 0xFF64748B;
+        };
+
+        ctx.fill(x, y, x + w, y + h, bg);
+        ctx.fill(x, y, x + w, y + 1, border);
+        ctx.fill(x, y + h - 1, x + w, y + h, border);
+        ctx.fill(x, y, x + 1, y + h, border);
+        ctx.fill(x + w - 1, y, x + w, y + h, border);
+        // Left status accent stripe
+        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, s.alive ? (s.pvpMode ? 0xFFEF4444 : 0xFF34D399) : 0xFF64748B);
+
+        String name = (s.name == null || s.name.isBlank()) ? fallbackName : s.name;
+        String connLabel = switch (BotState.connectionState) {
+            case BotState.CONN_LIVE -> "LIVE";
+            case BotState.CONN_API -> "API";
+            case BotState.CONN_SLEEPING -> "SLEEP";
+            default -> "OFF";
+        };
+        String header = (s.pvpMode ? "§c⚔ " : "") + name;
+        ctx.drawTextWithShadow(tr, header, x + 6, y + 4, 0xFFF8FAFC);
+        int tagW = tr.getWidth(connLabel);
+        ctx.drawTextWithShadow(tr, connLabel, x + w - tagW - 5, y + 4, connDot);
+
+        // HP bar
+        float maxHp = Math.max(1f, s.maxHp);
+        float hpRatio = s.hp >= 0f ? Math.max(0f, Math.min(1f, s.hp / maxHp)) : 0f;
+        int barX = x + 6;
+        int barY = y + 15;
+        int barW = w - 12;
+        ctx.fill(barX, barY, barX + barW, barY + 4, 0x66000000);
+        if (s.hp >= 0f) {
+            int fillCol = hpRatio > 0.5f ? 0xFF34D399 : (hpRatio > 0.25f ? 0xFFFBBF24 : 0xFFF87171);
+            ctx.fill(barX, barY, barX + Math.round(barW * hpRatio), barY + 4, fillCol);
+        }
+
+        String hpStr = s.hp >= 0f ? String.format(Locale.ROOT, "%.0f", s.hp) : "--";
+        String totStr = s.totemCount >= 0 ? String.valueOf(s.totemCount) : "--";
+        String pingStr = s.pingMs >= 0 ? (s.pingMs + "ms") : "--";
+
+        if (compact) {
+            String line = "HP " + hpStr + " | T:" + totStr + " | " + pingStr;
+            ctx.drawTextWithShadow(tr, line, x + 6, y + 21, 0xFFCBD5E1);
+            return;
+        }
+
+        String foodStr = s.food >= 0 ? String.valueOf(s.food) : "--";
+        String statsLine = "§a❤" + hpStr + " §7| §eF:" + foodStr + " §7| §6T:" + totStr + " §7| §b" + pingStr;
+        ctx.drawTextWithShadow(tr, statsLine, x + 6, y + 22, 0xFFE2E8F0);
+
+        if (isPrimary) {
+            String supLine;
+            if (s.crystals >= 0 || s.gappleCount >= 0 || s.pearls >= 0) {
+                supLine = "§dCr:" + fmt(s.crystals) + " §6Ga:" + fmt(s.gappleCount) + " §3Ep:" + fmt(s.pearls)
+                        + " §7| " + s.shortDimension();
+            } else if (s.hasCoords()) {
+                supLine = String.format(Locale.ROOT, "§7%s %.0f %.0f %.0f", s.shortDimension(), s.x, s.y, s.z);
+            } else {
+                supLine = "§7Kiểu: §e" + s.pvpStyle + " §7| " + (s.alive ? "§aOnline" : "§8Offline");
+            }
+            ctx.drawTextWithShadow(tr, tr.trimToWidth(supLine, w - 11), x + 6, y + 32, 0xFFCBD5E1);
+
+            String task = (s.activeTaskSummary != null && !s.activeTaskSummary.isBlank())
+                    ? s.activeTaskSummary
+                    : (s.lastCmd != null && !s.lastCmd.isBlank() ? s.lastCmd : "--");
+            String taskLine = "§7" + (danger ? "§c⚠ NGUY HIỂM! " : "▸ ") + task;
+            ctx.drawTextWithShadow(tr, tr.trimToWidth(taskLine, w - 11), x + 6, y + 42, danger ? 0xFFFCA5A5 : 0xFF94A3B8);
+
+            if (BotState.queueTotal > 0) {
+                String q = "§a⏳ Kit " + BotState.queueDone + "/" + BotState.queueTotal;
+                ctx.drawTextWithShadow(tr, q, x + 6, y + 53, 0xFF6EE7B7);
+            } else if (BotState.hasPendingTpa()) {
+                String t = "§eTPA từ " + BotState.pendingTpaSender;
+                ctx.drawTextWithShadow(tr, tr.trimToWidth(t, w - 11), x + 6, y + 53, 0xFFFDE68A);
+            }
+        } else {
+            String sub = (s.pvpMode ? "§cPvP:" + s.pvpStyle : "§7Sẵn sàng") + (s.guardEnabled ? " §b[Hộ vệ]" : "");
+            ctx.drawTextWithShadow(tr, tr.trimToWidth(sub, w - 11), x + 6, y + 32, 0xFF94A3B8);
+        }
+    }
+
+    private static String fmt(int v) {
+        return v >= 0 ? String.valueOf(v) : "-";
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "key.touchsmpbridge.open_menu": "SMP & Bot Menu",
+  "key.touchsmpbridge.radial_menu": "Bot Radial Wheel",
+  "key.touchsmpbridge.smart_crosshair": "Crosshair: Attack / Goto",
+  "key.touchsmpbridge.smart_mine": "Crosshair: Mine Block",
+  "key.touchsmpbridge.duel_camera": "PvP Duel Camera",
+  "key.touchsmpbridge.emergency_stop": "Emergency Stop (!dung)",
+  "category.touchsmpbridge.main": "TouchSmpBotBridge"
+}

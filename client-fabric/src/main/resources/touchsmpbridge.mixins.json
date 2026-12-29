@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.touchsmp.client.mixin",
+  "compatibilityLevel": "${mixin_compat}",
+  "client": [
+    "CameraMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "refmap": "touchsmpbridge-${mc_version}-refmap.json"
+}

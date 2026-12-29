@@ -1,0 +1,9 @@
+{
+  "key.touchsmpbridge.open_menu": "Menu SMP & Bot",
+  "key.touchsmpbridge.radial_menu": "Vòng tròn Bot",
+  "key.touchsmpbridge.smart_crosshair": "Tâm: Đánh / Đi tới",
+  "key.touchsmpbridge.smart_mine": "Tâm: Đào khối",
+  "key.touchsmpbridge.duel_camera": "Camera Kèo PvP",
+  "key.touchsmpbridge.emergency_stop": "Dừng khẩn cấp (!dung)",
+  "category.touchsmpbridge.main": "TouchSmpBotBridge"
+}

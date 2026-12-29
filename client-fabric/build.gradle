@@ -1,0 +1,105 @@
+plugins {
+    id 'fabric-loom' version '1.9.2'
+}
+
+def targetMc = (project.findProperty('mcVersion') ?: '1.21.4').toString().trim()
+def cfgMap = [
+    '1.20.4': [
+        yarn      : '1.20.4+build.3',
+        fabricApi : '0.97.3+1.20.4',
+        loaderDep : '>=0.15.0',
+        javaRel   : 17,
+        mixinLevel: 'JAVA_17',
+        srcDir    : 'src/mc1204/java'
+    ],
+    '1.21.4': [
+        yarn      : '1.21.4+build.8',
+        fabricApi : '0.119.4+1.21.4',
+        loaderDep : '>=0.16.0',
+        javaRel   : 21,
+        mixinLevel: 'JAVA_21',
+        srcDir    : 'src/mc1214/java'
+    ]
+]
+
+if (!cfgMap.containsKey(targetMc)) {
+    throw new GradleException("Unsupported mcVersion='${targetMc}'. Use -PmcVersion=1.20.4 or -PmcVersion=1.21.4")
+}
+
+def mcCfg = cfgMap[targetMc]
+def javaRel = mcCfg.javaRel as int
+
+version = project.mod_version
+group = project.maven_group
+
+layout.buildDirectory.set(file("build/${targetMc}"))
+
+base {
+    archivesName = "TouchSmpBotBridge-Client-Fabric-${targetMc}"
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir mcCfg.srcDir
+        }
+    }
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+loom {
+    mixin {
+        defaultRefmapName = "touchsmpbridge-${targetMc}-refmap.json"
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${targetMc}"
+    mappings "net.fabricmc:yarn:${mcCfg.yarn}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${mcCfg.fabricApi}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'mc_version', targetMc
+    inputs.property 'loader_dep', mcCfg.loaderDep
+    inputs.property 'java_release', javaRel
+    inputs.property 'mixin_compat', mcCfg.mixinLevel
+
+    filesMatching(['fabric.mod.json', 'touchsmpbridge.mixins.json']) {
+        expand(
+            version     : project.version,
+            mc_version  : targetMc,
+            loader_dep  : mcCfg.loaderDep,
+            java_release: javaRel,
+            mixin_compat: mcCfg.mixinLevel
+        )
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = javaRel
+}
+
+java {
+    def jvmVer = JavaVersion.toVersion(javaRel)
+    sourceCompatibility = jvmVer
+    targetCompatibility = jvmVer
+}
+
+jar {
+    inputs.property 'archivesName', project.base.archivesName
+    from('../README.md') {
+        rename { "README_${project.base.archivesName}.md" }
+    }
+}
+
+tasks.named('remapJar') {
+    destinationDirectory.set(file('build/libs'))
+}
