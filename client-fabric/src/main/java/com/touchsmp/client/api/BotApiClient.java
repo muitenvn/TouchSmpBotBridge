@@ -478,6 +478,46 @@ public final class BotApiClient {
     }
 
     /**
+     * Calls POST /api/mod/bot/restart for the given bot profile.
+     * Falls back cleanly to stop -> delayed start if the backend returns HTTP 404.
+     */
+    public static void sendRestart(MinecraftClient mc, String botName) {
+        ClientConfig cfg = ClientConfig.get();
+        ClientConfig.BotProfile bp = cfg.getProfile(botName);
+        URI uri = resolveUri(bp, cfg.endpointRestart);
+        if (uri == null) {
+            notify(mc, "§c[API] URL không hợp lệ cho " + bp.displayLabel() + "!");
+            return;
+        }
+        String target = bp.name;
+        JsonObject body = new JsonObject();
+        attachBotIdentity(body, bp, target);
+        body.addProperty("sender", getSender(mc));
+        boolean rand = bp.randomUsername != null ? bp.randomUsername : cfg.randomUsername;
+        body.addProperty("random_username", rand);
+        body.addProperty("custom_username", target);
+        if (bp.version != null && !bp.version.isBlank()) {
+            body.addProperty("version", bp.version.trim());
+        }
+        body.add("exclude_usernames", buildExcludeUsernames(mc, bp));
+        long start = System.currentTimeMillis();
+        notify(mc, "§e[API] Đang khởi động lại Bot §f" + bp.displayLabel() + "§e...");
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        applyAuth(b, bp, true);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .whenComplete((resp, err) -> {
+                    if (resp != null && resp.statusCode() == 404) {
+                        notify(mc, "§e[API] Backend chưa bật /bot/restart — đang gửi stop → start...");
+                        sendPower(mc, target, false);
+                        POLLER.schedule(() -> sendPower(mc, target, true), 3, TimeUnit.SECONDS);
+                        return;
+                    }
+                    handleResponse(mc, resp, err, bp, target, true, start, false);
+                });
+    }
+
+    /**
      * Dynamically fetches command definitions from GET /api/mod/commands.
      * Falls back gracefully to ClientConfig.commandsMap on HTTP 404 or network error.
      */

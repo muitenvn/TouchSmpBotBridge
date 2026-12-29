@@ -17,9 +17,18 @@ public class BotRadialScreen extends Screen {
     }
 
     private Slice[] slices;
+    private final boolean holdMode;
+    private final int holdKeyCode;
+    private int hoveredIndex = -1;
 
     public BotRadialScreen() {
+        this(false, -1);
+    }
+
+    public BotRadialScreen(boolean holdMode, int holdKeyCode) {
         super(Text.literal("Vòng tròn Bot"));
+        this.holdMode = holdMode;
+        this.holdKeyCode = holdKeyCode;
     }
 
     @Override
@@ -85,20 +94,64 @@ public class BotRadialScreen extends Screen {
                 UiTheme.Tone.DANGER, false, b -> close()));
     }
 
+    private int sliceForPointer(int mouseX, int mouseY) {
+        if (slices == null || slices.length == 0) return -1;
+        int cx = this.width / 2;
+        int cy = this.height / 2;
+        double dx = mouseX - cx;
+        double dy = mouseY - cy;
+        if (dx * dx + dy * dy < 24.0 * 24.0) return -1;
+        double deg = Math.toDegrees(Math.atan2(dy, dx)) + 90.0;
+        if (deg < 0) deg += 360.0;
+        return ((int) Math.round(deg / 45.0)) % slices.length;
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (holdMode && holdKeyCode >= 0 && keyCode == holdKeyCode) {
+            if (hoveredIndex >= 0 && slices != null && hoveredIndex < slices.length) {
+                slices[hoveredIndex].action.run();
+            }
+            if (this.client != null) this.client.setScreen(null);
+            return true;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, UiTheme.scrimBg());
+        hoveredIndex = sliceForPointer(mouseX, mouseY);
+
         ClientConfig cfg = ClientConfig.get();
         ClientConfig.BotProfile active = cfg.getActiveProfile();
         BotState.BotSnapshot s = BotState.get(active.name);
         int cx = this.width / 2;
         int cy = this.height / 2;
+        int radX = Math.min(126, this.width / 3);
+        int radY = Math.min(78, this.height / 3);
+
+        // Highlight indicator around hovered radial slice in holdMode / hover
+        if (hoveredIndex >= 0 && slices != null && hoveredIndex < slices.length) {
+            double ang = Math.toRadians(hoveredIndex * 45.0 - 90.0);
+            int bx = (int) Math.round(cx + Math.cos(ang) * radX) - 46;
+            int by = (int) Math.round(cy + Math.sin(ang) * radY) - 15;
+            int hl = holdMode ? 0xFFFBBF24 : UiTheme.primaryAccent();
+            ctx.fill(bx, by, bx + 92, by + 30, UiTheme.withAlpha(hl, 0x44));
+            ctx.fill(bx, by, bx + 92, by + 1, hl);
+            ctx.fill(bx, by + 29, bx + 92, by + 30, hl);
+            ctx.fill(bx, by, bx + 1, by + 30, hl);
+            ctx.fill(bx + 91, by, bx + 92, by + 30, hl);
+        }
 
         String target = cfg.broadcastToSquad && !cfg.botSquad.isEmpty()
                 ? ("Đội (" + cfg.botSquad.size() + " bot)")
                 : active.displayLabel();
-        String title = "VÒNG TRÒN BOT • " + target;
-        ctx.drawCenteredTextWithShadow(textRenderer, title, cx, Math.max(8, cy - Math.min(78, this.height / 3) - 34), UiTheme.textPrimary());
+        String hint = (holdMode && hoveredIndex >= 0 && slices != null)
+                ? (" • Thả phím chạy: " + slices[hoveredIndex].title)
+                : "";
+        String title = "VÒNG TRÒN BOT • " + target + hint;
+        ctx.drawCenteredTextWithShadow(textRenderer, title, cx, Math.max(8, cy - radY - 34), UiTheme.textPrimary());
 
         String hpStr = s.hp >= 0f ? String.format(Locale.ROOT, "%.0f", s.hp) : "--";
         String totStr = s.totemCount >= 0 ? String.valueOf(s.totemCount) : "--";

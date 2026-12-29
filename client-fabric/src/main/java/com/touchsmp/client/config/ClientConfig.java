@@ -287,6 +287,30 @@ public final class ClientConfig {
         return "";
     }
 
+    public void setPrimaryDuelBot(String idOrName) {
+        if (idOrName == null || idOrName.isBlank()) return;
+        BotProfile p = findProfile(idOrName);
+        if (p != null) {
+            activeBotId = p.id;
+            primaryBot = p.name;
+            if (secondaryBot != null && secondaryBot.equalsIgnoreCase(p.name)) {
+                secondaryBot = "";
+            }
+        } else {
+            primaryBot = idOrName.trim();
+        }
+        save();
+    }
+
+    public void setSecondaryDuelBot(String name) {
+        if (name == null || name.isBlank()) {
+            secondaryBot = "";
+        } else {
+            secondaryBot = name.trim();
+        }
+        save();
+    }
+
     public String resolveBaseUrl(BotProfile p) {
         if (p != null && p.apiBaseUrl != null && !p.apiBaseUrl.isBlank()) {
             String u = p.apiBaseUrl.trim();

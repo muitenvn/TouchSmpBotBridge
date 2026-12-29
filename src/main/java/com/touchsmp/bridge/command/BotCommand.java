@@ -179,8 +179,9 @@ public class BotCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
                 String target = args[1].trim();
-                actions.setActiveBotName(target);
-                player.sendMessage(lang.msg("switched-bot", "bot", target));
+                String resolved = actions.setActiveBotName(target);
+                String display = resolved.equalsIgnoreCase(target) ? resolved : (resolved + " (node " + target + ")");
+                player.sendMessage(lang.msg("switched-bot", "bot", display));
             }
             case "reload" -> {
                 plugin.reloadAll();
@@ -308,8 +309,10 @@ public class BotCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("switch")) {
-            actions.setActiveBotName(args[1].trim());
-            sender.sendMessage("[Bot] Active bot switched to: " + args[1].trim());
+            String target = args[1].trim();
+            String resolved = actions.setActiveBotName(target);
+            String display = resolved.equalsIgnoreCase(target) ? resolved : (resolved + " (node " + target + ")");
+            sender.sendMessage("[Bot] Active bot switched to: " + display);
             return true;
         }
         if (args.length >= 1 && args[0].equalsIgnoreCase("list")) {

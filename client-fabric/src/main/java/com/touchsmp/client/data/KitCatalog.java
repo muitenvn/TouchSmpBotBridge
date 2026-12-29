@@ -7,7 +7,37 @@ import java.util.List;
  * Supports Bridge (/bot kit <id>), OP (/give), and Survival Drop delivery modes.
  */
 public final class KitCatalog {
+    private static final java.util.regex.Pattern ENCH_PATTERN =
+            java.util.regex.Pattern.compile("id:\"([a-z0-9_]+)\",lvl:(\\d+)s?");
+
     public record KitItem(String itemId, int count, String enchant120, boolean is121Only) {
+        /**
+         * Returns item NBT (1.20.4) or Data Component syntax (1.21.0-1.21.4) for OP /give.
+         */
+        public String giveSuffix(boolean use121) {
+            if (!use121) {
+                return enchant120 == null ? "" : enchant120;
+            }
+            if ("firework_rocket".equals(itemId)) {
+                return "[minecraft:fireworks={flight_duration:1}]";
+            }
+            if ("mace".equals(itemId)) {
+                return "[minecraft:enchantments={levels:{\"minecraft:density\":5,\"minecraft:wind_burst\":1,\"minecraft:unbreaking\":3,\"minecraft:mending\":1}}]";
+            }
+            if (enchant120 == null || enchant120.isBlank()) {
+                return "";
+            }
+            java.util.regex.Matcher m = ENCH_PATTERN.matcher(enchant120);
+            StringBuilder sb = new StringBuilder();
+            while (m.find()) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append("\"minecraft:").append(m.group(1)).append("\":").append(m.group(2));
+            }
+            if (sb.length() == 0) {
+                return "";
+            }
+            return "[minecraft:enchantments={levels:{" + sb + "}}]";
+        }
     }
 
     public record KitDef(String id, String labelVi, String labelEn, String descVi, String descEn,
@@ -150,6 +180,10 @@ public final class KitCatalog {
         new KitDef("quick-crystal", "+64 Crystal", "+64 Crystals",
             "Bơm nhanh 64 End Crystal", "Quick 64 End Crystals", false, 0xFFCE93D8, List.of(
                 new KitItem("end_crystal", 64, "", false)
+            )),
+        new KitDef("quick-wind64", "+64 Wind (1.21+)", "+64 Wind (1.21+)",
+            "Bơm nhanh 64 Wind Charge (1.21+)", "Quick 64 Wind Charges (1.21+)", false, 0xFF81D4FA, List.of(
+                new KitItem("wind_charge", 64, "", true)
             ))
     );
 

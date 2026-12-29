@@ -73,6 +73,7 @@ public final class KitDeliveryService {
         }
 
         // OP /give or Survival Drop
+        int queuedItems = 0;
         for (String bot : targets) {
             if (cfg.kitAutoStop) {
                 QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("dung"), "", 0, 6));
@@ -80,12 +81,20 @@ public final class KitDeliveryService {
             for (KitCatalog.KitItem item : kit.items()) {
                 if (item.is121Only() && !cfg.kitUse121Syntax) continue;
                 if (cfg.kitDeliveryMode == ClientConfig.KIT_MODE_OP_GIVE) {
-                    String nbt = cfg.kitUse121Syntax ? "" : item.enchant120();
-                    String giveCmd = "give " + bot + " minecraft:" + item.itemId() + nbt + " " + item.count();
+                    String suffix = item.giveSuffix(cfg.kitUse121Syntax);
+                    String giveCmd = "give " + bot + " minecraft:" + item.itemId() + suffix + " " + item.count();
                     QUEUE.add(new QueuedStep(TYPE_SERVER_CMD, bot, giveCmd, "", 0, 3));
+                    queuedItems++;
                 } else {
                     QUEUE.add(new QueuedStep(TYPE_DROP_ITEM, bot, "", item.itemId(), item.count(), 4));
+                    queuedItems++;
                 }
+            }
+            if (queuedItems == 0) {
+                QUEUE.clear();
+                mc.player.sendMessage(Text.literal("§e[Kit] §f" + kit.label(cfg.isVietnamese())
+                        + " chỉ hỗ trợ khi bật §bBản: 1.21+ (Mace/Wind)§f!"), false);
+                return;
             }
             if (cfg.kitAutoEquip && kit.autoEquipDefault()) {
                 QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("macdo"), "", 0, 10));

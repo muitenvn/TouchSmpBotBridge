@@ -42,8 +42,15 @@ public class BotActionService {
         return config.getActiveBotConfigName();
     }
 
-    public void setActiveBotName(String newName) {
-        config.setActiveBotConfigName(newName);
+    public String setActiveBotName(String newName) {
+        if (newName == null || newName.trim().isEmpty()) {
+            return config.getActiveBotConfigName();
+        }
+        String raw = newName.trim();
+        com.touchsmp.bridge.api.BotNode node = config.findNodeForBotExact(raw);
+        String resolved = (node != null && !node.getBotName().isBlank()) ? node.getBotName() : raw;
+        config.setActiveBotConfigName(resolved);
+        return resolved;
     }
 
     public String effectiveTargetName(String explicitBotName) {
@@ -273,7 +280,7 @@ public class BotActionService {
     public String getOwnerRemoveCommand(String targetName) { return c("owner_remove", "!xoachu") + " " + targetName.trim(); }
     public String getBotQuitCommand() { return c("bot_quit", "!thoat"); }
     public String getSyncCommand() { return c("sync", "!hud"); }
-    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.9.0"; }
+    public String getAuthCommand() { return c("auth", "!auth") + " TouchSMP 4.9.1"; }
     public String getPlayersListCommand() { return c("players", "!players"); }
     public String getMsgCommand(String target, String text) { return c("msg", "!msg") + " " + target.trim() + " " + text.trim(); }
     public String getServerCmd(String slashCmd) {

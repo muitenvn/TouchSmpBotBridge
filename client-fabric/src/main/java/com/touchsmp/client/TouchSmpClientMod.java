@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.6";
+    public static final String MOD_VERSION = "1.0.7";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -56,8 +56,11 @@ public class TouchSmpClientMod implements ClientModInitializer {
     private static int joinAuthDelayTicks = -1;
     private static long lastBotCmdMs = 0L;
     private static long lastAutoAcceptMs = 0L;
+    private static long lastAutoDetectMs = 0L;
+    private static boolean printingCompact = false;
     private static final Pattern HP_PATTERN = Pattern.compile("(?i)(?:hp|máu)[:\\s]+(\\d+(?:\\.\\d+)?)");
     private static final Pattern TOTEM_PATTERN = Pattern.compile("(?i)totem[:\\s]+(\\d+)");
+    private static final Pattern CHAT_SENDER_PATTERN = Pattern.compile("^\\s*(?:<([A-Za-z0-9_.]{3,20})>|\\[([A-Za-z0-9_.]{3,20})\\]|([A-Za-z0-9_.]{3,20})\\s*(?:whispers to you|->\\s*you|»|:))");
 
     @Override
     public void onInitializeClient() {
@@ -102,7 +105,10 @@ public class TouchSmpClientMod implements ClientModInitializer {
             BotApiClient.stopLiveStream();
         });
 
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (overlay || printingCompact) return true;
+            return onGameMessage(message);
+        });
 
         Runtime.getRuntime().addShutdownHook(new Thread(BotApiClient::shutdown));
         LOGGER.info("TouchSmpBotBridge Client {} (MC {}) initialized! Active bot: {} ({} profile(s))",
@@ -207,7 +213,8 @@ public class TouchSmpClientMod implements ClientModInitializer {
             mc.setScreen(new TouchSmpScreen(null));
         }
         while (radialMenuKey.wasPressed()) {
-            mc.setScreen(new BotRadialScreen());
+            int keyCode = KeyBindingHelper.getBoundKeyOf(radialMenuKey).getCode();
+            mc.setScreen(new BotRadialScreen(true, keyCode));
         }
         while (smartCrosshairKey.wasPressed()) {
             triggerSmartCrosshair(mc);
@@ -233,13 +240,13 @@ public class TouchSmpClientMod implements ClientModInitializer {
         DuelCameraController.onClientTick(mc);
     }
 
-    private void onGameMessage(Text message) {
-        if (message == null) return;
+    private boolean onGameMessage(Text message) {
+        if (message == null) return true;
         String raw = message.getString();
-        if (raw == null || raw.isEmpty()) return;
+        if (raw == null || raw.isEmpty()) return true;
         String lower = raw.toLowerCase(Locale.ROOT);
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null) return;
+        if (mc == null || mc.player == null) return true;
 
         ClientConfig cfg = ClientConfig.get();
         String matchedBot = "";
@@ -253,7 +260,37 @@ public class TouchSmpClientMod implements ClientModInitializer {
                 && lower.contains(cfg.primaryBot.toLowerCase(Locale.ROOT))) {
             matchedBot = cfg.primaryBot;
         }
-        if (matchedBot.isEmpty()) return;
+
+        // Auto-detect unknown bots replying with TouchSMP/status markers when enabled
+        if (matchedBot.isEmpty() && cfg.autoDetectBot
+                && System.currentTimeMillis() - lastAutoDetectMs > 3000L
+                && (lower.contains("touchsmp") || lower.contains("auth ok")
+                    || (lower.contains("hp:") && lower.contains("totem:"))
+                    || (lower.contains("whispers") && lower.contains("!")))) {
+            Matcher sm = CHAT_SENDER_PATTERN.matcher(raw);
+            if (sm.find()) {
+                String candidate = sm.group(1) != null ? sm.group(1)
+                        : (sm.group(2) != null ? sm.group(2) : sm.group(3));
+                String self = mc.player.getGameProfile().getName();
+                if (candidate != null && !candidate.equalsIgnoreCase(self)
+                        && !candidate.equalsIgnoreCase("Bot")
+                        && !candidate.equalsIgnoreCase("TouchSMP")) {
+                    int added = cfg.discoverBots(List.of(candidate), cfg.getActiveProfile());
+                    if (added > 0) {
+                        lastAutoDetectMs = System.currentTimeMillis();
+                        matchedBot = candidate;
+                        printingCompact = true;
+                        try {
+                            mc.player.sendMessage(Text.literal("§a[Auto-Detect] §fĐã phát hiện & lưu bot mới: §e" + candidate), false);
+                        } finally {
+                            printingCompact = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (matchedBot.isEmpty()) return true;
 
         // Auto-detect incoming Bot TPA from ANY configured bot
         if (lower.contains("teleport to you") || lower.contains("dịch chuyển đến bạn") || lower.contains("muốn dịch chuyển")) {
@@ -262,7 +299,12 @@ public class TouchSmpClientMod implements ClientModInitializer {
             if (cfg.autoAcceptBotTpa && System.currentTimeMillis() - lastAutoAcceptMs > 4000L) {
                 lastAutoAcceptMs = System.currentTimeMillis();
                 mc.player.networkHandler.sendChatCommand("tpaccept");
-                mc.player.sendMessage(Text.literal("§a[TPA] Tự động chấp nhận từ Bot §e" + matchedBot), false);
+                printingCompact = true;
+                try {
+                    mc.player.sendMessage(Text.literal("§a[TPA] Tự động chấp nhận từ Bot §e" + matchedBot), false);
+                } finally {
+                    printingCompact = false;
+                }
             }
         }
 
@@ -283,6 +325,117 @@ public class TouchSmpClientMod implements ClientModInitializer {
             } catch (Exception ignored) {
             }
         }
+
+        // Compact verbose bot replies when enabled (skip already-short lines & TPA prompts)
+        if (cfg.compactBotReplies && raw.length() > 95
+                && !lower.contains("teleport to you") && !lower.contains("dịch chuyển đến bạn")) {
+            String compact = raw.replaceAll("\\s+", " ").trim();
+            if (compact.length() > 86) {
+                compact = compact.substring(0, 83) + "...";
+            }
+            printingCompact = true;
+            try {
+                mc.player.sendMessage(Text.literal("§8[" + matchedBot + "] §7" + compact), false);
+            } finally {
+                printingCompact = false;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Starts a 1v1 PvP Duel between B1 and B2, routing each bot's commands to its own backend.
+     */
+    public static void startBotDuel(MinecraftClient mc, String b1, String b2) {
+        if (mc == null || mc.player == null) return;
+        String first = b1 == null ? "" : b1.trim();
+        String second = b2 == null ? "" : b2.trim();
+        if (first.isEmpty() || second.isEmpty()) {
+            mc.player.sendMessage(Text.literal("§c[Kèo PvP] Chưa chọn đủ B1 và B2! Vào tab Chọn Bot/Online để gán."), false);
+            return;
+        }
+        if (first.equalsIgnoreCase(second)) {
+            mc.player.sendMessage(Text.literal("§c[Kèo PvP] B1 và B2 không được trùng tên (§e" + first + "§c)!"), false);
+            return;
+        }
+        ClientConfig cfg = ClientConfig.get();
+        cfg.setPrimaryDuelBot(first);
+        cfg.setSecondaryDuelBot(second);
+
+        BotState.get(first).pvpMode = true;
+        BotState.get(second).pvpMode = true;
+        String resume = cfg.cmd("tiep");
+        String pvpOn = cfg.cmd("pvp") + " on";
+        String atk = cfg.cmd("danh");
+
+        List<String[]> pairs = new ArrayList<>();
+        pairs.add(new String[]{first, resume});
+        pairs.add(new String[]{first, pvpOn});
+        pairs.add(new String[]{first, atk + " " + second});
+        pairs.add(new String[]{second, resume});
+        pairs.add(new String[]{second, pvpOn});
+        pairs.add(new String[]{second, atk + " " + first});
+
+        if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
+            BotApiClient.sendBatch(mc, pairs, false);
+        } else if (cfg.transportMode == ClientConfig.TRANSPORT_MSG) {
+            for (String[] pair : pairs) {
+                mc.player.networkHandler.sendChatCommand("msg " + pair[0] + " " + pair[1]);
+            }
+        } else {
+            mc.player.networkHandler.sendChatMessage(pvpOn);
+            mc.player.networkHandler.sendChatMessage(atk + " " + second);
+        }
+        mc.player.sendMessage(Text.literal("§a⚔ [Kèo PvP] Đã khởi động §f" + first + " §evs §f" + second
+                + " §7(!tiep + !pvp on + !danh đối thủ)!"), false);
+    }
+
+    /**
+     * Stops the current PvP Duel: ALWAYS sends !pvp off + !dung to BOTH B1 and B2
+     * (plus squad members if broadcastToSquad is enabled), regardless of broadcast toggle.
+     */
+    public static void stopBotDuel(MinecraftClient mc) {
+        if (mc == null || mc.player == null) return;
+        ClientConfig cfg = ClientConfig.get();
+        List<String> targets = new ArrayList<>();
+        if (cfg.primaryBot != null && !cfg.primaryBot.isBlank()) {
+            targets.add(cfg.primaryBot.trim());
+        }
+        String sec = cfg.getSecondaryBotName();
+        if (!sec.isEmpty() && targets.stream().noneMatch(t -> t.equalsIgnoreCase(sec))) {
+            targets.add(sec);
+        }
+        if (cfg.broadcastToSquad) {
+            for (String sq : cfg.botSquad) {
+                if (sq != null && !sq.isBlank() && targets.stream().noneMatch(t -> t.equalsIgnoreCase(sq.trim()))) {
+                    targets.add(sq.trim());
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            mc.player.sendMessage(Text.literal("§c[Kèo PvP] Chưa có bot nào để dừng!"), false);
+            return;
+        }
+        String pvpOff = cfg.cmd("pvp") + " off";
+        String stop = cfg.cmd("dung");
+        List<String[]> pairs = new ArrayList<>();
+        for (String b : targets) {
+            BotState.get(b).pvpMode = false;
+            pairs.add(new String[]{b, pvpOff});
+            pairs.add(new String[]{b, stop});
+        }
+        if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
+            BotApiClient.sendBatch(mc, pairs, false);
+        } else if (cfg.transportMode == ClientConfig.TRANSPORT_MSG) {
+            for (String[] pair : pairs) {
+                mc.player.networkHandler.sendChatCommand("msg " + pair[0] + " " + pair[1]);
+            }
+        } else {
+            mc.player.networkHandler.sendChatMessage(pvpOff);
+            mc.player.networkHandler.sendChatMessage(stop);
+        }
+        mc.player.sendMessage(Text.literal("§c■ [Dừng Kèo] Đã gửi !pvp off + !dung tới §f" + String.join(", ", targets) + "§c!"), false);
     }
 
     public static void triggerSmartCrosshair(MinecraftClient mc) {

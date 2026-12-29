@@ -49,7 +49,7 @@ public final class BotHudRenderer {
             y = 6;
         }
 
-        drawCard(ctx, tr, primary, activeProf, x, y, cardW, cardH, compact, true);
+        drawCard(ctx, mc, tr, primary, activeProf, x, y, cardW, cardH, compact, true);
 
         String secName = cfg.getSecondaryBotName();
         if (cfg.showSecondaryHud && !secName.isEmpty()) {
@@ -58,13 +58,14 @@ public final class BotHudRenderer {
             if (sec.alive || sec.lastUpdateMs > 0L) {
                 int sx = (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) ? 6 : (sw - cardW - 6);
                 int sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) ? (sh - 34 - 36) : 6;
-                drawCard(ctx, tr, sec, secProf, sx, sy, compact ? 128 : 152, compact ? 28 : 42, compact, false);
+                drawCard(ctx, mc, tr, sec, secProf, sx, sy, compact ? 128 : 152, compact ? 28 : 42, compact, false);
             }
         }
     }
 
-    private static void drawCard(DrawContext ctx, TextRenderer tr, BotState.BotSnapshot s, ClientConfig.BotProfile prof,
-                                 int x, int y, int w, int h, boolean compact, boolean isPrimary) {
+    private static void drawCard(DrawContext ctx, MinecraftClient mc, TextRenderer tr, BotState.BotSnapshot s,
+                                 ClientConfig.BotProfile prof, int x, int y, int w, int h,
+                                 boolean compact, boolean isPrimary) {
         boolean danger = BotState.isInDanger(s) || s.instanceMismatch;
         boolean hit = BotState.isRecentlyDamaged(s);
 
@@ -95,7 +96,8 @@ public final class BotHudRenderer {
             case BotState.CONN_MISMATCH -> "409!";
             default -> "OFF";
         };
-        String header = (s.pvpMode ? "§c⚔ " : "") + baseName + instTag;
+        String distTag = computeDistanceTag(mc, baseName, s);
+        String header = (s.pvpMode ? "§c⚔ " : "") + baseName + instTag + (distTag.isEmpty() ? "" : (" §b" + distTag));
         int tagW = tr.getWidth(connLabel);
         ctx.drawTextWithShadow(tr, tr.trimToWidth(header, w - tagW - 14), x + 6, y + 4, 0xFFF8FAFC);
         ctx.drawTextWithShadow(tr, connLabel, x + w - tagW - 5, y + 4, connDot);
@@ -117,7 +119,7 @@ public final class BotHudRenderer {
         String pingStr = s.pingMs >= 0 ? (s.pingMs + "ms") : "--";
 
         if (compact) {
-            String line = "HP " + hpStr + " | T:" + totStr + " | " + pingStr;
+            String line = "HP " + hpStr + " | T:" + totStr + " | " + (distTag.isEmpty() ? pingStr : (distTag + " " + pingStr));
             ctx.drawTextWithShadow(tr, line, x + 6, y + 21, 0xFFCBD5E1);
             return;
         }
@@ -130,9 +132,10 @@ public final class BotHudRenderer {
             String supLine;
             if (s.crystals >= 0 || s.gappleCount >= 0 || s.pearls >= 0) {
                 supLine = "§dCr:" + fmt(s.crystals) + " §6Ga:" + fmt(s.gappleCount) + " §3Ep:" + fmt(s.pearls)
-                        + " §7| " + s.shortDimension();
+                        + " §7| " + s.shortDimension() + (distTag.isEmpty() ? "" : (" " + distTag));
             } else if (s.hasCoords()) {
-                supLine = String.format(Locale.ROOT, "§7%s %.0f %.0f %.0f", s.shortDimension(), s.x, s.y, s.z);
+                supLine = String.format(Locale.ROOT, "§7%s %.0f %.0f %.0f", s.shortDimension(), s.x, s.y, s.z)
+                        + (distTag.isEmpty() ? "" : (" §b" + distTag));
             } else {
                 supLine = "§7Kiểu: §e" + s.pvpStyle + " §7| " + (s.alive ? "§aOnline" : "§8Offline");
             }
@@ -152,9 +155,41 @@ public final class BotHudRenderer {
                 ctx.drawTextWithShadow(tr, tr.trimToWidth(t, w - 11), x + 6, y + 53, 0xFFFDE68A);
             }
         } else {
-            String sub = (s.pvpMode ? "§cPvP:" + s.pvpStyle : "§7Sẵn sàng") + (s.guardEnabled ? " §b[Hộ vệ]" : "");
+            String sub = (s.pvpMode ? "§cPvP:" + s.pvpStyle : "§7Sẵn sàng")
+                    + (s.guardEnabled ? " §b[Hộ vệ]" : "")
+                    + (distTag.isEmpty() ? "" : (" §b" + distTag));
             ctx.drawTextWithShadow(tr, tr.trimToWidth(sub, w - 11), x + 6, y + 32, 0xFF94A3B8);
         }
+    }
+
+    private static String computeDistanceTag(MinecraftClient mc, String botName, BotState.BotSnapshot s) {
+        if (mc == null || mc.player == null || mc.world == null) return "";
+        // First try live entity in same world (exact real-time meters)
+        if (botName != null && !botName.isBlank()) {
+            for (net.minecraft.entity.player.PlayerEntity p : mc.world.getPlayers()) {
+                if (p.getGameProfile().getName().equalsIgnoreCase(botName)) {
+                    int dist = (int) Math.round(mc.player.distanceTo(p));
+                    return dist + "m";
+                }
+            }
+        }
+        // Fallback to API coordinates when dimensions match
+        if (s != null && s.hasCoords()) {
+            String pDim = mc.world.getRegistryKey().getValue().getPath().toLowerCase(Locale.ROOT);
+            String bDim = s.dimension == null ? "" : s.dimension.toLowerCase(Locale.ROOT);
+            boolean sameDim = bDim.isEmpty()
+                    || (pDim.contains("nether") && bDim.contains("nether"))
+                    || (pDim.contains("end") && bDim.contains("end"))
+                    || (pDim.contains("overworld") && (bDim.contains("overworld") || bDim.equals("world")));
+            if (sameDim) {
+                double dx = mc.player.getX() - s.x;
+                double dy = mc.player.getY() - s.y;
+                double dz = mc.player.getZ() - s.z;
+                int dist = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
+                return dist + "m";
+            }
+        }
+        return "";
     }
 
     private static String fmt(int v) {

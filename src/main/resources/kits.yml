@@ -1,5 +1,5 @@
 # =========================================================
-# TouchSmpBotBridge Server Plugin v4.9.0 - Kits & Custom Give Config
+# TouchSmpBotBridge Server Plugin v4.9.1 - Kits & Custom Give Config
 # Chinh sua xong go /bot reload trong game de ap dung ngay!
 # Dinh dang dong vat pham:
 #   "MATERIAL:SO_LUONG"
@@ -262,3 +262,13 @@ kits:
     auto-equip: false
     items:
       - "END_CRYSTAL:64"
+
+  quick-wind64:
+    label: "&b&lCấp Nhanh: 64 Wind Charge"
+    description: "&fBơm ngay 64 Wind Charge (1.21+)"
+    icon: "textures/items/wind_charge.png"
+    material: "WIND_CHARGE"
+    clear-first: false
+    auto-equip: false
+    items:
+      - "WIND_CHARGE:64"

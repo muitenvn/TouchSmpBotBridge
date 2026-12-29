@@ -1,4 +1,4 @@
-# Hợp đồng API Đồng bộ: TouchSmpBotBridge `v4.9.0` / Client `v1.0.6` ↔ `muitenvn/b-tver`
+# Hợp đồng API Đồng bộ: TouchSmpBotBridge `v4.9.1` / Client `v1.0.7` ↔ `muitenvn/b-tver`
 
 Đối chiếu với `muitenvn/b-tver` (commit `0c96c35` + bản mở rộng 90 lệnh / 18 endpoint `/api/mod/*` + tách luồng `render` / `aistudio`).
 
@@ -46,4 +46,4 @@
 | **Điều khiển, Thông tin & Hệ thống** | 17 | `!dung`, `!tiep`, `!chat`, `!trangthai`, `!ping`, `!hud`, `!caidat`, `!themchu`, `!xoachu`, `!thoat`, `!auth`, `!players`, `!msg`, `!server`, `!help`, **`!health`**, **`!near`** |
 
 - Tổng cộng: **90 lệnh** (toàn bộ cấu hình được trong `config.yml` / `touchsmp-bridge.json`).
-- Lệnh `!auth` mặc định: **`!auth TouchSMP 4.9.0`**.
+- Lệnh `!auth` mặc định: **`!auth TouchSMP 4.9.1`**.
