@@ -9,5 +9,6 @@ public enum ApiState {
     WAKING,
     ONLINE,
     AUTH_FAILED,
+    INSTANCE_MISMATCH,
     UNREACHABLE
 }

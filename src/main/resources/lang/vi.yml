@@ -1,9 +1,9 @@
 # =========================================================
-# TouchSmpBotBridge Server Plugin v4.4.0 - Ngôn ngữ Tiếng Việt (vi.yml)
+# TouchSmpBotBridge Server Plugin v4.8.0 - Ngôn ngữ Tiếng Việt (vi.yml)
 # Dùng mã màu '&' (VD: &a xanh lá, &c đỏ, &e vàng, &l đậm)
 # =========================================================
 
-config-version: 2
+config-version: 3
 
 prefix: "&a[Bot] &f"
 
@@ -81,6 +81,7 @@ messages:
   api-stop-failed: "&cKhông tắt được Bot!"
   api-restarting: "&eĐang khởi động lại Bot (tắt rồi bật sau 3 giây)..."
   api-bad-key: "&cSai MOD_API_KEY (HTTP {code})! Kiểm tra secrets.yml."
+  api-instance-mismatch: "&cSai luồng backend (HTTP 409) ở node &e{node} &7(instance=&f{instance}&7): &f{reason}&c! Đã dừng retry."
   api-bot-not-running: "&e{msg}"
   api-bot-not-running-default: "Bot chưa chạy! Hãy vào mục Bật/Tắt Bot."
   api-unreachable: "&cKhông kết nối được tới máy chủ Bot!"
@@ -102,6 +103,7 @@ status:
   initializing: "&eĐang khởi động"
   waking: "&eĐang đánh thức Render"
   auth-failed: "&cSai API Key"
+  instance-mismatch: "&cSai luồng (409)"
   stopped: "&cĐang tắt"
   online-server: "&aOnline (Server)"
   unsynced: "&7Chưa đồng bộ"

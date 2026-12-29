@@ -1,9 +1,9 @@
 name: TouchSmpBotBridge
-version: 4.7.0
+version: 4.8.0
 main: com.touchsmp.bridge.TouchSmpBotPlugin
 api-version: '1.20'
 author: TouchSMP
-description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (Multi-Backend nodes, 90 Bot commands, 18 /api/mod endpoints, kits.yml, zero-loss migration).
+description: Server Plugin for Paper/Spigot 1.21.4 + Floodgate/Bedrock Forms + Java Chest GUI (Multi-Backend instance routing, single-key @instance, exclude_usernames, 90 Bot commands, 18 /api/mod endpoints, kits.yml, zero-loss migration).
 softdepend:
   - floodgate
 commands:

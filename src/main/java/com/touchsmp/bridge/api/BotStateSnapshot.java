@@ -78,6 +78,7 @@ public class BotStateSnapshot {
 
     public String getStatusBadge(LangManager lang, ApiState apiState, boolean onlineOnServer) {
         if (apiState == ApiState.AUTH_FAILED) return lang.get("status.auth-failed");
+        if (apiState == ApiState.INSTANCE_MISMATCH) return lang.get("status.instance-mismatch");
         if (apiState == ApiState.WAKING) return lang.get("status.waking");
         return switch (runtimeStatus.toLowerCase(Locale.ROOT)) {
             case "running" -> lang.get("status.running");

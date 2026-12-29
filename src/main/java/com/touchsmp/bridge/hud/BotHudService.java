@@ -118,7 +118,8 @@ public class BotHudService implements Listener {
 
     private void pollIfActive() {
         if (enabledPlayers.isEmpty()) return;
-        if (api.getApiState() == ApiState.AUTH_FAILED) return;
+        ApiState stNow = api.getApiState();
+        if (stNow == ApiState.AUTH_FAILED || stNow == ApiState.INSTANCE_MISMATCH) return;
         // Skip spamming Render Free when bot is explicitly stopped and was checked within last 60s
         BotStateSnapshot snap = api.getCachedState();
         if ("stopped".equalsIgnoreCase(snap.runtimeStatus)
@@ -151,7 +152,7 @@ public class BotHudService implements Listener {
 
         double progress = 1.0;
         BarColor color = BarColor.GREEN;
-        if (apiState == ApiState.AUTH_FAILED) {
+        if (apiState == ApiState.AUTH_FAILED || apiState == ApiState.INSTANCE_MISMATCH) {
             color = BarColor.RED;
         } else if (apiState == ApiState.WAKING || "initializing".equalsIgnoreCase(st.runtimeStatus)) {
             color = BarColor.YELLOW;

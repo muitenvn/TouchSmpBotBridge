@@ -3,7 +3,7 @@
 # Use '&' color codes (e.g., &a green, &c red, &e yellow, &l bold)
 # =========================================================
 
-config-version: 2
+config-version: 3
 
 prefix: "&a[Bot] &f"
 
@@ -81,6 +81,7 @@ messages:
   api-stop-failed: "&cFailed to stop Bot!"
   api-restarting: "&eRestarting Bot (stopping then starting in 3s)..."
   api-bad-key: "&cInvalid MOD_API_KEY (HTTP {code})! Check secrets.yml."
+  api-instance-mismatch: "&cWrong backend instance (HTTP 409) on node &e{node} &7(instance=&f{instance}&7): &f{reason}&c! Retries stopped."
   api-bot-not-running: "&e{msg}"
   api-bot-not-running-default: "Bot is not running! Open Power & Config menu to start."
   api-unreachable: "&cCould not reach Bot API server!"
@@ -102,6 +103,7 @@ status:
   initializing: "&eStarting"
   waking: "&eWaking Render"
   auth-failed: "&cBad API Key"
+  instance-mismatch: "&cWrong Instance (409)"
   stopped: "&cStopped"
   online-server: "&aOnline (Server)"
   unsynced: "&7Not synced"

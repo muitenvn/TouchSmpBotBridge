@@ -4,17 +4,18 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
-| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.7.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
+| **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.8.0`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
 | **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.5`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
 | **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper/Spigot 1.21.4 *(cài 1 lần dùng mãi mãi)* | `updater-v*` *(hiện tại: `updater-v1.0.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
 | **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.3`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
 
 ---
 
-## 1. Bot Controller Server Plugin (`server-v4.7.0`)
-- **Multi-Backend `nodes:`** — chạy song song nhiều Bot trên nhiều host/RAM độc lập, tự phân biệt **`render`** (tự `/ping`, timeout 55s, retry dài) và **`standard`** (VPS/Railway/Koyeb/Termux, timeout ngắn 12s). Lệnh `/bot nodes`.
-- **90 lệnh `b-tver` & 18 endpoint `/api/mod/*`** (gồm 16 lệnh mới + 6 endpoint `/inventory`, `/players`, `/pos`, `/health`, `/chat`, `/action`; `/bot health|pos|players|invapi|near|waypoint`).
-- Tách khóa API từng node trong `secrets.yml → node-keys`, **11 Kit** (`kits.yml`), **Whitelist tuyệt đối** (chặn cả OP), **Zero-Loss Migration** (`backups/`).
+## 1. Bot Controller Server Plugin (`server-v4.8.0`)
+- **Tách luồng 2 backend chỉ với 1 `MOD_API_KEY`:** `nodes.<id>.instance` (`render` / `aistudio`), tự gắn header `X-Bot-Instance: <instance>` trên mọi request HTTP và tự nối hậu tố `@<instance>` vào key dùng chung khi `node-keys.<node>` để trống.
+- **Giữ `random-username: true` không trùng tên:** hỗ trợ `random-username` & `custom-username` riêng từng node (`render-1: HuyHoangVN`, `host-2: MinhKhoiVN`), gửi kèm `exclude_usernames` (người chơi & bot online trên Paper).
+- **Xử lý HTTP 409 rõ ràng:** dừng retry ngay, đánh dấu `INSTANCE_MISMATCH` và log tên node + `instance` + lý do backend.
+- **Multi-Backend `nodes:`**, **90 lệnh `b-tver` & 18 endpoint `/api/mod/*`**, **11 Kit** (`kits.yml`), **Whitelist tuyệt đối** (chặn cả OP), **Zero-Loss Migration** (`backups/`).
 
 ## 2. Bedrock UI Builder (`ui-v1.0.5` / pack `v1.0.6`)
 - Chi tiết: [bedrock-ui/README.md](bedrock-ui/README.md).

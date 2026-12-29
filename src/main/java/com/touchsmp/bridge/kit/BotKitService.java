@@ -227,7 +227,8 @@ public class BotKitService {
         }
 
         boolean shouldEquip = autoEquipOverride != null ? autoEquipOverride : (kit.autoEquip() && isPlayerAutoEquip(actor));
-        if (shouldEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED) {
+        if (shouldEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED
+                && api.getApiState() != com.touchsmp.bridge.api.ApiState.INSTANCE_MISMATCH) {
             api.sendCommand(actor, config.getMappedCommand("equip", "!macdo"));
         }
         return true;
@@ -278,7 +279,8 @@ public class BotKitService {
                 "bot", bot.getName(),
                 "mode", modeLabel));
 
-        if (autoEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED) {
+        if (autoEquip && api.getApiState() != com.touchsmp.bridge.api.ApiState.AUTH_FAILED
+                && api.getApiState() != com.touchsmp.bridge.api.ApiState.INSTANCE_MISMATCH) {
             api.sendCommand(actor, config.getMappedCommand("equip", "!macdo"));
         }
         return true;

@@ -251,20 +251,22 @@ public class PluginConfig {
                 if (ns == null) continue;
                 boolean enabled = ns.getBoolean("enabled", true);
                 String type = ns.getString("type", BotNode.TYPE_RENDER);
+                String instance = ns.getString("instance", "");
                 String label = ns.getString("label", "");
                 String url = ns.getString("url", "");
                 String botName = ns.getString("bot-name", first ? getActiveBotConfigName() : id);
+                Boolean randomUsername = ns.contains("random-username") ? ns.getBoolean("random-username") : null;
                 String version = ns.getString("version", "");
                 boolean autoStart = ns.getBoolean("auto-start", true);
                 boolean autoStop = ns.getBoolean("auto-stop", true);
-                list.add(new BotNode(id, enabled, type, label, url, botName, version, autoStart, autoStop, first));
+                list.add(new BotNode(id, enabled, type, instance, label, url, botName, randomUsername, version, autoStart, autoStop, first));
                 first = false;
             }
         }
         if (list.isEmpty()) {
             list.add(new BotNode(
-                    "default", true, BotNode.TYPE_RENDER, "Render",
-                    getApiUrl(), getActiveBotConfigName(),
+                    "default", true, BotNode.TYPE_RENDER, "", "Render",
+                    getApiUrl(), getActiveBotConfigName(), null,
                     getSessionString("version", "1.20.4"),
                     getLifecycleBoolean("auto-start", true),
                     getLifecycleBoolean("auto-stop-on-shutdown", true),
@@ -309,6 +311,19 @@ public class PluginConfig {
                 && !k.toUpperCase(Locale.ROOT).startsWith("CHANGE_ME");
     }
 
+    /**
+     * Appends "@<instance>" to a shared MOD_API_KEY so one key can route across
+     * multiple backends (e.g. @render, @aistudio). Skips appending if already containing '@'.
+     */
+    public static String appendInstanceSuffix(String key, String instance) {
+        if (key == null) return "";
+        String k = key.trim();
+        if (k.isEmpty()) return "";
+        if (instance == null || instance.isBlank()) return k;
+        if (k.contains("@")) return k;
+        return k + "@" + instance.trim().toLowerCase(Locale.ROOT);
+    }
+
     public String getNodeApiKey(BotNode node) {
         if (node == null) return getApiKey();
         String envId = node.getId().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
@@ -319,9 +334,10 @@ public class PluginConfig {
             String sk = secretsConfig.getString("node-keys." + node.getId(), "");
             if (isNodeKeyValid(sk)) return sk.trim();
         }
-        // Only the primary/legacy node falls back to global mod-api-key so keys never leak across hosts
-        if (node.isPrimaryFallback()) {
-            return getApiKey();
+        // Fallback to shared root mod-api-key when node has an explicit instance tag or is the primary node.
+        // Auto-appends "@<instance>" (avoiding duplicates if the key already contains '@').
+        if (node.hasInstance() || node.isPrimaryFallback()) {
+            return appendInstanceSuffix(getApiKey(), node.getInstance());
         }
         return "";
     }
@@ -334,7 +350,11 @@ public class PluginConfig {
         if (secretsConfig != null && isNodeKeyValid(secretsConfig.getString("node-keys." + node.getId(), ""))) {
             return "secrets.yml:node-keys." + node.getId();
         }
-        if (node.isPrimaryFallback() && !getApiKey().isEmpty()) {
+        String shared = getApiKey();
+        if ((node.hasInstance() || node.isPrimaryFallback()) && !shared.isEmpty()) {
+            if (node.hasInstance()) {
+                return getApiKeySource() + (shared.contains("@") ? " (key already has @)" : " (+@" + node.getInstance() + ")");
+            }
             return getApiKeySource();
         }
         return "missing";
