@@ -1307,6 +1307,10 @@ public class BotApiService {
                 }
             }
             snap = getStateFor(detectedBot);
+            if (fallbackBotName != null && !fallbackBotName.trim().isEmpty()
+                    && !fallbackBotName.trim().equalsIgnoreCase(detectedBot)) {
+                stateCache.put(fallbackBotName.trim().toLowerCase(Locale.ROOT), snap);
+            }
             snap.lastUpdatedMs = System.currentTimeMillis();
 
             if (root.has("status") && root.get("status").isJsonPrimitive()) {

@@ -1,12 +1,17 @@
 # TouchSmpBotBridge — Java Client Mod (Fabric `1.20.4` + `1.21.4`)
 
 Bản **thứ 4** trong hệ sinh thái `TouchSmpBotBridge` (nâng cấp toàn diện từ `touch-smp-helper-1.20.4-2.7.3`):
-- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.7`)*
+- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.8`)*
 - **Workflow CI:** [build-client.yml](../.github/workflows/build-client.yml) — tự build song song cả **2 phiên bản**:
-  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.7.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
-  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.7.jar` *(Java 21 — khớp server Paper 1.21.4)*
+  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.8.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
+  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.8.jar` *(Java 21 — khớp server Paper 1.21.4)*
 
 ## Tính năng mới & nâng cấp
+0. **Sửa lỗi tổng thể (`v1.0.8`):**
+   - **Draft `TouchKeyboardScreen` cho 8 ô nhập:** lưu tạm dữ liệu nhập ở Bot Editor (`Tên`, `Instance`, `Version`, `URL riêng`, `Key riêng`) và Cài đặt (`API URL`, `MOD_API_KEY`, `Auth Mod Name`) để không bao giờ mất chữ khi đóng bàn phím ảo hoặc đổi công tắc.
+   - **Kit Bridge & màn hình hẹp:** bỏ gửi trùng `!macdo` trong `KIT_MODE_BRIDGE`, chặn `quick-wind64` khi `!kitUse121Syntax`, sửa tràn ngang hàng nút Tạo/Dừng Kèo ở `sw=320`, và tôn trọng `serverPluginIntegration` trên cả Kit Bridge lẫn nút `SV`.
+   - **Đa-bot ổn định hơn:** tách `connectionState` riêng từng bot trong `BotSnapshot` (lỗi 1 bot không đổi màu chấm/HUD bot khác), khóa polling `POLL_LOCKS` chống dồn request khi Render ngủ, `sendRestart` chờ `stop` thành công rồi mới gọi `start`, tách bucket `sendBatch` theo `botName`, cảnh báo khi Tạo Kèo ở kênh Chat chung.
+   - **Sửa lỗi phụ:** `BotRadialScreen` hỗ trợ `mouseReleased` + bỏ highlight khi trỏ nút tiện ích; lọc `IGNORED_CHAT_SENDERS` trong `autoDetectBot`; xoá `secondaryBot` khi xoá bot; đồng bộ `activeBotId` khi chọn `B1`; chống chồng nút trên `CreativeInventoryScreen`.
 1. **Hoàn thiện Kèo PvP, cú pháp 1.21+, nối cấu hình & trải nghiệm cảm ứng (`v1.0.7`):**
    - **Kèo PvP B1 vs B2:** thêm nút chọn nhanh **`B1`** / **`B2`** trên từng dòng ở tab `Chọn Bot` và view `Online`; thêm nút **`⚔ Tạo Kèo: B1 vs B2`** (`startBotDuel`) trong tab `Chiến` (gửi `!tiep`, `!pvp on`, `!danh <đối thủ>` cho từng bot đúng backend); sửa **`■ DỪNG KÈO`** (`stopBotDuel`) luôn gửi `!pvp off` + `!dung` cho **cả 2 bot** (không phụ thuộc `broadcastToSquad`).
    - **Cú pháp OP `/give` 1.21+ & Kit thứ 12:** `KitItem.giveSuffix(true)` sinh chuẩn `[minecraft:enchantments={levels:{"minecraft:...":N}}]` và `firework_rocket[minecraft:fireworks={flight_duration:1}]`; bổ sung `quick-wind64` (`+64 Wind (1.21+)`) đủ **12 Kit** khớp `kits.yml`.

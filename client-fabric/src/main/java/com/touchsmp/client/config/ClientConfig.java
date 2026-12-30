@@ -296,10 +296,14 @@ public final class ClientConfig {
             if (secondaryBot != null && secondaryBot.equalsIgnoreCase(p.name)) {
                 secondaryBot = "";
             }
+            save();
         } else {
-            primaryBot = idOrName.trim();
+            BotProfile created = selectBot(idOrName.trim());
+            if (secondaryBot != null && secondaryBot.equalsIgnoreCase(created.name)) {
+                secondaryBot = "";
+                save();
+            }
         }
-        save();
     }
 
     public void setSecondaryDuelBot(String name) {
@@ -423,6 +427,9 @@ public final class ClientConfig {
         if (target == null) return false;
         bots.remove(target);
         botSquad.removeIf(s -> s.equalsIgnoreCase(target.name) || s.equalsIgnoreCase(target.id));
+        if (secondaryBot != null && (secondaryBot.equalsIgnoreCase(target.name) || secondaryBot.equalsIgnoreCase(target.id))) {
+            secondaryBot = "";
+        }
         if (target.id.equalsIgnoreCase(activeBotId)) {
             if (!bots.isEmpty()) {
                 activeBotId = bots.get(0).id;

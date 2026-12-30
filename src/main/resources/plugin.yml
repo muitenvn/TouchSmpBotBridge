@@ -1,5 +1,5 @@
 name: TouchSmpBotBridge
-version: 4.9.1
+version: 4.9.2
 main: com.touchsmp.bridge.TouchSmpBotPlugin
 api-version: '1.20'
 author: TouchSMP

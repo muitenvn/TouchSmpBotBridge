@@ -54,16 +54,24 @@ public final class KitDeliveryService {
         }
 
         if (cfg.kitDeliveryMode == ClientConfig.KIT_MODE_BRIDGE) {
+            if (!cfg.serverPluginIntegration) {
+                mc.player.sendMessage(Text.literal("§e[Kit] Đang tắt §fGắn Plugin SV§e! Bật lại trong Cài đặt → Trang 2 hoặc chuyển sang chế độ OP/Drop."), false);
+                return;
+            }
+            boolean is121OnlyKit = !kit.items().isEmpty() && kit.items().stream().allMatch(KitCatalog.KitItem::is121Only);
+            if (is121OnlyKit && !cfg.kitUse121Syntax) {
+                mc.player.sendMessage(Text.literal("§e[Kit] §f" + kit.label(cfg.isVietnamese())
+                        + " chỉ hỗ trợ khi bật §bBản: 1.21+ (Mace/Wind)§f!"), false);
+                return;
+            }
             if (cfg.kitAutoStop) {
                 TouchSmpClientMod.sendBotCommandToTargets(mc, targets, cfg.cmd("dung"), false);
             }
             for (String bot : targets) {
                 mc.player.networkHandler.sendChatCommand("bot kit " + kit.id() + " --bot " + bot);
-                if (cfg.kitAutoEquip && kit.autoEquipDefault()) {
-                    QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("macdo"), "", 0, 12));
-                }
+                // Server BotKitService already auto-sends !macdo for auto-equip kits — avoid duplicate !macdo!
                 if (cfg.kitAutoResume) {
-                    QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("tiep"), "", 0, 10));
+                    QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("tiep"), "", 0, 12));
                 }
             }
             mc.player.sendMessage(Text.literal("§a[Kit Bridge] §fĐã yêu cầu server cấp §e" + kit.label(cfg.isVietnamese())
@@ -73,8 +81,9 @@ public final class KitDeliveryService {
         }
 
         // OP /give or Survival Drop
-        int queuedItems = 0;
+        int totalQueued = 0;
         for (String bot : targets) {
+            int botItems = 0;
             if (cfg.kitAutoStop) {
                 QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("dung"), "", 0, 6));
             }
@@ -84,24 +93,25 @@ public final class KitDeliveryService {
                     String suffix = item.giveSuffix(cfg.kitUse121Syntax);
                     String giveCmd = "give " + bot + " minecraft:" + item.itemId() + suffix + " " + item.count();
                     QUEUE.add(new QueuedStep(TYPE_SERVER_CMD, bot, giveCmd, "", 0, 3));
-                    queuedItems++;
+                    botItems++;
                 } else {
                     QUEUE.add(new QueuedStep(TYPE_DROP_ITEM, bot, "", item.itemId(), item.count(), 4));
-                    queuedItems++;
+                    botItems++;
                 }
             }
-            if (queuedItems == 0) {
-                QUEUE.clear();
-                mc.player.sendMessage(Text.literal("§e[Kit] §f" + kit.label(cfg.isVietnamese())
-                        + " chỉ hỗ trợ khi bật §bBản: 1.21+ (Mace/Wind)§f!"), false);
-                return;
-            }
-            if (cfg.kitAutoEquip && kit.autoEquipDefault()) {
+            totalQueued += botItems;
+            if (botItems > 0 && cfg.kitAutoEquip && kit.autoEquipDefault()) {
                 QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("macdo"), "", 0, 10));
             }
-            if (cfg.kitAutoResume) {
+            if (botItems > 0 && cfg.kitAutoResume) {
                 QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("tiep"), "", 0, 8));
             }
+        }
+        if (totalQueued == 0) {
+            QUEUE.clear();
+            mc.player.sendMessage(Text.literal("§e[Kit] §f" + kit.label(cfg.isVietnamese())
+                    + " chỉ hỗ trợ khi bật §bBản: 1.21+ (Mace/Wind)§f!"), false);
+            return;
         }
         totalCount = Math.max(totalCount, doneCount + QUEUE.size());
         BotState.queueProgressLabel = kit.label(cfg.isVietnamese());

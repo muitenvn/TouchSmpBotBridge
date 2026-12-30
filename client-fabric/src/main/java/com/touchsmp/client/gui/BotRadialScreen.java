@@ -94,8 +94,19 @@ public class BotRadialScreen extends Screen {
                 UiTheme.Tone.DANGER, false, b -> close()));
     }
 
+    private boolean isOverUtilityButtons(int mouseX, int mouseY) {
+        int cx = this.width / 2;
+        int cy = this.height / 2;
+        int radY = Math.min(78, this.height / 3);
+        // Center hub button ("Menu Chính")
+        if (mouseX >= cx - 44 && mouseX <= cx + 44 && mouseY >= cy - 13 && mouseY <= cy + 13) return true;
+        // Bottom control row ("Đổi Bot" & "Đóng")
+        int botRowY = Math.min(this.height - 24, cy + radY + 20);
+        return mouseX >= cx - 74 && mouseX <= cx + 74 && mouseY >= botRowY - 2 && mouseY <= botRowY + 20;
+    }
+
     private int sliceForPointer(int mouseX, int mouseY) {
-        if (slices == null || slices.length == 0) return -1;
+        if (slices == null || slices.length == 0 || isOverUtilityButtons(mouseX, mouseY)) return -1;
         int cx = this.width / 2;
         int cy = this.height / 2;
         double dx = mouseX - cx;
@@ -116,6 +127,19 @@ public class BotRadialScreen extends Screen {
             return true;
         }
         return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (holdMode && holdKeyCode >= 0 && holdKeyCode == button && !isOverUtilityButtons((int) mouseX, (int) mouseY)) {
+            int idx = sliceForPointer((int) mouseX, (int) mouseY);
+            if (idx >= 0 && slices != null && idx < slices.length) {
+                slices[idx].action.run();
+            }
+            if (this.client != null) this.client.setScreen(null);
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override

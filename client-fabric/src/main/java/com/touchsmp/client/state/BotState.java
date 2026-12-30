@@ -58,6 +58,7 @@ public final class BotState {
         public volatile boolean instanceMismatch = false;
         public volatile String instanceMismatchReason = "";
         public volatile String lastInstance = "";
+        public volatile int connectionState = CONN_OFF;
 
         public boolean hasCoords() {
             return !Double.isNaN(x) && !Double.isNaN(y) && !Double.isNaN(z);

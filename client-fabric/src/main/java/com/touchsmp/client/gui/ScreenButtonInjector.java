@@ -126,11 +126,37 @@ public final class ScreenButtonInjector {
                 botBtn.setY(y);
                 radialBtn.setX(Math.max(4, botBtn.getX() - 23));
                 radialBtn.setY(y);
-                statusBtn.setX(Math.max(4, radialBtn.getX() - 51));
-                statusBtn.setY(y);
-                int cx = Math.max(4, statusBtn.getX() - 53);
-                if (camOffBtn.visible) { camOffBtn.setX(cx); camOffBtn.setY(y); cx = Math.max(4, cx - 65); }
-                if (tpaBtn.visible) { tpaBtn.setX(cx); tpaBtn.setY(y); }
+                int nx = radialBtn.getX();
+                if (nx >= 55) {
+                    statusBtn.setX(nx - 51);
+                    statusBtn.setY(y);
+                    nx = statusBtn.getX();
+                } else {
+                    statusBtn.setX(Math.max(4, invX));
+                    statusBtn.setY(Math.max(2, y - 21));
+                    nx = statusBtn.getX();
+                }
+                int overflowY = Math.max(4, invY + 4);
+                if (camOffBtn.visible) {
+                    if (nx >= 57) {
+                        camOffBtn.setX(nx - 53);
+                        camOffBtn.setY(y);
+                        nx = camOffBtn.getX();
+                    } else {
+                        camOffBtn.setX(4);
+                        camOffBtn.setY(overflowY);
+                        overflowY += 21;
+                    }
+                }
+                if (tpaBtn.visible) {
+                    if (nx >= 69) {
+                        tpaBtn.setX(nx - 65);
+                        tpaBtn.setY(y);
+                    } else {
+                        tpaBtn.setX(4);
+                        tpaBtn.setY(overflowY);
+                    }
+                }
             } else {
                 botBtn.setX(Math.max(4, scaledWidth - 44));
                 botBtn.setY(3);

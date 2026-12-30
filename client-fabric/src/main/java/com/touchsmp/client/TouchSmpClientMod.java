@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.7";
+    public static final String MOD_VERSION = "1.0.8";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -61,6 +61,10 @@ public class TouchSmpClientMod implements ClientModInitializer {
     private static final Pattern HP_PATTERN = Pattern.compile("(?i)(?:hp|máu)[:\\s]+(\\d+(?:\\.\\d+)?)");
     private static final Pattern TOTEM_PATTERN = Pattern.compile("(?i)totem[:\\s]+(\\d+)");
     private static final Pattern CHAT_SENDER_PATTERN = Pattern.compile("^\\s*(?:<([A-Za-z0-9_.]{3,20})>|\\[([A-Za-z0-9_.]{3,20})\\]|([A-Za-z0-9_.]{3,20})\\s*(?:whispers to you|->\\s*you|»|:))");
+    private static final java.util.Set<String> IGNORED_CHAT_SENDERS = java.util.Set.of(
+            "bot", "touchsmp", "system", "server", "admin", "info", "warn", "warning",
+            "error", "shop", "notice", "alert", "announce", "broadcast", "console", "tip", "help"
+    );
 
     @Override
     public void onInitializeClient() {
@@ -273,8 +277,7 @@ public class TouchSmpClientMod implements ClientModInitializer {
                         : (sm.group(2) != null ? sm.group(2) : sm.group(3));
                 String self = mc.player.getGameProfile().getName();
                 if (candidate != null && !candidate.equalsIgnoreCase(self)
-                        && !candidate.equalsIgnoreCase("Bot")
-                        && !candidate.equalsIgnoreCase("TouchSMP")) {
+                        && !IGNORED_CHAT_SENDERS.contains(candidate.toLowerCase(Locale.ROOT))) {
                     int added = cfg.discoverBots(List.of(candidate), cfg.getActiveProfile());
                     if (added > 0) {
                         lastAutoDetectMs = System.currentTimeMillis();
@@ -386,6 +389,8 @@ public class TouchSmpClientMod implements ClientModInitializer {
         } else {
             mc.player.networkHandler.sendChatMessage(pvpOn);
             mc.player.networkHandler.sendChatMessage(atk + " " + second);
+            mc.player.sendMessage(Text.literal("§e[Kèo PvP] Đang ở kênh Chat chung — chỉ gửi được lệnh cho 1 bot! Hãy đổi sang §bAPI v2 §ehoặc §b/msg §eđể đấu 2 bot."), false);
+            return;
         }
         mc.player.sendMessage(Text.literal("§a⚔ [Kèo PvP] Đã khởi động §f" + first + " §evs §f" + second
                 + " §7(!tiep + !pvp on + !danh đối thủ)!"), false);

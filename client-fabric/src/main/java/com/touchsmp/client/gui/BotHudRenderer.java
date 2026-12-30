@@ -71,7 +71,9 @@ public final class BotHudRenderer {
 
         int bg = hit ? 0xDD45151B : 0xCC111620;
         int border = danger ? 0xFFF87171 : (hit ? 0xFFFB7185 : UiTheme.borderColor());
-        int connDot = s.instanceMismatch ? 0xFFF87171 : switch (BotState.connectionState) {
+        int effectiveConn = s.instanceMismatch ? BotState.CONN_MISMATCH
+                : (s.connectionState != BotState.CONN_OFF ? s.connectionState : BotState.connectionState);
+        int connDot = s.instanceMismatch ? 0xFFF87171 : switch (effectiveConn) {
             case BotState.CONN_LIVE -> 0xFF34D399;
             case BotState.CONN_API -> 0xFF38BDF8;
             case BotState.CONN_SLEEPING -> 0xFFFBBF24;
@@ -89,7 +91,7 @@ public final class BotHudRenderer {
 
         String baseName = (s.name == null || s.name.isBlank()) ? prof.name : s.name;
         String instTag = prof.hasInstance() ? (" §d@" + prof.instance) : "";
-        String connLabel = s.instanceMismatch ? "409!" : switch (BotState.connectionState) {
+        String connLabel = s.instanceMismatch ? "409!" : switch (effectiveConn) {
             case BotState.CONN_LIVE -> "LIVE";
             case BotState.CONN_API -> "API";
             case BotState.CONN_SLEEPING -> "SLEEP";
