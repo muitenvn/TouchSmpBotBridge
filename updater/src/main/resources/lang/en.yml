@@ -1,4 +1,4 @@
-# TouchSmpAutoUpdater v1.0.0 - English (en.yml)
+# TouchSmpAutoUpdater v1.1.0 - English (en.yml)
 prefix: "&6[TSUpdater] &f"
 
 messages:
@@ -6,18 +6,22 @@ messages:
   reloaded: "&aReloaded config.yml, secrets.yml & lang ({lang}) — tracking &e{count} &atarget(s)!"
   disabled: "&eAuto-updater is currently disabled in config.yml (enabled: false)."
   busy: "&eAn update check/download is already running, please wait..."
-  checking: "&7Checking GitHub Releases for &e{count} &7plugin target(s)..."
+  checking: "&7Checking GitHub Releases for &e{count} &7target(s)..."
   check-failed: "&cGitHub check failed ({repo}): &f{error}"
-  target-missing: "&7[{name}] Not installed on this server — skipping (latest on GitHub: {latest})."
+  target-missing: "&7[{name}] Not installed on this server (latest on GitHub: {latest})."
+  target-install-available: "&e[{name}] Not installed — ready to install &a&l{latest}&e! (Run &f/tsupdate download&e)"
+  target-installing: "&7[{name}] Downloading first-time install & verifying SHA-256 for &e{latest}&7..."
+  target-install-staged: "&a[{name}] Staged fresh install &f{file} &a({latest}) — restart server to auto-install!"
   target-up-to-date: "&a[{name}] Up to date (&e{version}&a)."
   target-available: "&e[{name}] New update: &f{current} &7→ &a&l{latest}&e! (Run &f/tsupdate download&e or wait for auto-download)"
   target-downloading: "&7[{name}] Downloading & verifying SHA-256 for &e{latest}&7..."
   target-staged: "&a[{name}] Staged &f{file} &a({latest}) — restart server to auto-apply (all configs/data preserved)!"
+  self-staged: "&a[SelfUpdate] Staged &e{latest} &ainto &fplugins/update/{file} &a— Paper will atomically swap on restart!"
   target-extra-staged: "&a[{name}] Staged companion asset &f{file}&a → &e{dest}&a."
   target-already-staged: "&a[{name}] Version &e{latest} &ais already staged awaiting restart!"
   target-failed: "&c[{name}] Download/verification failed (&f{error}&c) — keeping current version safely."
   apply-none: "&7No staged updates are currently waiting to be applied."
-  apply-scheduled: "&a{count} staged update(s) ready! Restart the server to safely replace old JAR(s) with new version(s) (configs/data untouched)."
+  apply-scheduled: "&a{count} staged update(s) ready! Restart the server to safely apply (configs/data untouched)."
   status-header: "&6TouchSmpAutoUpdater v{version} status &7(enabled: {enabled}, targets: {count}):"
   status-item: "&7- &e{name} &7| installed: &f{current} &7| latest: &a{latest} &7| staged: &b{staged} &7| &f{state}"
   join-pending: "&e{count} plugin update(s) are staged and ready — restart server to apply! (&f/tsupdate status&e)"

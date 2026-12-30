@@ -1,4 +1,4 @@
-# TouchSmpAutoUpdater v1.0.0 - Tiếng Việt (vi.yml)
+# TouchSmpAutoUpdater v1.1.0 - Tiếng Việt (vi.yml)
 prefix: "&6[TSUpdater] &f"
 
 messages:
@@ -6,18 +6,22 @@ messages:
   reloaded: "&aĐã tải lại config.yml, secrets.yml & lang ({lang}) — đang theo dõi &e{count} &amục!"
   disabled: "&eAuto-updater đang tắt trong config.yml (enabled: false)."
   busy: "&eĐang có tác vụ kiểm tra/tải bản cập nhật chạy rồi, vui lòng chờ..."
-  checking: "&7Đang kiểm tra bản mới từ GitHub cho &e{count} &7plugin..."
+  checking: "&7Đang kiểm tra bản mới từ GitHub cho &e{count} &7mục..."
   check-failed: "&cLỗi kiểm tra GitHub ({repo}): &f{error}"
-  target-missing: "&7[{name}] Chưa cài đặt trên server — bỏ qua (mới nhất trên GitHub: {latest})."
+  target-missing: "&7[{name}] Chưa cài đặt trên server (mới nhất trên GitHub: {latest})."
+  target-install-available: "&e[{name}] Chưa cài đặt — có thể tải mới bản &a&l{latest}&e! (Chạy &f/tsupdate download&e)"
+  target-installing: "&7[{name}] Đang tải mới lần đầu & xác thực SHA-256 cho bản &e{latest}&7..."
+  target-install-staged: "&a[{name}] Đã tải sẵn bản cài mới &f{file} &a({latest}) — restart server để cài đặt tự động!"
   target-up-to-date: "&a[{name}] Đang ở bản mới nhất (&e{version}&a)."
   target-available: "&e[{name}] Có bản mới: &f{current} &7→ &a&l{latest}&e! (Chạy &f/tsupdate download&e hoặc chờ tự tải)"
   target-downloading: "&7[{name}] Đang tải & xác thực SHA-256 cho bản &e{latest}&7..."
   target-staged: "&a[{name}] Đã tải sẵn &f{file} &a({latest}) — restart server để cập nhật tự động (giữ nguyên config/data)!"
+  self-staged: "&a[SelfUpdate] Đã đặt bản &e{latest} &avào &fplugins/update/{file} &a— Paper sẽ tự thay thế an toàn khi restart!"
   target-extra-staged: "&a[{name}] Đã chuẩn bị kèm &f{file}&a → &e{dest}&a."
   target-already-staged: "&a[{name}] Bản &e{latest} &ađã nằm sẵn chờ restart!"
   target-failed: "&c[{name}] Tải/xác thực thất bại (&f{error}&c) — giữ nguyên bản cũ an toàn."
   apply-none: "&7Không có bản cập nhật nào đang chờ áp dụng."
-  apply-scheduled: "&aĐã sẵn sàng &e{count} &abản cập nhật! Hãy restart server lần sau để plugin tự thay file JAR cũ → mới (không làm mất config/data)."
+  apply-scheduled: "&aĐã sẵn sàng &e{count} &abản cập nhật! Hãy restart server lần sau để áp dụng an toàn (không làm mất config/data)."
   status-header: "&6Trạng thái TouchSmpAutoUpdater v{version} &7(bật: {enabled}, theo dõi: {count}):"
   status-item: "&7- &e{name} &7| đang chạy: &f{current} &7| mới nhất: &a{latest} &7| chờ restart: &b{staged} &7| &f{state}"
   join-pending: "&eCó &a{count} &ebản cập nhật plugin đã tải sẵn — restart server để lên bản mới nhất! (&f/tsupdate status&e)"

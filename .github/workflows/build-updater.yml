@@ -48,9 +48,9 @@ jobs:
           make_latest: "false"
           name: "TouchSmpAutoUpdater ${{ github.ref_name }}"
           body: |
-            Standalone install-once Auto-Updater plugin for Paper/Spigot 1.21.4 (Java 21).
-            - Manages `TouchSmpBotBridge` (`server-v*`), `TouchSmpBedrockUI` (`ui-v*` + `.mcpack`), and extensible YAML `targets`.
-            - Verifies SHA-256 + `plugin.yml` + `.mcpack`, swaps old → new JAR on shutdown with zero config/data loss.
-            - Never updates or deletes itself.
+            Standalone GitHub Releases Auto-Updater plugin for Paper 1.21.4 (Java 21).
+            - Manages `TouchSmpBotBridge` (`server-v*`), `TouchSmpBedrockUI` (`ui-v*` + `.mcpack`), `TouchSmpOptimizer` (`opt-v*`), and extensible YAML `targets`.
+            - Supports safe atomic self-update (`self-update: true`, `updater-v*`) via `plugins/update/<running-jar-name>` (reads version from `plugin.yml`, never deletes its own JAR in `onDisable()`).
+            - Supports first-time installs for missing targets (`auto-install-missing: true`) and non-destructive `config.yml` migration merging new keys/targets without overwriting user edits.
           files: |
             updater/build/libs/TouchSmpAutoUpdater-*.jar

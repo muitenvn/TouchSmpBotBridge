@@ -10,6 +10,8 @@ import org.yaml.snakeyaml.Yaml;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -19,9 +21,11 @@ import java.util.zip.ZipFile;
 
 /**
  * Handles locating installed plugin JARs, validating staged JARs & .mcpack files,
- * recording pending replacements in pending.yml, and safely swapping old -> new
- * on server shutdown (onDisable) with automatic fallback to plugins/update/<oldName>.
- * NEVER deletes configs/data/secrets and NEVER touches TouchSmpAutoUpdater itself.
+ * first-time installs for missing targets (e.g., TouchSmpOptimizer), safe atomic
+ * self-updates via Paper's plugins/update/<running-jar-name>, and swapping other
+ * plugins on shutdown (onDisable).
+ *
+ * NEVER deletes configs/data/secrets and NEVER deletes its own JAR in onDisable().
  */
 public class PluginInstaller {
     public record InstalledPlugin(String name, String version, File jarFile) {}
@@ -35,6 +39,8 @@ public class PluginInstaller {
     private final File pendingFile;
     private final Map<String, PendingUpdate> pendingPlugins = new LinkedHashMap<>();
     private final List<PendingExtra> pendingExtras = new ArrayList<>();
+    private String selfPendingVersion = "";
+    private String selfPendingFileName = "";
 
     public PluginInstaller(JavaPlugin plugin, UpdaterConfig config) {
         this.plugin = plugin;
@@ -43,6 +49,51 @@ public class PluginInstaller {
         this.stagedDir = new File(plugin.getDataFolder(), "staged");
         this.pendingFile = new File(plugin.getDataFolder(), "pending.yml");
         loadPending();
+        // If Paper already swapped us into the staged self-update version, clear the pending flag cleanly.
+        if (!selfPendingVersion.isEmpty()
+                && GitHubReleaseClient.compareVersions(getOwnVersion(plugin), selfPendingVersion) >= 0) {
+            plugin.getLogger().info("[SelfUpdate] Successfully running TouchSmpAutoUpdater v" + getOwnVersion(plugin) + "!");
+            selfPendingVersion = "";
+            selfPendingFileName = "";
+            savePending();
+        }
+    }
+
+    /**
+     * Reads this plugin's version from plugin.yml metadata (Paper getPluginMeta().getVersion(),
+     * falling back to Spigot getDescription().getVersion()) — NEVER from the JAR filename.
+     */
+    public static String getOwnVersion(JavaPlugin plugin) {
+        try {
+            Method m = plugin.getClass().getMethod("getPluginMeta");
+            Object meta = m.invoke(plugin);
+            if (meta != null) {
+                Method vm = meta.getClass().getMethod("getVersion");
+                Object v = vm.invoke(meta);
+                if (v != null && !String.valueOf(v).isBlank()) {
+                    return String.valueOf(v).trim();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return plugin.getDescription().getVersion();
+    }
+
+    /**
+     * Resolves the exact running JAR file of TouchSmpAutoUpdater on disk so Paper's
+     * plugins/update/<same-filename> atomic swap always matches the real file.
+     */
+    public File getOwnJarFile() {
+        try {
+            URI uri = plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI();
+            File f = new File(uri);
+            if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                return f;
+            }
+        } catch (Throwable ignored) {
+        }
+        InstalledPlugin scanned = scanInstalledPlugins().get(plugin.getName().toLowerCase(Locale.ROOT));
+        return scanned != null ? scanned.jarFile() : null;
     }
 
     public Map<String, InstalledPlugin> scanInstalledPlugins() {
@@ -71,7 +122,21 @@ public class PluginInstaller {
             throw new IOException("plugin.yml name mismatch: expected " + expectedPluginName + ", got " + foundName);
         }
         if (foundName.equalsIgnoreCase(plugin.getName())) {
-            throw new IOException("Refusing to stage self-update for " + plugin.getName());
+            throw new IOException("Self-update JAR must be validated via validateSelfJar() and staged in plugins/update/");
+        }
+    }
+
+    public void validateSelfJar(File jarFile) throws IOException {
+        Map<String, Object> yml = readPluginYml(jarFile);
+        if (yml == null) {
+            throw new IOException("Missing or unreadable plugin.yml in " + jarFile.getName());
+        }
+        String foundName = str(yml.get("name"));
+        if (!foundName.equalsIgnoreCase(plugin.getName())) {
+            throw new IOException("Self-update plugin.yml name mismatch: expected " + plugin.getName() + ", got " + foundName);
+        }
+        if (str(yml.get("version")).isEmpty()) {
+            throw new IOException("Self-update plugin.yml missing version in " + jarFile.getName());
         }
     }
 
@@ -90,10 +155,35 @@ public class PluginInstaller {
         return new File(new File(stagedDir, sanitize(pluginName)), fileName);
     }
 
+    /**
+     * Stages a verified self-update directly into plugins/update/<exact-running-jar-name>
+     * so Paper atomically replaces TouchSmpAutoUpdater on next restart.
+     * NEVER deletes the currently running JAR in onDisable().
+     */
+    public synchronized String stageSelfUpdateToPaperFolder(File stagedJar, String targetVersion) throws IOException {
+        validateSelfJar(stagedJar);
+        File ownJar = getOwnJarFile();
+        if (ownJar == null) {
+            throw new IOException("Cannot locate running JAR filename for " + plugin.getName());
+        }
+        File updateDir = new File(pluginsDir, "update");
+        if (!updateDir.exists() && !updateDir.mkdirs()) {
+            throw new IOException("Cannot create plugins/update/");
+        }
+        Path dest = new File(updateDir, ownJar.getName()).toPath();
+        Files.copy(stagedJar.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+        Files.deleteIfExists(stagedJar.toPath());
+        selfPendingVersion = targetVersion;
+        selfPendingFileName = ownJar.getName();
+        savePending();
+        return ownJar.getName();
+    }
+
     public synchronized void recordPendingPlugin(String pluginName, String version, File oldJar, File stagedJar, String newJarName) {
         String rel = plugin.getDataFolder().toPath().relativize(stagedJar.toPath()).toString().replace('\\', '/');
+        String oldName = oldJar != null ? oldJar.getName() : "";
         pendingPlugins.put(pluginName.toLowerCase(Locale.ROOT),
-                new PendingUpdate(pluginName, version, oldJar.getName(), rel, newJarName));
+                new PendingUpdate(pluginName, version, oldName, rel, newJarName));
         savePending();
     }
 
@@ -108,23 +198,29 @@ public class PluginInstaller {
         return pendingPlugins.get(pluginName.toLowerCase(Locale.ROOT));
     }
 
+    public synchronized String getSelfPendingVersion() {
+        return selfPendingVersion;
+    }
+
     public synchronized int getPendingCount() {
-        return pendingPlugins.size() + pendingExtras.size();
+        return pendingPlugins.size() + pendingExtras.size() + (selfPendingVersion.isEmpty() ? 0 : 1);
     }
 
     /**
-     * Called during onDisable() so old plugin classes are already loaded and JVM is shutting down.
-     * Deletes old versioned JAR & moves new JAR cleanly into plugins/ (no duplicates!).
-     * Falls back automatically to plugins/update/<oldName> if the OS refuses to delete the old JAR.
+     * Called during onDisable() for non-self plugins only.
+     * Supports BOTH replacing an existing JAR AND first-time installing a missing plugin (oldJarName="").
+     * NEVER touches or deletes TouchSmpAutoUpdater's own JAR!
      */
     public synchronized void applyPendingOnShutdown() {
         if (pendingPlugins.isEmpty() && pendingExtras.isEmpty()) return;
 
         String strategy = config.getReplaceStrategy();
+        File ownJar = getOwnJarFile();
         List<String> appliedPlugins = new ArrayList<>();
 
         for (Map.Entry<String, PendingUpdate> entry : pendingPlugins.entrySet()) {
             PendingUpdate p = entry.getValue();
+            // Absolute safety guard: NEVER replace or delete our own JAR in onDisable!
             if (p.pluginName().equalsIgnoreCase(plugin.getName())) continue;
 
             File staged = new File(plugin.getDataFolder(), p.stagedJarRel());
@@ -132,12 +228,23 @@ public class PluginInstaller {
                 plugin.getLogger().warning("Staged JAR missing for " + p.pluginName() + ": " + staged);
                 continue;
             }
-            File oldJar = new File(pluginsDir, p.oldJarName());
+            boolean freshInstall = p.oldJarName() == null || p.oldJarName().isBlank();
             File newJar = new File(pluginsDir, p.newJarName());
+            File oldJar = freshInstall ? null : new File(pluginsDir, p.oldJarName());
+
+            if (ownJar != null && (newJar.equals(ownJar) || (oldJar != null && oldJar.equals(ownJar)))) {
+                plugin.getLogger().warning("[Apply] Safety guard blocked touching running updater JAR!");
+                continue;
+            }
 
             try {
                 validateJar(staged, p.pluginName());
-                if ("paper-update-folder".equals(strategy)) {
+                if (freshInstall) {
+                    Files.move(staged.toPath(), newJar.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    appliedPlugins.add(entry.getKey());
+                    plugin.getLogger().info("[Apply] Installed NEW plugin " + newJar.getName()
+                            + " (v" + p.targetVersion() + ") into plugins/.");
+                } else if ("paper-update-folder".equals(strategy)) {
                     copyToPaperUpdateFolder(oldJar, staged);
                     appliedPlugins.add(entry.getKey());
                     plugin.getLogger().info("[Apply] Queued " + p.pluginName() + " v" + p.targetVersion()
@@ -225,8 +332,12 @@ public class PluginInstaller {
     private synchronized void loadPending() {
         pendingPlugins.clear();
         pendingExtras.clear();
+        selfPendingVersion = "";
+        selfPendingFileName = "";
         if (!pendingFile.exists()) return;
         YamlConfiguration y = YamlConfiguration.loadConfiguration(pendingFile);
+        selfPendingVersion = y.getString("self-update.version", "").trim();
+        selfPendingFileName = y.getString("self-update.file", "").trim();
         ConfigurationSection pSec = y.getConfigurationSection("plugins");
         if (pSec != null) {
             for (String k : pSec.getKeys(false)) {
@@ -253,6 +364,10 @@ public class PluginInstaller {
 
     private synchronized void savePending() {
         YamlConfiguration y = new YamlConfiguration();
+        if (!selfPendingVersion.isEmpty()) {
+            y.set("self-update.version", selfPendingVersion);
+            y.set("self-update.file", selfPendingFileName);
+        }
         for (Map.Entry<String, PendingUpdate> e : pendingPlugins.entrySet()) {
             PendingUpdate p = e.getValue();
             String base = "plugins." + e.getKey() + ".";

@@ -1,8 +1,8 @@
 # =========================================================
-# TouchSmpAutoUpdater v1.0.0 - Cau hinh cap nhat tu dong
-# Cai 1 lan duy nhat! Tu dong kiem tra, xac thuc SHA-256 + JAR
-# va cap nhat cac plugin khac ma KHONG XOA config/data/secrets
-# va KHONG BAO GIO tu cap nhat / tu xoa chinh no.
+# TouchSmpAutoUpdater v1.1.0 - Cau hinh cap nhat tu dong
+# Tu dong kiem tra, xac thuc SHA-256 + JAR va cap nhat cac
+# plugin TouchSMP ma KHONG XOA config/data/secrets.
+# Ho tro tu cap nhat chinh no an toan qua plugins/update/!
 # =========================================================
 
 language: "vi"
@@ -13,7 +13,14 @@ startup-delay-seconds: 12
 check-interval-minutes: 360
 auto-download: true
 
-# Chien luoc thay file JAR cu khi tat server:
+# Tu dong cai dat lan dau cho target chua co trong plugins/ (vi du TouchSmpOptimizer)
+auto-install-missing: true
+
+# Tu dong cap nhat chinh TouchSmpAutoUpdater an toan qua plugins/update/<ten-file-dang-chay>
+# (KHONG BAO GIO tu xoa JAR cua chinh no trong onDisable!)
+self-update: true
+
+# Chien luoc thay file JAR cu khi tat server (cho cac plugin khac):
 #   auto                  = Xoa JAR cu & dat JAR moi dung ten phien ban luc onDisable (Linux/Paper/Seedloaf);
 #                           neu file bi khoa (vi du Windows) tu dong fallback sang plugins/update/<ten_cu>.
 #   replace-on-disable    = Luon thay truc tiep trong onDisable (fallback paper-update-folder neu loi).
@@ -46,3 +53,11 @@ targets:
       - name: "TouchSmpBedrockUI.mcpack"
         dest: "../Geyser-Spigot/packs/TouchSmpBedrockUI.mcpack"
         type: "mcpack"
+
+  - name: "TouchSmpOptimizer"
+    enabled: true
+    repo: "muitenvn/TouchSmpBotBridge"
+    tag-prefix: "opt-v"
+    asset-prefix: "TouchSmpOptimizer-"
+    asset-suffix: ".jar"
+    extra-assets: []

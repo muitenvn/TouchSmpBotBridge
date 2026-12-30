@@ -1,0 +1,21 @@
+name: TouchSmpOptimizer
+version: 1.0.0
+main: com.touchsmp.optimizer.TouchSmpOptimizerPlugin
+api-version: '1.21'
+load: POSTWORLD
+author: TouchSMP
+description: Ultra-lightweight real-time performance optimizer, spike detector, and telemetry diagnostics for Paper 1.21.4 crossplay servers (Java + Bedrock).
+softdepend:
+  - floodgate
+  - Geyser-Spigot
+  - LetMeDespawn
+commands:
+  tsopt:
+    description: Chẩn đoán hiệu năng, bắt cú giật spike và tối ưu nóng server Paper 1.21.4
+    usage: /tsopt [report|spikes|ping|clean|preset|set|status|reload]
+    aliases: [opt, tsperf]
+    permission: touchsmp.optimizer
+permissions:
+  touchsmp.optimizer:
+    description: Cho phép chạy lệnh /tsopt tối ưu & xem báo cáo hiệu năng server
+    default: op

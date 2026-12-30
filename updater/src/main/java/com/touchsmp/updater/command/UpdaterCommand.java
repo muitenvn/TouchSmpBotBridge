@@ -66,7 +66,7 @@ public class UpdaterCommand implements CommandExecutor, TabCompleter {
             }
             case "status" -> {
                 sender.sendMessage(lang.msg("status-header",
-                        "version", plugin.getDescription().getVersion(),
+                        "version", PluginInstaller.getOwnVersion(plugin),
                         "enabled", String.valueOf(config.isEnabled()),
                         "count", String.valueOf(config.getTargets().size())));
                 for (TouchSmpAutoUpdaterPlugin.TargetStatus s : plugin.getStatuses()) {

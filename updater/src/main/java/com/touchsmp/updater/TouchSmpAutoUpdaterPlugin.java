@@ -22,12 +22,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Standalone install-once GitHub Releases auto-updater for TouchSMP server plugins.
- * Manages TouchSmpBotBridge, TouchSmpBedrockUI (+ companion .mcpack), and any future
- * YAML-configured plugin targets without ever deleting/updating itself or touching configs/data.
+ * Standalone GitHub Releases auto-updater for TouchSMP server plugins.
+ * Manages TouchSmpBotBridge, TouchSmpBedrockUI (+ companion .mcpack), TouchSmpOptimizer,
+ * any future YAML-configured plugin targets (including first-time installs), and safe
+ * atomic self-updates via Paper's plugins/update/<running-jar-name> folder.
  */
 public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
     public record TargetStatus(String name, String current, String latest, String staged, String state) {}
+
+    private static final String SELF_REPO = "muitenvn/TouchSmpBotBridge";
+    private static final String SELF_TAG_PREFIX = "updater-v";
+    private static final String SELF_ASSET_PREFIX = "TouchSmpAutoUpdater-";
+    private static final String SELF_ASSET_SUFFIX = ".jar";
 
     private UpdaterConfig config;
     private LangManager lang;
@@ -54,8 +60,10 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         schedulePeriodicChecks();
 
-        getLogger().info("TouchSmpAutoUpdater v" + getDescription().getVersion()
+        getLogger().info("TouchSmpAutoUpdater v" + PluginInstaller.getOwnVersion(this)
                 + " enabled! (targets=" + config.getTargets().size()
+                + ", self-update=" + config.isSelfUpdateEnabled()
+                + ", auto-install=" + config.isAutoInstallMissing()
                 + ", strategy=" + config.getReplaceStrategy()
                 + ", pending=" + installer.getPendingCount() + ")");
     }
@@ -66,7 +74,8 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
             periodicTask.cancel();
             periodicTask = null;
         }
-        // Safely swap staged JARs & companion .mcpack files right as server shuts down
+        // Safely swap non-self staged JARs & companion .mcpack files right as server shuts down.
+        // Self-updates are staged into plugins/update/ and applied atomically by Paper itself!
         if (installer != null) {
             installer.applyPendingOnShutdown();
         }
@@ -109,18 +118,84 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
             for (UpdateTarget t : config.getTargets()) {
                 if (t.enabled()) enabledTargets.add(t);
             }
+            int totalChecks = enabledTargets.size() + (config.isSelfUpdateEnabled() ? 1 : 0);
             if (!quietIfUpToDate) {
-                sendSync(requester, lang.msg("checking", "count", String.valueOf(enabledTargets.size())));
+                sendSync(requester, lang.msg("checking", "count", String.valueOf(totalChecks)));
             }
 
             Map<String, PluginInstaller.InstalledPlugin> installed = installer.scanInstalledPlugins();
             Map<String, List<GitHubReleaseClient.ReleaseInfo>> releaseCache = new HashMap<>();
 
+            // 1. Safe self-update check (plugins/update/<exact-running-jar-name>)
+            if (config.isSelfUpdateEnabled()) {
+                processSelfUpdate(requester, releaseCache, download, quietIfUpToDate);
+            }
+
+            // 2. Managed plugin targets (including first-time installs for missing plugins)
             for (UpdateTarget target : enabledTargets) {
                 processTarget(requester, target, installed, releaseCache, download, quietIfUpToDate);
             }
         } finally {
             busy.set(false);
+        }
+    }
+
+    private void processSelfUpdate(
+            CommandSender requester,
+            Map<String, List<GitHubReleaseClient.ReleaseInfo>> releaseCache,
+            boolean download,
+            boolean quietIfUpToDate
+    ) {
+        String key = getName().toLowerCase(Locale.ROOT);
+        String ownVer = PluginInstaller.getOwnVersion(this);
+        List<GitHubReleaseClient.ReleaseInfo> releases;
+        try {
+            releases = fetchCached(releaseCache, SELF_REPO);
+        } catch (Exception e) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, "-", selfStagedLabel(), "ERROR: " + e.getMessage()));
+            sendSync(requester, lang.msg("check-failed", "repo", SELF_REPO, "error", e.getMessage()));
+            return;
+        }
+
+        ReleaseMatch match = findLatestMatch(releases, SELF_TAG_PREFIX, SELF_ASSET_PREFIX, SELF_ASSET_SUFFIX);
+        if (match == null) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, "-", selfStagedLabel(), "no-release"));
+            return;
+        }
+
+        if (GitHubReleaseClient.compareVersions(match.version(), ownVer) <= 0) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, match.version(), selfStagedLabel(), "up-to-date"));
+            if (!quietIfUpToDate) {
+                sendSync(requester, lang.msg("target-up-to-date", "name", getName(), "version", ownVer));
+            }
+            return;
+        }
+
+        String staged = installer.getSelfPendingVersion();
+        if (!staged.isEmpty() && GitHubReleaseClient.compareVersions(staged, match.version()) >= 0) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, match.version(), staged, "staged-self"));
+            if (!quietIfUpToDate) {
+                sendSync(requester, lang.msg("target-already-staged", "name", getName(), "latest", staged));
+            }
+            return;
+        }
+
+        if (!download) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, match.version(), selfStagedLabel(), "available"));
+            sendSync(requester, lang.msg("target-available", "name", getName(), "current", ownVer, "latest", match.version()));
+            return;
+        }
+
+        sendSync(requester, lang.msg("target-downloading", "name", getName(), "latest", match.version()));
+        try {
+            File stagedJar = installer.stageFilePath(getName(), match.asset().name());
+            github.downloadAndVerify(match.asset(), stagedJar.toPath());
+            String destName = installer.stageSelfUpdateToPaperFolder(stagedJar, match.version());
+            sendSync(requester, lang.msg("self-staged", "file", destName, "latest", match.version()));
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, match.version(), match.version(), "staged-self"));
+        } catch (Exception e) {
+            statuses.put(key, new TargetStatus(getName() + " (self)", ownVer, match.version(), selfStagedLabel(), "ERROR: " + e.getMessage()));
+            sendSync(requester, lang.msg("target-failed", "name", getName(), "error", e.getMessage()));
         }
     }
 
@@ -134,12 +209,7 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
     ) {
         List<GitHubReleaseClient.ReleaseInfo> releases;
         try {
-            if (releaseCache.containsKey(target.repo())) {
-                releases = releaseCache.get(target.repo());
-            } else {
-                releases = github.fetchReleases(target.repo());
-                releaseCache.put(target.repo(), releases);
-            }
+            releases = fetchCached(releaseCache, target.repo());
         } catch (Exception e) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
                     new TargetStatus(target.name(), currentVer(installed, target.name()), "-", stagedVer(target.name()), "ERROR: " + e.getMessage()));
@@ -147,53 +217,20 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
             return;
         }
 
-        // Find newest matching non-draft, non-prerelease release
-        GitHubReleaseClient.ReleaseInfo best = null;
-        GitHubReleaseClient.ReleaseAsset bestAsset = null;
-        String bestVersion = "";
-
-        for (GitHubReleaseClient.ReleaseInfo rel : releases) {
-            if (rel.draft() || rel.prerelease()) continue;
-            if (!target.tagPrefix().isEmpty() && !rel.tagName().startsWith(target.tagPrefix())) continue;
-
-            GitHubReleaseClient.ReleaseAsset matchedAsset = null;
-            for (GitHubReleaseClient.ReleaseAsset a : rel.assets()) {
-                if (a.name().startsWith(target.assetPrefix()) && a.name().endsWith(target.assetSuffix())) {
-                    matchedAsset = a;
-                    break;
-                }
-            }
-            if (matchedAsset == null) continue;
-
-            String relVer = target.tagPrefix().isEmpty()
-                    ? rel.tagName()
-                    : rel.tagName().substring(target.tagPrefix().length());
-            if (best == null || GitHubReleaseClient.compareVersions(relVer, bestVersion) > 0) {
-                best = rel;
-                bestAsset = matchedAsset;
-                bestVersion = relVer;
-            }
-        }
-
-        if (best == null || bestAsset == null) {
+        ReleaseMatch match = findLatestMatch(releases, target.tagPrefix(), target.assetPrefix(), target.assetSuffix());
+        if (match == null) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
                     new TargetStatus(target.name(), currentVer(installed, target.name()), "-", stagedVer(target.name()), "no-release"));
             return;
         }
 
         PluginInstaller.InstalledPlugin inst = installed.get(target.name().toLowerCase(Locale.ROOT));
-        if (inst == null) {
-            statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), "not-installed", bestVersion, "-", "skipped"));
-            if (!quietIfUpToDate) {
-                sendSync(requester, lang.msg("target-missing", "name", target.name(), "latest", bestVersion));
-            }
-            return;
-        }
+        boolean isFreshInstall = (inst == null);
+        String currentVersion = isFreshInstall ? "not-installed" : inst.version();
 
-        if (GitHubReleaseClient.compareVersions(bestVersion, inst.version()) <= 0) {
+        if (!isFreshInstall && GitHubReleaseClient.compareVersions(match.version(), inst.version()) <= 0) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), inst.version(), bestVersion, stagedVer(target.name()), "up-to-date"));
+                    new TargetStatus(target.name(), inst.version(), match.version(), stagedVer(target.name()), "up-to-date"));
             if (!quietIfUpToDate) {
                 sendSync(requester, lang.msg("target-up-to-date", "name", target.name(), "version", inst.version()));
             }
@@ -201,36 +238,46 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
         }
 
         PluginInstaller.PendingUpdate existing = installer.getPending(target.name());
-        if (existing != null && GitHubReleaseClient.compareVersions(existing.targetVersion(), bestVersion) >= 0) {
+        if (existing != null && GitHubReleaseClient.compareVersions(existing.targetVersion(), match.version()) >= 0) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), inst.version(), bestVersion, existing.targetVersion(), "staged"));
+                    new TargetStatus(target.name(), currentVersion, match.version(), existing.targetVersion(),
+                            isFreshInstall ? "staged-install" : "staged"));
             if (!quietIfUpToDate) {
                 sendSync(requester, lang.msg("target-already-staged", "name", target.name(), "latest", existing.targetVersion()));
             }
             return;
         }
 
-        if (!download) {
+        // Allow first-time install if auto-install-missing is ON OR user explicitly ran /tsupdate download
+        if (isFreshInstall && !config.isAutoInstallMissing() && quietIfUpToDate) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), inst.version(), bestVersion, stagedVer(target.name()), "available"));
-            sendSync(requester, lang.msg("target-available",
-                    "name", target.name(), "current", inst.version(), "latest", bestVersion));
+                    new TargetStatus(target.name(), currentVersion, match.version(), "-", "install-available"));
             return;
         }
 
-        sendSync(requester, lang.msg("target-downloading", "name", target.name(), "latest", bestVersion));
+        if (!download) {
+            statuses.put(target.name().toLowerCase(Locale.ROOT),
+                    new TargetStatus(target.name(), currentVersion, match.version(), stagedVer(target.name()),
+                            isFreshInstall ? "install-available" : "available"));
+            sendSync(requester, lang.msg(isFreshInstall ? "target-install-available" : "target-available",
+                    "name", target.name(), "current", currentVersion, "latest", match.version()));
+            return;
+        }
+
+        sendSync(requester, lang.msg(isFreshInstall ? "target-installing" : "target-downloading",
+                "name", target.name(), "latest", match.version()));
         try {
-            File stagedJar = installer.stageFilePath(target.name(), bestAsset.name());
-            github.downloadAndVerify(bestAsset, stagedJar.toPath());
+            File stagedJar = installer.stageFilePath(target.name(), match.asset().name());
+            github.downloadAndVerify(match.asset(), stagedJar.toPath());
             installer.validateJar(stagedJar, target.name());
-            installer.recordPendingPlugin(target.name(), bestVersion, inst.jarFile(), stagedJar, bestAsset.name());
-            sendSync(requester, lang.msg("target-staged",
-                    "name", target.name(), "file", bestAsset.name(), "latest", bestVersion));
+            installer.recordPendingPlugin(target.name(), match.version(), isFreshInstall ? null : inst.jarFile(), stagedJar, match.asset().name());
+            sendSync(requester, lang.msg(isFreshInstall ? "target-install-staged" : "target-staged",
+                    "name", target.name(), "file", match.asset().name(), "latest", match.version()));
 
             // Download companion assets (e.g., TouchSmpBedrockUI.mcpack -> plugins/Geyser-Spigot/packs/)
             for (UpdateTarget.ExtraAsset extra : target.extraAssets()) {
                 GitHubReleaseClient.ReleaseAsset exAsset = null;
-                for (GitHubReleaseClient.ReleaseAsset a : best.assets()) {
+                for (GitHubReleaseClient.ReleaseAsset a : match.release().assets()) {
                     if (a.name().equalsIgnoreCase(extra.name())) {
                         exAsset = a;
                         break;
@@ -248,16 +295,73 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
             }
 
             statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), inst.version(), bestVersion, bestVersion, "staged"));
+                    new TargetStatus(target.name(), currentVersion, match.version(), match.version(),
+                            isFreshInstall ? "staged-install" : "staged"));
         } catch (Exception e) {
             statuses.put(target.name().toLowerCase(Locale.ROOT),
-                    new TargetStatus(target.name(), inst.version(), bestVersion, stagedVer(target.name()), "ERROR: " + e.getMessage()));
+                    new TargetStatus(target.name(), currentVersion, match.version(), stagedVer(target.name()), "ERROR: " + e.getMessage()));
             sendSync(requester, lang.msg("target-failed", "name", target.name(), "error", e.getMessage()));
         }
     }
 
+    private record ReleaseMatch(GitHubReleaseClient.ReleaseInfo release, GitHubReleaseClient.ReleaseAsset asset, String version) {}
+
+    private List<GitHubReleaseClient.ReleaseInfo> fetchCached(
+            Map<String, List<GitHubReleaseClient.ReleaseInfo>> cache,
+            String repo
+    ) throws Exception {
+        if (cache.containsKey(repo)) {
+            return cache.get(repo);
+        }
+        List<GitHubReleaseClient.ReleaseInfo> list = github.fetchReleases(repo);
+        cache.put(repo, list);
+        return list;
+    }
+
+    private static ReleaseMatch findLatestMatch(
+            List<GitHubReleaseClient.ReleaseInfo> releases,
+            String tagPrefix,
+            String assetPrefix,
+            String assetSuffix
+    ) {
+        GitHubReleaseClient.ReleaseInfo best = null;
+        GitHubReleaseClient.ReleaseAsset bestAsset = null;
+        String bestVersion = "";
+        for (GitHubReleaseClient.ReleaseInfo rel : releases) {
+            if (rel.draft() || rel.prerelease()) continue;
+            if (!tagPrefix.isEmpty() && !rel.tagName().startsWith(tagPrefix)) continue;
+
+            GitHubReleaseClient.ReleaseAsset matchedAsset = null;
+            for (GitHubReleaseClient.ReleaseAsset a : rel.assets()) {
+                if (a.name().startsWith(assetPrefix) && a.name().endsWith(assetSuffix)) {
+                    matchedAsset = a;
+                    break;
+                }
+            }
+            if (matchedAsset == null) continue;
+
+            String relVer = tagPrefix.isEmpty() ? rel.tagName() : rel.tagName().substring(tagPrefix.length());
+            if (best == null || GitHubReleaseClient.compareVersions(relVer, bestVersion) > 0) {
+                best = rel;
+                bestAsset = matchedAsset;
+                bestVersion = relVer;
+            }
+        }
+        return (best == null || bestAsset == null) ? null : new ReleaseMatch(best, bestAsset, bestVersion);
+    }
+
     public Collection<TargetStatus> getStatuses() {
         List<TargetStatus> out = new ArrayList<>();
+        String selfKey = getName().toLowerCase(Locale.ROOT);
+        TargetStatus selfStatus = statuses.get(selfKey);
+        if (selfStatus != null) {
+            out.add(selfStatus);
+        } else {
+            out.add(new TargetStatus(getName() + " (self)",
+                    PluginInstaller.getOwnVersion(this), "-", selfStagedLabel(),
+                    config.isSelfUpdateEnabled() ? "idle" : "disabled"));
+        }
+
         Map<String, PluginInstaller.InstalledPlugin> installed = installer.scanInstalledPlugins();
         for (UpdateTarget t : config.getTargets()) {
             TargetStatus s = statuses.get(t.name().toLowerCase(Locale.ROOT));
@@ -293,6 +397,11 @@ public class TouchSmpAutoUpdaterPlugin extends JavaPlugin implements Listener {
     private String stagedVer(String name) {
         PluginInstaller.PendingUpdate p = installer.getPending(name);
         return p != null ? p.targetVersion() : "-";
+    }
+
+    private String selfStagedLabel() {
+        String s = installer.getSelfPendingVersion();
+        return s.isEmpty() ? "-" : s;
     }
 
     private void sendSync(CommandSender sender, String message) {

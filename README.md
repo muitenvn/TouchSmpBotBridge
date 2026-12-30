@@ -1,13 +1,14 @@
-# TouchSmpBotBridge — Hệ Sinh Thái 4 Sản Phẩm Độc Lập Trong 1 Repo
+# TouchSmpBotBridge — Hệ Sinh Thái 5 Sản Phẩm Độc Lập Trong 1 Repo
 
-Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, tag Release, tên file JAR và workflow CI để **`TouchSmpAutoUpdater`** cập nhật chính xác 100%, không bao giờ nhầm bản hay tự xóa chính mình.
+Repo tổng hợp **5 sản phẩm tách biệt hoàn toàn** về thư mục, tag Release, tên file JAR và workflow CI để **`TouchSmpAutoUpdater`** cập nhật chính xác 100% (bao gồm cả tự cập nhật chính nó an toàn qua `plugins/update/`).
 
 | # | Sản phẩm | Thư mục | Chạy ở đâu | Tag Release | File bàn giao | Workflow CI |
 |---|---|---|---|---|---|---|
 | **1** | **Bot Controller (Server Plugin)** | `./` (gốc repo) | Paper/Spigot 1.21.4 (Bedrock Forms + Java Chest GUI) | `server-v*` *(hiện tại: `server-v4.9.2`)* | `TouchSmpBotBridge-Server-<ver>.jar` | [build-server.yml](.github/workflows/build-server.yml) |
 | **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.6`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
-| **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper/Spigot 1.21.4 *(cài 1 lần dùng mãi mãi)* | `updater-v*` *(hiện tại: `updater-v1.0.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
+| **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper 1.21.4 *(self-update an toàn qua `plugins/update/`)* | `updater-v*` *(hiện tại: `updater-v1.1.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
 | **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.10`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
+| **5** | **Performance Optimizer (Server Plugin)** | [optimizer/](optimizer/) | Paper 1.21.4 (Java 21) + Floodgate | `opt-v*` *(hiện tại: `opt-v1.0.0`)* | `TouchSmpOptimizer-<ver>.jar` | [build-optimizer.yml](.github/workflows/build-optimizer.yml) |
 
 ---
 
@@ -28,10 +29,10 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 - Reskin toàn bộ SimpleForm sang **nền tối + lưới 2 cột cuộn dọc**, CustomForm khung tối an toàn.
 - **Chế độ giao diện cá nhân (`/tsui mode [grid|chest|classic]`):** lưu theo UUID vào `data.yml`, mở Form 3 nút chọn trên Bedrock, có nút chuyển nhanh ở góc dưới menu.
 
-## 3. Standalone Auto-Updater (`updater-v1.0.0`)
+## 3. Standalone Auto-Updater (`updater-v1.1.0`)
 - Chi tiết: [updater/README.md](updater/README.md).
-- **Cài 1 lần dùng mãi mãi** — không bao giờ tự xóa/tự cập nhật chính nó, không đụng config/data/secrets.
-- Tự cập nhật `TouchSmpBotBridge`, `TouchSmpBedrockUI` + đồng bộ `.mcpack` sang `plugins/Geyser-Spigot/packs/`, và dễ thêm plugin mới trong `config.yml` → `targets:`.
+- Quản lý `TouchSmpBotBridge`, `TouchSmpBedrockUI` + `.mcpack`, **`TouchSmpOptimizer`** (`opt-v*`, hỗ trợ **cài mới lần đầu** qua `auto-install-missing: true`) và **tự cập nhật chính nó an toàn (`self-update: true`)** qua **`plugins/update/<tên-file-đang-chạy>`** *(đọc phiên bản từ `plugin.yml` / `getPluginMeta().getVersion()`, không bao giờ tự xóa JAR trong `onDisable()`)*.
+- Tự merge không phá hủy `config.yml` khi có khóa hoặc target mặc định mới (`per_page=100` để không sót tag).
 - Lệnh: `/tsupdate [check|download|status|apply|reload]`.
 
 ## 4. Java Client Mod (`client-v1.0.10` — Fabric `1.20.4` + `1.21.4`)
@@ -44,6 +45,12 @@ Repo tổng hợp **4 sản phẩm tách biệt hoàn toàn** về thư mục, t
 - **Đồng bộ Kit 100% + an toàn Mixin/PojavLauncher (`v1.0.6`):** `KitCatalog` khớp hoàn toàn với `kits.yml`, nút mở nhanh 4 hướng không đè ô đồ/công thức trên màn hình điện thoại (`ScreenButtonInjector`), `CameraMixin` & `touchsmpbridge.mixins.json` dùng `defaultRequire: 0` + kiểm tra null an toàn, `/botui synccmds` gọi `GET /api/mod/commands` (fallback êm), gửi song song `botName` + `bot_name`.
 - **Chọn Bot đích không giới hạn** (`Bot → Chọn Bot`, footer `⇄ <Bot> @instance`, `/botui bot <tên>`, `/botui next`, `/botui bots`, nút `⇄ Đổi Bot` trên Vòng tròn), **luôn truyền `--bot <activeBot>`** khi gọi `/bot kit|here|tp|inv` sang Server Plugin, **tách luồng 1 `MOD_API_KEY`** (`@render` / `@aistudio` + `X-Bot-Instance` + `botName`/`bot_name`/`botId`), **phân nhóm batch theo backend**, `exclude_usernames`, chặn retry HTTP `409`.
 
+## 5. Performance Optimizer (`opt-v1.0.0` — Paper 1.21.4 / Java 21)
+- Chi tiết: [optimizer/README.md](optimizer/README.md).
+- File bàn giao: `TouchSmpOptimizer-1.0.0.jar` (API chính thống Paper 1.21.4 — không NMS hack, tương thích `LetMeDespawn` + `Geyser`/`Floodgate`).
+- Telemetry & bắt spike (`ServerTickEndEvent` + GC + chunk + world-save), `/tsopt report`, `/tsopt spikes`, `/tsopt ping` (ping/jitter `[Java]`/`[Bedrock]`).
+- Chỉnh nóng không cần restart: Dynamic View/Sim Distance + kẹp `bedrock-max-view-distance`, `elytra-chunk-throttle`, gom Item/XP đông đúc, tạm nghỉ AI mob xa (`setAware=false`, tự khôi phục), `/tsopt clean` an toàn, `/tsopt preset <balanced|pvp|low-lag|high-view>`, `/tsopt set <key> <value>`.
+
 ## Build trên Termux + `proot-distro` Ubuntu
 
 ```bash
@@ -51,6 +58,7 @@ proot-distro login ubuntu
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge clean build
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/bedrock-ui clean build
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/updater clean build
+/opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/optimizer clean build
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/client-fabric -PmcVersion=1.20.4 clean build
 /opt/gradle-8.11.1/bin/gradle -p /path/to/TouchSmpBotBridge/client-fabric -PmcVersion=1.21.4 clean build
 ```

@@ -50,12 +50,12 @@ public class GitHubReleaseClient {
         if (repo == null || !repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) {
             throw new IOException("Invalid repo format: " + repo);
         }
-        String url = "https://api.github.com/repos/" + repo + "/releases?per_page=30";
+        String url = "https://api.github.com/repos/" + repo + "/releases?per_page=100";
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(url))
                 .GET()
                 .timeout(Duration.ofSeconds(config.getApiTimeoutSeconds()))
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "TouchSmpAutoUpdater/1.0.0")
+                .header("User-Agent", "TouchSmpAutoUpdater/1.1.0")
                 .header("X-GitHub-Api-Version", "2022-11-28");
         String tok = config.getGithubToken();
         if (!tok.isEmpty()) {
@@ -105,7 +105,7 @@ public class GitHubReleaseClient {
                 .GET()
                 .timeout(Duration.ofSeconds(config.getDownloadTimeoutSeconds()))
                 .header("Accept", "application/octet-stream")
-                .header("User-Agent", "TouchSmpAutoUpdater/1.0.0");
+                .header("User-Agent", "TouchSmpAutoUpdater/1.1.0");
         String tok = config.getGithubToken();
         if (!tok.isEmpty()) {
             req.header("Authorization", "Bearer " + tok);

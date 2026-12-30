@@ -1,0 +1,82 @@
+# =====================================================================
+# TouchSmpOptimizer v1.0.0 - Toi uu hieu nang & Chan doan cho Paper 1.21.4
+# Siet nhe (< 0.5ms/tick), khong dung NMS hack, tuong thich LetMeDespawn
+# va Crossplay Java + Bedrock (Geyser / Floodgate).
+# Chinh nhanh khong can restart: /tsopt set <key> <value> | /tsopt preset <ten>
+# =====================================================================
+
+# Tu dong ap dung preset khi server khoi dong (tuy chon: balanced, pvp, low-lag, high-view, none)
+default-preset: "none"
+
+# ---------- 1. Chan doan & Bat cu giat (Spike Detector) ----------
+telemetry:
+  # Nguong mspt coi la 1 cu giat (spike) de ghi log va luu lich su
+  spike-threshold-ms: 80.0
+  # So cu giat gan nhat luu trong RAM (xem qua /tsopt spikes)
+  spike-history-size: 20
+  # In 1 dong canh bao gon ra Console moi khi bi spike
+  spike-log-to-console: true
+  # Chu ky do ping & jitter cho tung nguoi choi (giay)
+  ping-sample-seconds: 2
+
+# ---------- 2. Tu dong dieu chinh Tam nhin & Mo phong ----------
+dynamic-distance:
+  enabled: true
+  # Chu ky kiem tra va dieu chinh MSPT (giay)
+  check-interval-seconds: 5
+  # Gioi han tam nhin (view-distance) cho cac world
+  view-distance-min: 5
+  view-distance-max: 8
+  # Gioi han mo phong (simulation-distance) cho cac world
+  simulation-distance-min: 3
+  simulation-distance-max: 4
+  # Ha 1 nac khi MSPT trung binh truot vuot nguong nay
+  mspt-down-threshold: 38.0
+  # Tang lai 1 nac khi MSPT thap hon nguong nay va on dinh du thoi gian
+  mspt-up-threshold: 22.0
+  # Thoi gian MSPT thap lien tuc truoc khi tang tam nhin (giay)
+  stable-seconds-before-increase: 30
+  # Kep view-distance toi da cho nguoi choi Bedrock/Geyser (0 = tat, theo world).
+  # Goi y: 5-6 de giam nghen bang thong & giam lag tren dien thoai.
+  bedrock-max-view-distance: 6
+  # Kep simulation-distance toi da cho Bedrock (0 = tat, theo world).
+  bedrock-max-sim-distance: 0
+
+# ---------- 3. Giam lag khi bay Elytra / di chuyen nhanh ----------
+elytra-chunk-throttle:
+  enabled: true
+  # Chi kich hoat gioi han khi MSPT truot >= nguong nay
+  mspt-trigger: 30.0
+  # Toc do ngang (blocks/tick) coi la di chuyen nhanh (Elytra / thuyen bang)
+  max-speed-blocks-per-tick: 1.8
+  # Tam nhin tam thoi ap dung khi dang bay nhanh luc server ban
+  throttle-view-distance: 4
+  # So giay giu tam nhin thap sau khi giam toc truoc khi khoi phuc
+  restore-delay-seconds: 5
+
+# ---------- 4. Toi uu Entity thong minh (tuong thich LetMeDespawn) ----------
+entity-optimizer:
+  # Gom vat pham roi & XP manh hon khi 1 chunk co qua nhieu item/orb
+  item-merge:
+    enabled: true
+    crowded-threshold: 16
+    merge-radius: 4.5
+  xp-merge:
+    enabled: true
+    crowded-threshold: 10
+    merge-radius: 5.0
+  # Giam tan suat tick AI (setAware=false tam thoi) cho mob thuong o xa nguoi choi.
+  # Hoan toan dao nguoc duoc, tu tra ve true khi nguoi choi lai gan hoac tat plugin.
+  # Khong dung toi boss (Wither/Dragon), thu cung, dan lang co nghe, mob co ten.
+  distant-mob-ai-throttle:
+    enabled: true
+    radius-blocks: 48
+    check-interval-ticks: 40
+  # Quy tac bao ve khi chay /tsopt clean [items|xp|projectiles|all]
+  clean:
+    protect-named: true
+    protect-valuable: true
+    protect-tamed: true
+    protect-professions: true
+    # Chi don vat pham co tuoi tho >= so giay nay (0 = don ngay tru do duoc bao ve)
+    min-item-age-seconds: 0

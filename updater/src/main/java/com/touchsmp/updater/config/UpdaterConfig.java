@@ -6,10 +6,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 public class UpdaterConfig {
     private final JavaPlugin plugin;
@@ -24,6 +24,7 @@ public class UpdaterConfig {
     public void reload() {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
+        migrateDefaults();
 
         File secretsFile = new File(plugin.getDataFolder(), "secrets.yml");
         if (!secretsFile.exists()) {
@@ -35,9 +36,9 @@ public class UpdaterConfig {
         for (Map<?, ?> map : raw().getMapList("targets")) {
             String name = str(map, "name", "").trim();
             if (name.isEmpty()) continue;
-            // Never allow TouchSmpAutoUpdater to manage/delete itself
+            // Ignore manual self-entries in targets: — self-update is controlled strictly by self-update: true
             if (name.equalsIgnoreCase(plugin.getName())) {
-                plugin.getLogger().warning("Ignoring self-target '" + name + "' — TouchSmpAutoUpdater never updates or deletes itself.");
+                plugin.getLogger().warning("Ignoring manual target '" + name + "' — use 'self-update: true' for safe plugins/update/ self-update.");
                 continue;
             }
             boolean enabled = bool(map, "enabled", true);
@@ -62,6 +63,82 @@ public class UpdaterConfig {
             }
             targets.add(new UpdateTarget(name, enabled, repo, tagPrefix, assetPrefix, assetSuffix, extras));
         }
+    }
+
+    /**
+     * Non-destructively merges newly introduced default keys (like self-update, auto-install-missing)
+     * and missing default targets (like TouchSmpOptimizer) into existing config.yml without overwriting user edits.
+     */
+    private void migrateDefaults() {
+        try (InputStream in = plugin.getResource("config.yml")) {
+            if (in == null) return;
+            YamlConfiguration def = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+            FileConfiguration cur = raw();
+            List<String> added = new ArrayList<>();
+
+            // 1. Add missing scalar/section keys without overwriting existing user values
+            for (String key : def.getKeys(true)) {
+                if (key.equals("targets") || def.isConfigurationSection(key)) continue;
+                if (!cur.contains(key)) {
+                    cur.set(key, def.get(key));
+                    added.add(key + "=" + def.get(key));
+                }
+            }
+
+            // 2. Append any missing default targets (case-insensitive by name)
+            List<Map<?, ?>> existingRaw = cur.getMapList("targets");
+            List<Map<String, Object>> mergedTargets = new ArrayList<>();
+            Set<String> seenNames = new HashSet<>();
+            for (Map<?, ?> em : existingRaw) {
+                Map<String, Object> copy = copyMap(em);
+                String n = str(copy, "name", "").trim().toLowerCase(Locale.ROOT);
+                if (!n.isEmpty()) seenNames.add(n);
+                mergedTargets.add(copy);
+            }
+            boolean targetAdded = false;
+            for (Map<?, ?> dm : def.getMapList("targets")) {
+                String n = str(dm, "name", "").trim();
+                if (n.isEmpty()) continue;
+                String lower = n.toLowerCase(Locale.ROOT);
+                if (!seenNames.contains(lower)) {
+                    mergedTargets.add(copyMap(dm));
+                    seenNames.add(lower);
+                    added.add("target:" + n);
+                    targetAdded = true;
+                }
+            }
+            if (targetAdded) {
+                cur.set("targets", mergedTargets);
+            }
+
+            if (!added.isEmpty()) {
+                plugin.saveConfig();
+                plugin.getLogger().info("[ConfigMigration] Merged new defaults into config.yml (existing values preserved): "
+                        + String.join(", ", added));
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("[ConfigMigration] Could not merge config defaults: " + e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> copyMap(Map<?, ?> src) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : src.entrySet()) {
+            if (e.getKey() == null) continue;
+            Object v = e.getValue();
+            if (v instanceof Map<?, ?> sub) {
+                out.put(String.valueOf(e.getKey()), copyMap(sub));
+            } else if (v instanceof List<?> list) {
+                List<Object> lCopy = new ArrayList<>();
+                for (Object item : list) {
+                    lCopy.add(item instanceof Map<?, ?> sm ? copyMap(sm) : item);
+                }
+                out.put(String.valueOf(e.getKey()), lCopy);
+            } else {
+                out.put(String.valueOf(e.getKey()), v);
+            }
+        }
+        return out;
     }
 
     public FileConfiguration raw() {
@@ -91,6 +168,14 @@ public class UpdaterConfig {
 
     public boolean isAutoDownload() {
         return raw().getBoolean("auto-download", true);
+    }
+
+    public boolean isAutoInstallMissing() {
+        return raw().getBoolean("auto-install-missing", true);
+    }
+
+    public boolean isSelfUpdateEnabled() {
+        return raw().getBoolean("self-update", true);
     }
 
     public String getReplaceStrategy() {

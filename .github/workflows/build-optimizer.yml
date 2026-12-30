@@ -1,0 +1,57 @@
+name: Build & Release Optimizer Plugin
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "optimizer/**"
+      - ".github/workflows/build-optimizer.yml"
+    tags:
+      - "opt-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-optimizer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Paper 1.21.4)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build TouchSmpOptimizer JAR
+        run: gradle -p optimizer clean build --no-daemon
+
+      - name: Upload Optimizer JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TouchSmpOptimizer
+          path: optimizer/build/libs/TouchSmpOptimizer-*.jar
+          if-no-files-found: error
+
+      - name: Publish Optimizer JAR to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/opt-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          make_latest: "false"
+          name: "TouchSmpOptimizer ${{ github.ref_name }}"
+          body: |
+            Ultra-lightweight real-time performance optimizer, spike detector, and telemetry diagnostics for Paper 1.21.4 (Java 21) crossplay servers.
+            - `/tsopt report` (TPS, MSPT avg/p95/max, RAM/GC, chunks, top 5 entities & heavy chunks, `[Java]`/`[Bedrock]` players)
+            - `/tsopt spikes` (last 20 spikes with GC/save/chunk suspected cause) & `/tsopt ping` (ping/jitter)
+            - Dynamic view/sim distance + Bedrock max view clamp + Elytra chunk throttle + crowded item/XP merge + reversible distant mob AI throttle
+            - Safe selective `/tsopt clean` + live `/tsopt preset` & `/tsopt set`
+          files: |
+            optimizer/build/libs/TouchSmpOptimizer-*.jar
