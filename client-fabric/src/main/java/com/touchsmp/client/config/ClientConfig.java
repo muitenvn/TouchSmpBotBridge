@@ -543,13 +543,29 @@ public final class ClientConfig {
         return added;
     }
 
+    public List<String> allBotNames() {
+        ensureBotDefaults();
+        List<String> list = new ArrayList<>();
+        for (BotProfile p : bots) {
+            if (p != null && p.name != null && !p.name.isBlank() && !containsIgnoreCase(list, p.name)) {
+                list.add(p.name.trim());
+            }
+        }
+        return list;
+    }
+
     public List<String> activeTargets() {
         List<String> list = new ArrayList<>();
-        if (broadcastToSquad && !botSquad.isEmpty()) {
-            for (String b : botSquad) {
-                if (b != null && !b.isBlank() && !containsIgnoreCase(list, b)) {
-                    list.add(b.trim());
+        if (broadcastToSquad) {
+            if (!botSquad.isEmpty()) {
+                for (String b : botSquad) {
+                    if (b != null && !b.isBlank() && !containsIgnoreCase(list, b)) {
+                        list.add(b.trim());
+                    }
                 }
+            }
+            if (list.isEmpty()) {
+                list.addAll(allBotNames());
             }
         }
         if (list.isEmpty()) {
@@ -561,6 +577,21 @@ public final class ClientConfig {
             }
         }
         return list;
+    }
+
+    public boolean isMultiTargetActive() {
+        return broadcastToSquad && activeTargets().size() > 1;
+    }
+
+    public String broadcastScopeLabel(boolean narrow, boolean vi) {
+        if (!broadcastToSquad) {
+            return narrow ? "1 Bot" : (vi ? "Đa Bot: OFF" : "All Bots: OFF");
+        }
+        int n = activeTargets().size();
+        if (narrow) {
+            return "Đa:" + n;
+        }
+        return vi ? ("Đa Bot: ON (" + n + ")") : ("All Bots: ON (" + n + ")");
     }
 
     public boolean isInSquad(String name) {

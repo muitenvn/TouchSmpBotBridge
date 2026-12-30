@@ -757,45 +757,55 @@ public final class BotApiClient {
     }
 
     public static void sendQuickChat(MinecraftClient mc, String message) {
-        ClientConfig.BotProfile bp = ClientConfig.get().getActiveProfile();
-        URI uri = resolveUri(bp, ClientConfig.get().endpointChat);
-        if (uri == null || message == null || message.isBlank()) return;
-        String target = bp.name;
-        JsonObject body = new JsonObject();
-        attachBotIdentity(body, bp, target);
-        body.addProperty("sender", getSender(mc));
-        body.addProperty("message", message.trim());
-        body.addProperty("text", message.trim());
-        long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, bp, true);
-        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> {
-                    if (resp != null && resp.statusCode() == 404) {
-                        sendCommand(mc, target, ClientConfig.get().cmd("chat") + " " + message.trim(), true);
-                        return;
-                    }
-                    handleResponse(mc, resp, err, bp, target, true, start, false);
-                });
+        if (message == null || message.isBlank()) return;
+        ClientConfig cfg = ClientConfig.get();
+        String trimmed = message.trim();
+        for (String t : cfg.activeTargets()) {
+            ClientConfig.BotProfile bp = cfg.getProfile(t);
+            URI uri = resolveUri(bp, cfg.endpointChat);
+            if (uri == null) continue;
+            String target = bp.name;
+            JsonObject body = new JsonObject();
+            attachBotIdentity(body, bp, target);
+            body.addProperty("sender", getSender(mc));
+            body.addProperty("message", trimmed);
+            body.addProperty("text", trimmed);
+            long start = System.currentTimeMillis();
+            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+            applyAuth(b, bp, true);
+            HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .whenComplete((resp, err) -> {
+                        if (resp != null && resp.statusCode() == 404) {
+                            sendCommand(mc, target, cfg.cmd("chat") + " " + trimmed, true);
+                            return;
+                        }
+                        handleResponse(mc, resp, err, bp, target, true, start, false);
+                    });
+        }
     }
 
     public static void sendAction(MinecraftClient mc, String action, JsonObject params) {
-        ClientConfig.BotProfile bp = ClientConfig.get().getActiveProfile();
-        URI uri = resolveUri(bp, ClientConfig.get().endpointAction);
-        if (uri == null || action == null || action.isBlank()) return;
-        String target = bp.name;
-        JsonObject body = new JsonObject();
-        attachBotIdentity(body, bp, target);
-        body.addProperty("sender", getSender(mc));
-        body.addProperty("action", action.trim());
-        if (params != null) body.add("params", params);
-        long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-        applyAuth(b, bp, true);
-        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, true, start, false));
+        if (action == null || action.isBlank()) return;
+        ClientConfig cfg = ClientConfig.get();
+        String trimmed = action.trim();
+        for (String t : cfg.activeTargets()) {
+            ClientConfig.BotProfile bp = cfg.getProfile(t);
+            URI uri = resolveUri(bp, cfg.endpointAction);
+            if (uri == null) continue;
+            String target = bp.name;
+            JsonObject body = new JsonObject();
+            attachBotIdentity(body, bp, target);
+            body.addProperty("sender", getSender(mc));
+            body.addProperty("action", trimmed);
+            if (params != null) body.add("params", params);
+            long start = System.currentTimeMillis();
+            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp))
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+            applyAuth(b, bp, true);
+            HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .whenComplete((resp, err) -> handleResponse(mc, resp, err, bp, target, true, start, false));
+        }
     }
 
     public static synchronized void restartLiveStream(MinecraftClient mc) {

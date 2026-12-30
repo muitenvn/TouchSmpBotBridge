@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.9";
+    public static final String MOD_VERSION = "1.0.10";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -403,16 +403,13 @@ public class TouchSmpClientMod implements ClientModInitializer {
         BotState.get(first).pvpMode = true;
         BotState.get(second).pvpMode = true;
         String resume = cfg.cmd("tiep");
-        String pvpOn = cfg.cmd("pvp") + " on";
-        String atk = cfg.cmd("danh");
+        String pvp = cfg.cmd("pvp");
 
         List<String[]> pairs = new ArrayList<>();
         pairs.add(new String[]{first, resume});
-        pairs.add(new String[]{first, pvpOn});
-        pairs.add(new String[]{first, atk + " " + second});
+        pairs.add(new String[]{first, pvp + " " + second});
         pairs.add(new String[]{second, resume});
-        pairs.add(new String[]{second, pvpOn});
-        pairs.add(new String[]{second, atk + " " + first});
+        pairs.add(new String[]{second, pvp + " " + first});
 
         if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
             BotApiClient.sendBatch(mc, pairs, false);
@@ -421,18 +418,17 @@ public class TouchSmpClientMod implements ClientModInitializer {
                 mc.player.networkHandler.sendChatCommand("msg " + pair[0] + " " + pair[1]);
             }
         } else {
-            mc.player.networkHandler.sendChatMessage(pvpOn);
-            mc.player.networkHandler.sendChatMessage(atk + " " + second);
+            mc.player.networkHandler.sendChatMessage(pvp + " " + second);
             mc.player.sendMessage(Text.literal("§e[Kèo PvP] Đang ở kênh Chat chung — chỉ gửi được lệnh cho 1 bot! Hãy đổi sang §bAPI v2 §ehoặc §b/msg §eđể đấu 2 bot."), false);
             return;
         }
         mc.player.sendMessage(Text.literal("§a⚔ [Kèo PvP] Đã khởi động §f" + first + " §evs §f" + second
-                + " §7(!tiep + !pvp on + !danh đối thủ)!"), false);
+                + " §7(!tiep + !pvp <đối thủ>)!"), false);
     }
 
     /**
      * Stops the current PvP Duel: ALWAYS sends !pvp off + !dung to BOTH B1 and B2
-     * (plus squad members if broadcastToSquad is enabled), regardless of broadcast toggle.
+     * (plus all active multi-bot targets when Đa Bot is enabled), regardless of broadcast toggle.
      */
     public static void stopBotDuel(MinecraftClient mc) {
         if (mc == null || mc.player == null) return;
@@ -446,9 +442,9 @@ public class TouchSmpClientMod implements ClientModInitializer {
             targets.add(sec);
         }
         if (cfg.broadcastToSquad) {
-            for (String sq : cfg.botSquad) {
-                if (sq != null && !sq.isBlank() && targets.stream().noneMatch(t -> t.equalsIgnoreCase(sq.trim()))) {
-                    targets.add(sq.trim());
+            for (String t : cfg.activeTargets()) {
+                if (t != null && !t.isBlank() && targets.stream().noneMatch(x -> x.equalsIgnoreCase(t.trim()))) {
+                    targets.add(t.trim());
                 }
             }
         }
@@ -475,6 +471,40 @@ public class TouchSmpClientMod implements ClientModInitializer {
             mc.player.networkHandler.sendChatMessage(stop);
         }
         mc.player.sendMessage(Text.literal("§c■ [Dừng Kèo] Đã gửi !pvp off + !dung tới §f" + String.join(", ", targets) + "§c!"), false);
+    }
+
+    /**
+     * Pulls the active bot — or ALL active targets when Đa Bot mode is enabled — to the player via Server Plugin.
+     */
+    public static void pullBotsHereServer(MinecraftClient mc) {
+        if (mc == null || mc.player == null) return;
+        ClientConfig cfg = ClientConfig.get();
+        if (!cfg.serverPluginIntegration) {
+            boolean vi = cfg.isVietnamese();
+            mc.player.sendMessage(Text.literal(vi
+                    ? "§e[SV Bridge] Đang tắt 'Gắn Plugin SV' trong Cài đặt → Trang 2!"
+                    : "§e[SV Bridge] 'SV Bridge' is disabled in Settings → Page 2!"), false);
+            return;
+        }
+        List<String> targets = cfg.activeTargets();
+        for (String bot : targets) {
+            runServerCommand(mc, "bot here --bot " + bot);
+        }
+        if (targets.size() > 1) {
+            mc.player.sendMessage(Text.literal("§a[Đa Bot • SV] Đang kéo §f" + targets.size()
+                    + " bot §atới chỗ bạn: §b" + String.join(", ", targets)), false);
+        }
+    }
+
+    /**
+     * Restarts the active bot — or ALL active targets when Đa Bot mode is enabled.
+     */
+    public static void restartActiveTargets(MinecraftClient mc) {
+        if (mc == null || mc.player == null) return;
+        List<String> targets = ClientConfig.get().activeTargets();
+        for (String bot : targets) {
+            BotApiClient.sendRestart(mc, bot);
+        }
     }
 
     public static void triggerSmartCrosshair(MinecraftClient mc) {

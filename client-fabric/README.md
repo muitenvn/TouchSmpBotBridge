@@ -1,12 +1,15 @@
 # TouchSmpBotBridge — Java Client Mod (Fabric `1.20.4` + `1.21.4`)
 
 Bản **thứ 4** trong hệ sinh thái `TouchSmpBotBridge` (nâng cấp toàn diện từ `touch-smp-helper-1.20.4-2.7.3`):
-- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.9`)*
+- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.10`)*
 - **Workflow CI:** [build-client.yml](../.github/workflows/build-client.yml) — tự build song song cả **2 phiên bản**:
-  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.9.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
-  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.9.jar` *(Java 21 — khớp server Paper 1.21.4)*
+  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.10.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
+  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.10.jar` *(Java 21 — khớp server Paper 1.21.4)*
 
 ## Tính năng mới & nâng cấp
+- **Đa Bot 1 chạm & Sửa Kèo PvP (`v1.0.10`):**
+  - **Chế độ `Đa Bot` áp dụng 2 / TẤT CẢ Bot cùng lúc:** bật `Đa Bot: ON` mà chưa tích `+Đ` riêng sẽ **tự áp dụng cho toàn bộ Bot đã cấu hình** (cấp Kit đủ 3 chế độ Bridge/OP/Drop, `⚡ Kéo Bot (SV)`, lệnh bot, `Mới 16` Action, Quick Chat, `↻ Restart Bot`, `■ DỪNG KÈO`). Thêm nút bật/tắt 1 chạm ngay trong tab **Nhanh** và tab **Kit**, hiển thị số lượng bot đang áp dụng ở Header, Footer, Vòng tròn Bot và tab `Chọn Bot`.
+  - **Sửa lệnh `Tạo Kèo` (`startBotDuel`):** thay `!pvp on` + `!danh <đối thủ>` bằng **`!tiep` + `!pvp <đối thủ>`** trực tiếp cho cả B1 và B2 (đúng chuẩn `b-tver`).
 - **Nâng cấp UI PC & PojavLauncher + Tính năng ngoài Bot (`v1.0.9`):**
   - **Giao diện 4 tab gọn:** `Bot` · `Server` · `TP & Mốc` · `Cài đặt` có **icon vật phẩm thật (`ItemStack`)**, **tooltip rê chuột**, **nhấn lún `+1px`**, công tắc **`Gọn PC` / `Chạm lớn (PE)`** (Cài đặt → Trang 3), và **đồng bộ 5 theme** + chỉnh độ mờ nền (`60/80/95%`) xuống cả Bot HUD lẫn Mini-HUD.
   - **Mini-HUD người chơi (`PlayerMiniHudRenderer`):** hiển thị gọn `XYZ + Hướng`, `FPS | Ping`, `Totem/Gapple/Pearl/Firework` trên người mình, và cảnh báo đỏ độ bền giáp/tay chính `≤22%`.

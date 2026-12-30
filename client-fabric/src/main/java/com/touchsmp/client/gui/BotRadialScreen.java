@@ -168,8 +168,8 @@ public class BotRadialScreen extends Screen {
             ctx.fill(bx + 91, by, bx + 92, by + 30, hl);
         }
 
-        String target = cfg.broadcastToSquad && !cfg.botSquad.isEmpty()
-                ? ("Đội (" + cfg.botSquad.size() + " bot)")
+        String target = cfg.isMultiTargetActive()
+                ? ("Đa Bot (" + cfg.activeTargets().size() + " bot)")
                 : active.displayLabel();
         String hint = (holdMode && hoveredIndex >= 0 && slices != null)
                 ? (" • Thả phím chạy: " + slices[hoveredIndex].title)
