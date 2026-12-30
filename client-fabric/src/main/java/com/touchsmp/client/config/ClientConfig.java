@@ -150,13 +150,73 @@ public final class ClientConfig {
     public boolean kitAutoEquip = true;
     public boolean kitAutoResume = false;
 
+    public static final class CustomShortcut {
+        public String label = "";
+        public String command = ""; // supports macro chaining with ';' e.g. "feed; heal"
+
+        public CustomShortcut() {
+        }
+
+        public CustomShortcut(String label, String command) {
+            this.label = label == null ? "" : label.trim();
+            this.command = command == null ? "" : command.trim();
+        }
+
+        public boolean isMacro() {
+            return command != null && command.contains(";");
+        }
+    }
+
+    public static final class Waypoint {
+        public String name = "";
+        public String dimension = "overworld";
+        public double x = 0;
+        public double y = 64;
+        public double z = 0;
+        public long createdAtMs = 0L;
+
+        public Waypoint() {
+        }
+
+        public Waypoint(String name, String dimension, double x, double y, double z, long createdAtMs) {
+            this.name = name == null ? "Mốc" : name.trim();
+            this.dimension = (dimension == null || dimension.isBlank()) ? "overworld" : dimension.trim().toLowerCase(Locale.ROOT);
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.createdAtMs = createdAtMs;
+        }
+
+        public String shortDim() {
+            if (dimension.contains("nether")) return "Nether";
+            if (dimension.contains("end")) return "End";
+            return "OW";
+        }
+    }
+
     // UI & Localization
     public String language = "vi_vn";
     public int themeIndex = 0; // 0 = Obsidian Glass (new default)
+    public boolean touchLargeMode = false; // Mobile/PojavLauncher bigger touch targets layout
     public int hudMode = HUD_FULL;
     public int hudCorner = HUD_TOP_LEFT;
+    public float hudOpacity = 0.90f;
     public boolean showSecondaryHud = true;
     public boolean showQuickOpenButtons = true;
+
+    // Player Mini-HUD (non-bot QoL, ideal for PojavLauncher without F3)
+    public boolean showPlayerMiniHud = true;
+    public boolean miniHudCoords = true;
+    public boolean miniHudPerf = true;
+    public boolean miniHudSupplies = true;
+    public boolean miniHudDurability = true;
+
+    // Non-bot QoL: Custom Shortcuts / Macros, Waypoints + Death Point, Friends & Recent Commands
+    public List<CustomShortcut> customShortcuts = new ArrayList<>();
+    public List<Waypoint> waypoints = new ArrayList<>();
+    public Waypoint lastDeathPoint = null;
+    public List<String> pinnedFriends = new ArrayList<>();
+    public List<String> recentServerCmds = new ArrayList<>();
 
     // Customizable 90-command map synced with b-tver
     public Map<String, String> commandsMap = defaultCommandsMap();
@@ -402,11 +462,22 @@ public final class ClientConfig {
             target = new BotProfile(uniqueId, cleanName, instance, type, url, version);
             bots.add(target);
         } else {
+            String oldName = target.name;
             target.name = cleanName;
             target.instance = normalizeInstance(instance);
             target.type = normalizeType(type);
             target.apiBaseUrl = url == null ? "" : url.trim();
             target.version = version == null ? "" : version.trim();
+            if (oldName != null && !oldName.isBlank() && !oldName.equalsIgnoreCase(cleanName)) {
+                for (int i = 0; i < botSquad.size(); i++) {
+                    if (botSquad.get(i).equalsIgnoreCase(oldName)) {
+                        botSquad.set(i, cleanName);
+                    }
+                }
+                if (secondaryBot != null && secondaryBot.equalsIgnoreCase(oldName)) {
+                    secondaryBot = cleanName;
+                }
+            }
         }
         target.randomUsername = randomUser;
         if (customKey != null) {
@@ -576,6 +647,107 @@ public final class ClientConfig {
         if (pollIntervalAliveSec < 3) pollIntervalAliveSec = 3;
         if (pollIntervalIdleSec < 8) pollIntervalIdleSec = 8;
         if (requestTimeoutSec < 10) requestTimeoutSec = 10;
+        if (hudOpacity < 0.40f || hudOpacity > 1.0f || Float.isNaN(hudOpacity)) hudOpacity = 0.90f;
+
+        if (customShortcuts == null) customShortcuts = new ArrayList<>();
+        if (customShortcuts.isEmpty()) {
+            for (String[] pair : com.touchsmp.client.data.ServerShortcuts.DEFAULT_CONFIRMED) {
+                customShortcuts.add(new CustomShortcut(pair[0], pair[1]));
+            }
+        }
+        if (waypoints == null) waypoints = new ArrayList<>();
+        if (pinnedFriends == null) pinnedFriends = new ArrayList<>();
+        if (pinnedFriends.isEmpty()) {
+            pinnedFriends.add("Muitenvn");
+            pinnedFriends.add(".Ngocmuiten");
+        }
+        if (recentServerCmds == null) recentServerCmds = new ArrayList<>();
+    }
+
+    public boolean hasRecentDeathPoint() {
+        return lastDeathPoint != null && (System.currentTimeMillis() - lastDeathPoint.createdAtMs) <= 300_000L;
+    }
+
+    public void addRecentServerCmd(String cmd) {
+        if (cmd == null) return;
+        String clean = cmd.trim();
+        if (clean.startsWith("/")) clean = clean.substring(1).trim();
+        if (clean.isEmpty() || clean.length() > 80) return;
+        if (recentServerCmds == null) recentServerCmds = new ArrayList<>();
+        String finalClean = clean;
+        recentServerCmds.removeIf(s -> s.equalsIgnoreCase(finalClean));
+        recentServerCmds.add(0, finalClean);
+        while (recentServerCmds.size() > 6) {
+            recentServerCmds.remove(recentServerCmds.size() - 1);
+        }
+    }
+
+    public boolean isPinnedFriend(String name) {
+        if (name == null || name.isBlank() || pinnedFriends == null) return false;
+        return containsIgnoreCase(pinnedFriends, name.trim());
+    }
+
+    public void togglePinnedFriend(String name) {
+        if (name == null || name.isBlank()) return;
+        if (pinnedFriends == null) pinnedFriends = new ArrayList<>();
+        String clean = name.trim();
+        for (int i = 0; i < pinnedFriends.size(); i++) {
+            if (pinnedFriends.get(i).equalsIgnoreCase(clean)) {
+                pinnedFriends.remove(i);
+                save();
+                return;
+            }
+        }
+        pinnedFriends.add(clean);
+        save();
+    }
+
+    public void addOrUpdateWaypoint(String name, String dim, double x, double y, double z) {
+        if (waypoints == null) waypoints = new ArrayList<>();
+        String cleanName = (name == null || name.isBlank()) ? ("Mốc " + (waypoints.size() + 1)) : name.trim();
+        long now = System.currentTimeMillis();
+        for (Waypoint wp : waypoints) {
+            if (wp.name.equalsIgnoreCase(cleanName)) {
+                wp.dimension = dim;
+                wp.x = x;
+                wp.y = y;
+                wp.z = z;
+                wp.createdAtMs = now;
+                save();
+                return;
+            }
+        }
+        waypoints.add(0, new Waypoint(cleanName, dim, x, y, z, now));
+        save();
+    }
+
+    public void removeWaypoint(String name) {
+        if (waypoints == null || name == null) return;
+        waypoints.removeIf(wp -> wp.name.equalsIgnoreCase(name.trim()));
+        save();
+    }
+
+    public void addOrUpdateShortcut(String label, String command) {
+        if (customShortcuts == null) customShortcuts = new ArrayList<>();
+        String cleanCmd = command == null ? "" : command.trim();
+        if (cleanCmd.startsWith("/")) cleanCmd = cleanCmd.substring(1).trim();
+        if (cleanCmd.isEmpty()) return;
+        String cleanLbl = (label == null || label.isBlank()) ? ("/" + cleanCmd) : label.trim();
+        for (CustomShortcut sc : customShortcuts) {
+            if (sc.label.equalsIgnoreCase(cleanLbl)) {
+                sc.command = cleanCmd;
+                save();
+                return;
+            }
+        }
+        customShortcuts.add(new CustomShortcut(cleanLbl, cleanCmd));
+        save();
+    }
+
+    public void removeShortcut(String label) {
+        if (customShortcuts == null || label == null) return;
+        customShortcuts.removeIf(sc -> sc.label.equalsIgnoreCase(label.trim()));
+        save();
     }
 
     public static void load() {
@@ -740,10 +912,79 @@ public final class ClientConfig {
 
         language = str(obj, "language", language);
         themeIndex = num(obj, "themeIndex", themeIndex);
+        touchLargeMode = bool(obj, "touchLargeMode", touchLargeMode);
         hudMode = num(obj, "hudMode", hudMode);
         hudCorner = num(obj, "hudCorner", hudCorner);
+        if (obj.has("hudOpacity") && obj.get("hudOpacity").isJsonPrimitive()) {
+            hudOpacity = obj.get("hudOpacity").getAsFloat();
+        }
         showSecondaryHud = bool(obj, "showSecondaryHud", showSecondaryHud);
         showQuickOpenButtons = bool(obj, "showQuickOpenButtons", showQuickOpenButtons);
+
+        showPlayerMiniHud = bool(obj, "showPlayerMiniHud", showPlayerMiniHud);
+        miniHudCoords = bool(obj, "miniHudCoords", miniHudCoords);
+        miniHudPerf = bool(obj, "miniHudPerf", miniHudPerf);
+        miniHudSupplies = bool(obj, "miniHudSupplies", miniHudSupplies);
+        miniHudDurability = bool(obj, "miniHudDurability", miniHudDurability);
+
+        if (obj.has("customShortcuts") && obj.get("customShortcuts").isJsonArray()) {
+            List<CustomShortcut> loaded = new ArrayList<>();
+            for (JsonElement el : obj.getAsJsonArray("customShortcuts")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject so = el.getAsJsonObject();
+                String cmd = str(so, "command", "");
+                String lbl = str(so, "label", "");
+                if (!cmd.isBlank()) loaded.add(new CustomShortcut(lbl, cmd));
+            }
+            if (!loaded.isEmpty()) customShortcuts = loaded;
+        }
+        if (obj.has("waypoints") && obj.get("waypoints").isJsonArray()) {
+            List<Waypoint> loaded = new ArrayList<>();
+            for (JsonElement el : obj.getAsJsonArray("waypoints")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject wo = el.getAsJsonObject();
+                loaded.add(new Waypoint(
+                        str(wo, "name", "Mốc"),
+                        str(wo, "dimension", "overworld"),
+                        wo.has("x") && wo.get("x").isJsonPrimitive() ? wo.get("x").getAsDouble() : 0,
+                        wo.has("y") && wo.get("y").isJsonPrimitive() ? wo.get("y").getAsDouble() : 64,
+                        wo.has("z") && wo.get("z").isJsonPrimitive() ? wo.get("z").getAsDouble() : 0,
+                        wo.has("createdAtMs") && wo.get("createdAtMs").isJsonPrimitive() ? wo.get("createdAtMs").getAsLong() : 0L
+                ));
+            }
+            waypoints = loaded;
+        }
+        if (obj.has("lastDeathPoint") && obj.get("lastDeathPoint").isJsonObject()) {
+            JsonObject dpo = obj.getAsJsonObject("lastDeathPoint");
+            lastDeathPoint = new Waypoint(
+                    str(dpo, "name", "Điểm chết cuối"),
+                    str(dpo, "dimension", "overworld"),
+                    dpo.has("x") && dpo.get("x").isJsonPrimitive() ? dpo.get("x").getAsDouble() : 0,
+                    dpo.has("y") && dpo.get("y").isJsonPrimitive() ? dpo.get("y").getAsDouble() : 64,
+                    dpo.has("z") && dpo.get("z").isJsonPrimitive() ? dpo.get("z").getAsDouble() : 0,
+                    dpo.has("createdAtMs") && dpo.get("createdAtMs").isJsonPrimitive() ? dpo.get("createdAtMs").getAsLong() : 0L
+            );
+        }
+        if (obj.has("pinnedFriends") && obj.get("pinnedFriends").isJsonArray()) {
+            List<String> loaded = new ArrayList<>();
+            for (JsonElement el : obj.getAsJsonArray("pinnedFriends")) {
+                if (el.isJsonPrimitive()) {
+                    String s = el.getAsString().trim();
+                    if (!s.isEmpty() && !containsIgnoreCase(loaded, s)) loaded.add(s);
+                }
+            }
+            pinnedFriends = loaded;
+        }
+        if (obj.has("recentServerCmds") && obj.get("recentServerCmds").isJsonArray()) {
+            List<String> loaded = new ArrayList<>();
+            for (JsonElement el : obj.getAsJsonArray("recentServerCmds")) {
+                if (el.isJsonPrimitive()) {
+                    String s = el.getAsString().trim();
+                    if (!s.isEmpty() && !containsIgnoreCase(loaded, s)) loaded.add(s);
+                }
+            }
+            recentServerCmds = loaded;
+        }
 
         if (obj.has("commandsMap") && obj.get("commandsMap").isJsonObject()) {
             JsonObject mapObj = obj.getAsJsonObject("commandsMap");

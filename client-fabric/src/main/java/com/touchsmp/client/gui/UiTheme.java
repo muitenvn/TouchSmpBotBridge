@@ -171,6 +171,32 @@ public final class UiTheme {
         return withAlpha(toneColor(tone), 0xC4);
     }
 
+    public static int hudBg(float opacityScale) {
+        int base = switch (idx()) {
+            case 1 -> 0x0A111E;
+            case 2 -> 0x171B22;
+            case 3 -> 0x201710;
+            case 4 -> 0x141414;
+            default -> 0x111620;
+        };
+        int alpha = Math.max(80, Math.min(248, Math.round(212 * Math.max(0.35f, Math.min(1.0f, opacityScale)))));
+        return (alpha << 24) | base;
+    }
+
+    public static int hudBorder() {
+        return switch (idx()) {
+            case 1 -> 0xFF2B466A;
+            case 2 -> 0xFF525A66;
+            case 3 -> 0xFF7A5638;
+            case 4 -> 0xFF666666;
+            default -> 0xFF334461;
+        };
+    }
+
+    public static int hudAccent() {
+        return primaryAccent();
+    }
+
     public static int withAlpha(int argb, int alpha) {
         return (argb & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }

@@ -1,5 +1,5 @@
 name: TouchSmpBedrockUI
-version: 1.0.5
+version: 1.0.6
 main: com.touchsmp.ui.TouchSmpBedrockUIPlugin
 api-version: '1.20'
 author: TouchSMP

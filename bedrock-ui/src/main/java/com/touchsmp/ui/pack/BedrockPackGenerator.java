@@ -51,7 +51,16 @@ public class BedrockPackGenerator {
             double fontScaleLabel,
             double fontScaleSubtext,
             double vanillaFontScale,
-            boolean showModeButton
+            boolean showModeButton,
+            double modeFooterScale,
+            String modeFooterLabel,
+            String panelBgColor,
+            String panelBorderColor,
+            String subBoxBgColor,
+            String buttonBgColor,
+            String buttonHoverColor,
+            String buttonPressedColor,
+            String buttonBorderColor
     ) {
         public PackOptions(
                 String packName,
@@ -63,7 +72,9 @@ public class BedrockPackGenerator {
                 String bindMode
         ) {
             this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode,
-                    pluginVersion, bindMode, true, 2, 34, 0.94, 0.80, 0.90, true);
+                    pluginVersion, bindMode, true, 2, 34, 0.94, 0.80, 0.90, true,
+                    0.78, "§fĐổi kiểu UI §7(lưới/rương/dọc)",
+                    "#121824", "#334461", "#0B1019", "#212B3D", "#36557E", "#1E3554", "#4E8DF5");
         }
 
         public PackOptions(
@@ -80,10 +91,18 @@ public class BedrockPackGenerator {
         ) {
             this(packName, packDescription, outputFile, minEngineVersion, permissionHideMode,
                     pluginVersion, bindMode, reskinVanillaForms, vanillaGridColumns, vanillaButtonHeight,
-                    0.94, 0.80, 0.90, true);
+                    0.94, 0.80, 0.90, true,
+                    0.78, "§fĐổi kiểu UI §7(lưới/rương/dọc)",
+                    "#121824", "#334461", "#0B1019", "#212B3D", "#36557E", "#1E3554", "#4E8DF5");
         }
 
         public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion) {
+            return fromConfig(cfg, pluginVersion, "§fĐổi kiểu UI §7(lưới/rương/dọc)");
+        }
+
+        public static PackOptions fromConfig(PluginConfig cfg, String pluginVersion, String modeFooterLabel) {
+            String lbl = (modeFooterLabel == null || modeFooterLabel.isBlank())
+                    ? "§fĐổi kiểu UI §7(lưới/rương/dọc)" : modeFooterLabel;
             return new PackOptions(
                     cfg.getPackName(),
                     cfg.getPackDescription(),
@@ -98,7 +117,16 @@ public class BedrockPackGenerator {
                     cfg.getDefaultFontScaleLabel(),
                     cfg.getDefaultFontScaleSubtext(),
                     cfg.getVanillaFontScale(),
-                    cfg.isShowModeButton()
+                    cfg.isShowModeButton(),
+                    cfg.getModeFooterScale(),
+                    lbl,
+                    cfg.getDefaultPanelBgColor(),
+                    cfg.getDefaultPanelBorderColor(),
+                    cfg.getDefaultSubBoxBgColor(),
+                    cfg.getDefaultButtonBgColor(),
+                    cfg.getDefaultButtonHoverColor(),
+                    cfg.getDefaultButtonPressedColor(),
+                    cfg.getDefaultButtonBorderColor()
             );
         }
 
@@ -145,9 +173,9 @@ public class BedrockPackGenerator {
         if (bumpVersion || pluginUpgraded || patch <= 0) {
             patch++;
         }
-        // Guarantee v1.0.6+ when upgrading from older v1.0.1–v1.0.5 cached packs
-        if (pluginUpgraded && patch < 6) {
-            patch = 6;
+        // Guarantee v1.0.7+ when upgrading from older v1.0.1–v1.0.6 cached packs
+        if (pluginUpgraded && patch < 7) {
+            patch = 7;
         }
         int[] ver = new int[]{1, 0, patch};
         meta.setProperty("header-uuid", headerUuid);
@@ -594,14 +622,14 @@ public class BedrockPackGenerator {
 
         JsonObject lbl = new JsonObject();
         lbl.addProperty("type", "label");
-        lbl.addProperty("text", "§fĐổi kiểu UI §7(grid/chest/dọc)");
+        lbl.addProperty("text", options.modeFooterLabel());
         lbl.add("color", arrF(0.92, 0.95, 1.0));
         lbl.addProperty("shadow", false);
         lbl.addProperty("anchor_from", "left_middle");
         lbl.addProperty("anchor_to", "left_middle");
         lbl.add("offset", arr(18, 0));
-        lbl.add("size", arr(btnW - 22, 11));
-        lbl.addProperty("font_scale_factor", 0.68);
+        lbl.add("size", arr(btnW - 22, 12));
+        lbl.addProperty("font_scale_factor", round2(options.modeFooterScale()));
         lbl.addProperty("layer", 10);
         cc.add(named("label", lbl));
 
@@ -1109,7 +1137,7 @@ public class BedrockPackGenerator {
         bg.addProperty("texture", "textures/ui/tsui_fill");
         bg.add("nineslice_size", singleInt(3));
         bg.add("size", arr(winW, winH));
-        bg.add("color", hexToRgbArray("#181C24"));
+        bg.add("color", hexToRgbArray(options.panelBgColor()));
         bg.addProperty("alpha", 0.94);
         bg.addProperty("layer", 1);
         controls.add(named("bg", bg));
@@ -1119,7 +1147,7 @@ public class BedrockPackGenerator {
         border.addProperty("texture", "textures/ui/tsui_border");
         border.add("nineslice_size", singleInt(3));
         border.add("size", arr(winW, winH));
-        border.add("color", hexToRgbArray("#435375"));
+        border.add("color", hexToRgbArray(options.panelBorderColor()));
         border.addProperty("alpha", 0.95);
         border.addProperty("layer", 2);
         controls.add(named("border", border));
@@ -1172,8 +1200,8 @@ public class BedrockPackGenerator {
         div.addProperty("type", "image");
         div.addProperty("texture", "textures/ui/tsui_fill");
         div.add("size", arr(innerW, divH));
-        div.add("color", hexToRgbArray("#435375"));
-        div.addProperty("alpha", 0.6);
+        div.add("color", hexToRgbArray(options.panelBorderColor()));
+        div.addProperty("alpha", 0.65);
         div.addProperty("layer", 3);
         innerControls.add(named("header_divider", div));
         innerControls.add(named("header_gap_2", spacerPanel(innerW, gap2)));
@@ -1343,9 +1371,9 @@ public class BedrockPackGenerator {
         btn.add("bindings", bb);
 
         JsonArray bc = new JsonArray();
-        bc.add(named("default", buildDynamicButtonVisualState(btnW, btnH, "#252C3B", "#4A5A78", 0.96, 0)));
-        bc.add(named("hover", buildDynamicButtonVisualState(btnW, btnH, "#36557E", "#78A7DC", 1.0, 0)));
-        bc.add(named("pressed", buildDynamicButtonVisualState(btnW, btnH, "#1E3554", "#5B88BD", 1.0, 1)));
+        bc.add(named("default", buildDynamicButtonVisualState(btnW, btnH, options.buttonBgColor(), options.panelBorderColor(), 0.96, 0)));
+        bc.add(named("hover", buildDynamicButtonVisualState(btnW, btnH, options.buttonHoverColor(), options.buttonBorderColor(), 1.0, 0)));
+        bc.add(named("pressed", buildDynamicButtonVisualState(btnW, btnH, options.buttonPressedColor(), options.buttonBorderColor(), 1.0, 1)));
         btn.add("controls", bc);
 
         JsonArray hc = new JsonArray();
@@ -1412,8 +1440,8 @@ public class BedrockPackGenerator {
             subBg.addProperty("texture", "textures/ui/tsui_fill");
             subBg.add("nineslice_size", singleInt(3));
             subBg.add("size", mixedArr(paneW, "100%sm"));
-            subBg.add("color", hexToRgbArray("#10141C"));
-            subBg.addProperty("alpha", 0.78);
+            subBg.add("color", hexToRgbArray(options.subBoxBgColor()));
+            subBg.addProperty("alpha", 0.80);
             subBg.addProperty("layer", 1);
             sbc.add(named("sub_bg", subBg));
 

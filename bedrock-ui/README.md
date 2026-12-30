@@ -1,25 +1,21 @@
-# TouchSmpBedrockUI v1.0.5
+# TouchSmpBedrockUI v1.0.6
 
 Plugin phụ trợ thiết kế **menu ngang / lưới / xen kẽ đa cột** cho **Minecraft Bedrock/MCPE** bằng YAML thuần + tự xuất Resource Pack `.mcpack` chuẩn **`format_version: 2`** (**không dùng NegiLib**).
 
-## Điểm mới trong `v1.0.5` (Pack `v1.0.6`)
-- **Chữ to & cân đối hơn trên điện thoại (chỉnh được trong `config.yml` và từng `menus/*.yml`):**
-  - Tách riêng **`label`** (chữ chính, mặc định **`defaults.font-scale-label: 0.94`**) và **`subtext`** (`/lệnh`, mặc định **`defaults.font-scale-subtext: 0.80`**), tự co nhẹ khi ô nút hẹp.
-  - Tăng cỡ chữ nút lưới động `/bot`, `/homes`, `/tpa` lên mặc định **`defaults.vanilla-font-scale: 0.90`**.
-  - Hỗ trợ ghi đè riêng từng menu bằng `panel.font-scale-label` & `panel.font-scale-subtext` trong `menus/*.yml`.
-- **Mỗi người chơi tự chọn kiểu giao diện ưa thích (lưu theo UUID vào `data.yml`):**
-  - Lệnh **`/tsui mode [grid|chest|classic]`** *(ai cũng dùng được, không cần quyền admin — permission `touchsmp.ui.mode`, `default: true`)*:
-    - **`grid`**: giao diện lưới ngang nền tối đẹp (mặc định cho Bedrock).
-    - **`chest`**: giao diện rương kiểu Java (Chest GUI — Bedrock mở qua Geyser vẫn mượt).
-    - **`classic`**: giao diện danh sách dọc 1 cột cổ điển (`SimpleForm` gắn cờ riêng `CLASSIC_FLAG`).
-  - Gõ **`/tsui mode`** (không kèm tham số) trên Bedrock sẽ mở **Form 3 nút chọn trực quan** có icon Bedrock.
-  - Thêm nút nhỏ **`Đổi kiểu UI`** ở góc dưới phải menu (`defaults.show-mode-button: true`).
-- Tự động bump **`manifest.json` lên `v1.0.6`** (giữ nguyên UUID cố định) để MCPE tự tải bản chữ to mới.
+## Điểm mới trong `v1.0.6` (Pack `v1.0.7`)
+- **Đồng bộ `defaults.theme:` với Java Client:** hỗ trợ 4 preset màu **`obsidian` | `cyber` | `stone` | `oak`** (hoặc `custom` dùng mã hex riêng) — đổi 1 dòng là đổi màu **cả menu lưới lẫn toàn bộ form động** (`/bot`, `/homes`, `/tpa`, `SimpleTP`, `BedrockMenus`).
+- **Hết hardcoded màu & chữ ở form reskin:** `buildDarkDialogFrame`, `tsui_vanilla_long_form`, nút lưới động và hộp phụ đề đều đọc trực tiếp từ `config.yml`.
+- **Nút footer `Đổi kiểu UI` đẹp & đúng ngôn ngữ:** đọc nhãn từ `lang/` (`pack.mode-footer-label`) và chỉnh cỡ chữ bằng **`defaults.mode-footer-scale`** (mặc định **`0.78`**, hết kẹt `0.68`).
+- **An toàn tuyệt đối cho Bedrock `1.26.71`:** giữ nguyên cấu trúc binding/factory đang chạy ổn định, không ghi đè `menus/menu_nhanh.yml` trên server, tự nâng `manifest.json` tối thiểu lên **`v1.0.7`** để máy MCPE tải bản mới.
+
+## Điểm nổi bật từ `v1.0.5`
+- **Chữ to & cân đối hơn trên điện thoại:** `defaults.font-scale-label: 0.94`, `defaults.font-scale-subtext: 0.80`, `defaults.vanilla-font-scale: 0.90`.
+- **Mỗi người chơi tự chọn kiểu giao diện (`/tsui mode [grid|chest|classic]`):** lưu theo UUID vào `data.yml`, mở Form 3 nút chọn có icon gốc Bedrock.
 
 ## Cài đặt nhanh
-1. Chép **`TouchSmpBedrockUI-1.0.5.jar`** vào `plugins/` (hoặc để **`TouchSmpAutoUpdater`** tự cập nhật!).
-2. Chép **`TouchSmpBedrockUI.mcpack`** (`v1.0.6`) vào `plugins/Geyser-Spigot/packs/`.
-3. Restart server (hoặc `/geyser reload`). Người chơi Bedrock **thoát hẳn MCPE vào lại** để nhận pack `v1.0.6`.
+1. Chép **`TouchSmpBedrockUI-1.0.6.jar`** vào `plugins/` (hoặc để **`TouchSmpAutoUpdater`** tự cập nhật!).
+2. Chép **`TouchSmpBedrockUI.mcpack`** (`v1.0.7`) vào `plugins/Geyser-Spigot/packs/`.
+3. Restart server (hoặc `/geyser reload`). Người chơi Bedrock **thoát hẳn MCPE vào lại** để nhận pack `v1.0.7`.
 
 ## Lệnh
 - `/tsui mode [grid|chest|classic]` — tự chọn kiểu giao diện cá nhân (mở form chọn 3 nút trên Bedrock).

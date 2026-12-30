@@ -9,8 +9,8 @@ import net.minecraft.client.gui.DrawContext;
 import java.util.Locale;
 
 /**
- * Dual-card modern Bot HUD synced with /api/mod/state & SSE live stream.
- * Supports Full, Compact, and Hidden modes plus configurable screen corner.
+ * Dual-card modern Bot HUD synced with /api/mod/state, SSE live stream, and all 5 UiThemes.
+ * Stacks vertically on narrow mobile screens (sw=320) so Bot 2 never overlaps Bot 1.
  */
 public final class BotHudRenderer {
     private BotHudRenderer() {
@@ -30,7 +30,7 @@ public final class BotHudRenderer {
         ClientConfig.BotProfile activeProf = cfg.getActiveProfile();
         BotState.BotSnapshot primary = BotState.get(activeProf.name);
         boolean compact = cfg.hudMode == ClientConfig.HUD_COMPACT;
-        int cardW = compact ? 136 : 172;
+        int cardW = compact ? Math.min(136, sw - 12) : Math.min(172, sw - 12);
         int cardH = compact ? 30 : 54;
         if (!compact && (BotState.hasPendingTpa() || BotState.queueTotal > 0)) {
             cardH += 11;
@@ -43,7 +43,7 @@ public final class BotHudRenderer {
             y = 6;
         } else if (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) {
             x = 6;
-            y = sh - cardH - 36;
+            y = sh - cardH - (sw < 360 ? 54 : 36);
         } else {
             x = 6;
             y = 6;
@@ -56,9 +56,20 @@ public final class BotHudRenderer {
             ClientConfig.BotProfile secProf = cfg.getProfile(secName);
             BotState.BotSnapshot sec = BotState.get(secProf.name);
             if (sec.alive || sec.lastUpdateMs > 0L) {
-                int sx = (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) ? 6 : (sw - cardW - 6);
-                int sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) ? (sh - 34 - 36) : 6;
-                drawCard(ctx, mc, tr, sec, secProf, sx, sy, compact ? 128 : 152, compact ? 28 : 42, compact, false);
+                int secW = compact ? Math.min(128, sw - 12) : Math.min(152, sw - 12);
+                int secH = compact ? 28 : 42;
+                int sx;
+                int sy;
+                if (sw < cardW + secW + 16) {
+                    sx = x;
+                    sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT)
+                            ? Math.max(6, y - secH - 4)
+                            : Math.min(sh - secH - 36, y + cardH + 4);
+                } else {
+                    sx = (cfg.hudCorner == ClientConfig.HUD_TOP_RIGHT) ? 6 : (sw - secW - 6);
+                    sy = (cfg.hudCorner == ClientConfig.HUD_BOTTOM_LEFT) ? (sh - secH - 36) : 6;
+                }
+                drawCard(ctx, mc, tr, sec, secProf, sx, sy, secW, secH, compact, false);
             }
         }
     }
@@ -66,13 +77,15 @@ public final class BotHudRenderer {
     private static void drawCard(DrawContext ctx, MinecraftClient mc, TextRenderer tr, BotState.BotSnapshot s,
                                  ClientConfig.BotProfile prof, int x, int y, int w, int h,
                                  boolean compact, boolean isPrimary) {
+        ClientConfig cfg = ClientConfig.get();
         boolean danger = BotState.isInDanger(s) || s.instanceMismatch;
         boolean hit = BotState.isRecentlyDamaged(s);
 
-        int bg = hit ? 0xDD45151B : 0xCC111620;
-        int border = danger ? 0xFFF87171 : (hit ? 0xFFFB7185 : UiTheme.borderColor());
+        int bg = hit ? 0xDD45151B : UiTheme.hudBg(cfg.hudOpacity);
+        int border = danger ? 0xFFF87171 : (hit ? 0xFFFB7185 : UiTheme.hudBorder());
         int effectiveConn = s.instanceMismatch ? BotState.CONN_MISMATCH
-                : (s.connectionState != BotState.CONN_OFF ? s.connectionState : BotState.connectionState);
+                : (s.connectionState != BotState.CONN_OFF ? s.connectionState
+                : (isPrimary ? BotState.connectionState : BotState.CONN_OFF));
         int connDot = s.instanceMismatch ? 0xFFF87171 : switch (effectiveConn) {
             case BotState.CONN_LIVE -> 0xFF34D399;
             case BotState.CONN_API -> 0xFF38BDF8;
@@ -86,8 +99,9 @@ public final class BotHudRenderer {
         ctx.fill(x, y + h - 1, x + w, y + h, border);
         ctx.fill(x, y, x + 1, y + h, border);
         ctx.fill(x + w - 1, y, x + w, y + h, border);
-        // Left status accent stripe
-        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, s.instanceMismatch ? 0xFFEF4444 : (s.alive ? (s.pvpMode ? 0xFFEF4444 : 0xFF34D399) : 0xFF64748B));
+        int stripe = s.instanceMismatch ? 0xFFEF4444
+                : (s.alive ? (s.pvpMode ? 0xFFEF4444 : UiTheme.hudAccent()) : 0xFF64748B);
+        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, stripe);
 
         String baseName = (s.name == null || s.name.isBlank()) ? prof.name : s.name;
         String instTag = prof.hasInstance() ? (" §d@" + prof.instance) : "";
@@ -104,7 +118,6 @@ public final class BotHudRenderer {
         ctx.drawTextWithShadow(tr, tr.trimToWidth(header, w - tagW - 14), x + 6, y + 4, 0xFFF8FAFC);
         ctx.drawTextWithShadow(tr, connLabel, x + w - tagW - 5, y + 4, connDot);
 
-        // HP bar
         float maxHp = Math.max(1f, s.maxHp);
         float hpRatio = s.hp >= 0f ? Math.max(0f, Math.min(1f, s.hp / maxHp)) : 0f;
         int barX = x + 6;
@@ -122,22 +135,21 @@ public final class BotHudRenderer {
 
         if (compact) {
             String line = "HP " + hpStr + " | T:" + totStr + " | " + (distTag.isEmpty() ? pingStr : (distTag + " " + pingStr));
-            ctx.drawTextWithShadow(tr, line, x + 6, y + 21, 0xFFCBD5E1);
+            ctx.drawTextWithShadow(tr, tr.trimToWidth(line, w - 11), x + 6, y + 21, 0xFFCBD5E1);
             return;
         }
 
         String foodStr = s.food >= 0 ? String.valueOf(s.food) : "--";
         String statsLine = "§a❤" + hpStr + " §7| §eF:" + foodStr + " §7| §6T:" + totStr + " §7| §b" + pingStr;
-        ctx.drawTextWithShadow(tr, statsLine, x + 6, y + 22, 0xFFE2E8F0);
+        ctx.drawTextWithShadow(tr, tr.trimToWidth(statsLine, w - 11), x + 6, y + 22, 0xFFE2E8F0);
 
         if (isPrimary) {
             String supLine;
             if (s.crystals >= 0 || s.gappleCount >= 0 || s.pearls >= 0) {
                 supLine = "§dCr:" + fmt(s.crystals) + " §6Ga:" + fmt(s.gappleCount) + " §3Ep:" + fmt(s.pearls)
-                        + " §7| " + s.shortDimension() + (distTag.isEmpty() ? "" : (" " + distTag));
+                        + " §7| " + s.shortDimension();
             } else if (s.hasCoords()) {
-                supLine = String.format(Locale.ROOT, "§7%s %.0f %.0f %.0f", s.shortDimension(), s.x, s.y, s.z)
-                        + (distTag.isEmpty() ? "" : (" §b" + distTag));
+                supLine = String.format(Locale.ROOT, "§7%s %.0f %.0f %.0f", s.shortDimension(), s.x, s.y, s.z);
             } else {
                 supLine = "§7Kiểu: §e" + s.pvpStyle + " §7| " + (s.alive ? "§aOnline" : "§8Offline");
             }
@@ -158,15 +170,13 @@ public final class BotHudRenderer {
             }
         } else {
             String sub = (s.pvpMode ? "§cPvP:" + s.pvpStyle : "§7Sẵn sàng")
-                    + (s.guardEnabled ? " §b[Hộ vệ]" : "")
-                    + (distTag.isEmpty() ? "" : (" §b" + distTag));
+                    + (s.guardEnabled ? " §b[Hộ vệ]" : "");
             ctx.drawTextWithShadow(tr, tr.trimToWidth(sub, w - 11), x + 6, y + 32, 0xFF94A3B8);
         }
     }
 
     private static String computeDistanceTag(MinecraftClient mc, String botName, BotState.BotSnapshot s) {
         if (mc == null || mc.player == null || mc.world == null) return "";
-        // First try live entity in same world (exact real-time meters)
         if (botName != null && !botName.isBlank()) {
             for (net.minecraft.entity.player.PlayerEntity p : mc.world.getPlayers()) {
                 if (p.getGameProfile().getName().equalsIgnoreCase(botName)) {
@@ -175,7 +185,6 @@ public final class BotHudRenderer {
                 }
             }
         }
-        // Fallback to API coordinates when dimensions match
         if (s != null && s.hasCoords()) {
             String pDim = mc.world.getRegistryKey().getValue().getPath().toLowerCase(Locale.ROOT);
             String bDim = s.dimension == null ? "" : s.dimension.toLowerCase(Locale.ROOT);

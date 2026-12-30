@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.8";
+    public static final String MOD_VERSION = "1.0.9";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -54,6 +54,7 @@ public class TouchSmpClientMod implements ClientModInitializer {
     private static int pendingScreenDelayTicks = 0;
 
     private static int joinAuthDelayTicks = -1;
+    private static boolean deathPointCaptured = false;
     private static long lastBotCmdMs = 0L;
     private static long lastAutoAcceptMs = 0L;
     private static long lastAutoDetectMs = 0L;
@@ -83,6 +84,7 @@ public class TouchSmpClientMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         McCompat.registerHudRenderer((ctx, tickDelta) -> {
             BotHudRenderer.render(ctx);
+            com.touchsmp.client.gui.PlayerMiniHudRenderer.render(ctx);
             DuelCameraController.renderCinemaOverlay(ctx);
         });
 
@@ -104,6 +106,10 @@ public class TouchSmpClientMod implements ClientModInitializer {
             joinAuthDelayTicks = -1;
             pendingScreen = null;
             pendingScreenDelayTicks = 0;
+            deathPointCaptured = false;
+            BotState.pendingTpaExpireMs = 0L;
+            BotState.pendingTpaSender = "";
+            BotState.connectionState = BotState.CONN_OFF;
             DuelCameraController.onDisconnect();
             KitDeliveryService.cancel();
             BotApiClient.stopLiveStream();
@@ -240,6 +246,24 @@ public class TouchSmpClientMod implements ClientModInitializer {
             }
         }
 
+        if (mc.player.isDead() || mc.player.getHealth() <= 0f) {
+            if (!deathPointCaptured && mc.world != null) {
+                deathPointCaptured = true;
+                String dim = mc.world.getRegistryKey().getValue().getPath().toLowerCase(Locale.ROOT);
+                double dx = Math.floor(mc.player.getX());
+                double dy = Math.floor(mc.player.getY());
+                double dz = Math.floor(mc.player.getZ());
+                ClientConfig.get().lastDeathPoint = new ClientConfig.Waypoint(
+                        "Điểm chết cuối", dim, dx, dy, dz, System.currentTimeMillis());
+                ClientConfig.save();
+                mc.player.sendMessage(Text.literal(String.format(Locale.ROOT,
+                        "§c[Điểm chết] §fĐã tự lưu §e%.0f %.0f %.0f §7(%s)§f — mở Tab §bTP & Mốc §fhoặc bấm §a↺ /back§f!",
+                        dx, dy, dz, dim)), false);
+            }
+        } else {
+            deathPointCaptured = false;
+        }
+
         KitDeliveryService.tick(mc);
         DuelCameraController.onClientTick(mc);
     }
@@ -295,8 +319,18 @@ public class TouchSmpClientMod implements ClientModInitializer {
 
         if (matchedBot.isEmpty()) return true;
 
-        // Auto-detect incoming Bot TPA from ANY configured bot
-        if (lower.contains("teleport to you") || lower.contains("dịch chuyển đến bạn") || lower.contains("muốn dịch chuyển")) {
+        // Auto-detect incoming Bot TPA from ANY configured bot (require actual TPA request syntax)
+        boolean looksLikeTpa = lower.contains("has requested to teleport to you")
+                || lower.contains("wants to teleport to you")
+                || lower.contains("teleport to you")
+                || lower.contains("muốn dịch chuyển đến bạn")
+                || lower.contains("dịch chuyển đến bạn");
+        boolean startsWithBotOrSystem = lower.startsWith(matchedBot.toLowerCase(Locale.ROOT))
+                || lower.contains(matchedBot.toLowerCase(Locale.ROOT) + " whispers")
+                || lower.contains(matchedBot.toLowerCase(Locale.ROOT) + " ->")
+                || lower.contains("[tpa]")
+                || lower.contains("tpa");
+        if (looksLikeTpa && startsWithBotOrSystem) {
             BotState.pendingTpaSender = matchedBot;
             BotState.pendingTpaExpireMs = System.currentTimeMillis() + 60_000L;
             if (cfg.autoAcceptBotTpa && System.currentTimeMillis() - lastAutoAcceptMs > 4000L) {
@@ -532,9 +566,17 @@ public class TouchSmpClientMod implements ClientModInitializer {
 
     public static void runServerCommand(MinecraftClient mc, String slashlessCmd) {
         if (mc == null || mc.player == null || slashlessCmd == null || slashlessCmd.isBlank()) return;
-        String clean = slashlessCmd.trim();
-        if (clean.startsWith("/")) clean = clean.substring(1);
-        mc.player.networkHandler.sendChatCommand(clean);
+        String raw = slashlessCmd.trim();
+        ClientConfig.get().addRecentServerCmd(raw);
+        ClientConfig.save();
+        String[] parts = raw.split(";");
+        for (String part : parts) {
+            String clean = part.trim();
+            if (clean.startsWith("/")) clean = clean.substring(1).trim();
+            if (!clean.isEmpty()) {
+                mc.player.networkHandler.sendChatCommand(clean);
+            }
+        }
     }
 
     public static List<String> getOnlinePlayerNames(MinecraftClient mc) {

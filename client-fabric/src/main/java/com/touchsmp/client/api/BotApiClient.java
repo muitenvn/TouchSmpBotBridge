@@ -346,13 +346,37 @@ public final class BotApiClient {
                         return;
                     }
                     String body = resp.body() == null ? "" : resp.body();
+                    List<String> parsedBots = parseBotsFromResponse(body);
                     parsePayload(mc, body, bp.name, false, -1L, false);
-                    int added = ClientConfig.get().discoverBots(BotState.knownOnlineBots, bp);
+                    int added = ClientConfig.get().discoverBots(parsedBots, bp);
                     if (notify) {
-                        notify(mc, "§a[Sync Bots] Tìm thấy §f" + BotState.knownOnlineBots.size()
+                        notify(mc, "§a[Sync Bots] Tìm thấy §f" + parsedBots.size()
                                 + " §abot (thêm mới §e" + added + "§a). Mở lại tab Chọn Bot để xem!");
                     }
                 });
+    }
+
+    private static List<String> parseBotsFromResponse(String raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null || raw.isBlank()) return out;
+        try {
+            JsonElement el = JsonParser.parseString(raw);
+            if (!el.isJsonObject()) return out;
+            JsonObject root = el.getAsJsonObject();
+            if (root.has("bots") && root.get("bots").isJsonArray()) {
+                for (JsonElement item : root.getAsJsonArray("bots")) {
+                    if (item.isJsonPrimitive()) {
+                        String n = item.getAsString().trim();
+                        if (!n.isEmpty()) out.add(n);
+                    } else if (item.isJsonObject()) {
+                        String bn = firstString(item.getAsJsonObject(), "botName", "name", "username", "bot_username");
+                        if (!bn.isEmpty()) out.add(bn.trim());
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
     }
 
     public static void fetchState(MinecraftClient mc, String botName, boolean notify) {
@@ -363,20 +387,25 @@ public final class BotApiClient {
         if (!notify && !lock.compareAndSet(false, true)) {
             return; // skip duplicate background poll while previous poll is still in flight
         }
-        String encoded = URLEncoder.encode(bName, StandardCharsets.UTF_8);
-        URI uri = resolveUri(bp, ClientConfig.get().endpointState + "?bot=" + encoded);
-        if (uri == null) {
+        try {
+            String encoded = URLEncoder.encode(bName, StandardCharsets.UTF_8);
+            URI uri = resolveUri(bp, ClientConfig.get().endpointState + "?bot=" + encoded);
+            if (uri == null) {
+                if (!notify) lock.set(false);
+                return;
+            }
+            long start = System.currentTimeMillis();
+            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
+            applyAuth(b, bp, false);
+            HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .whenComplete((resp, err) -> {
+                        if (!notify) lock.set(false);
+                        handleResponse(mc, resp, err, bp, bName, notify, start, false);
+                    });
+        } catch (Exception e) {
             if (!notify) lock.set(false);
-            return;
+            if (notify) notify(mc, "§c[API] Lỗi tạo request cho " + bp.displayLabel() + ": " + e.getMessage());
         }
-        long start = System.currentTimeMillis();
-        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout(bp)).GET();
-        applyAuth(b, bp, false);
-        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .whenComplete((resp, err) -> {
-                    if (!notify) lock.set(false);
-                    handleResponse(mc, resp, err, bp, bName, notify, start, false);
-                });
     }
 
     public static boolean sendCommand(MinecraftClient mc, String botName, String command, boolean notify) {
@@ -897,6 +926,9 @@ public final class BotApiClient {
             } finally {
                 activeStreamBody = null;
                 streamConnected = false;
+                if (BotState.get(bp.name).connectionState == BotState.CONN_LIVE) {
+                    setConnState(bp.name, BotState.CONN_API);
+                }
             }
         }
     }

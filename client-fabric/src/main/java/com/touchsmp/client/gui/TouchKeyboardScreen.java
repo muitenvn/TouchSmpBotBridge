@@ -82,34 +82,43 @@ public class TouchKeyboardScreen extends Screen {
         int fy = kbTop + (rowH + gap) * 4 + 2;
         int fh = Math.max(20, cardY + cardH - fy - 6);
         int cx = cardX + pad;
+        boolean tight = innerW < 380;
+        int shiftW = tight ? 24 : 36;
+        int symW = tight ? 30 : 42;
+        int bangW = tight ? 18 : 30;
+        int slashW = tight ? 18 : 30;
+        int bkW = tight ? 26 : 36;
+        int pasteW = tight ? 32 : 44;
+        int clrW = tight ? 30 : 44;
+        int okW = tight ? 42 : 54;
 
-        addDrawableChild(new ModernButton(cx, fy, 36, fh, shiftMode == 2 ? "⇪" : "⇧",
+        addDrawableChild(new ModernButton(cx, fy, shiftW, fh, shiftMode == 2 ? "⇪" : "⇧",
                 shiftMode > 0 ? UiTheme.Tone.WARN : UiTheme.Tone.NEUTRAL, shiftMode > 0, b -> {
             shiftMode = (shiftMode + 1) % 3;
             init();
         }));
-        cx += 38;
-        addDrawableChild(new ModernButton(cx, fy, 42, fh, symbolMode ? "ABC" : "#123",
+        cx += shiftW + 2;
+        addDrawableChild(new ModernButton(cx, fy, symW, fh, symbolMode ? "ABC" : (tight ? "#?" : "#123"),
                 UiTheme.Tone.INFO, symbolMode, b -> {
             symbolMode = !symbolMode;
             init();
         }));
-        cx += 44;
-        addDrawableChild(new ModernButton(cx, fy, 30, fh, "!", b -> append("!")));
-        cx += 32;
-        addDrawableChild(new ModernButton(cx, fy, 30, fh, "/", b -> append("/")));
-        cx += 32;
-        int rightW = 36 + 2 + 44 + 2 + 44 + 2 + 54;
-        int spaceW = Math.max(40, innerW - (cx - (cardX + pad)) - rightW - 2);
-        addDrawableChild(new ModernButton(cx, fy, spaceW, fh, "Dấu cách", b -> append(" ")));
+        cx += symW + 2;
+        addDrawableChild(new ModernButton(cx, fy, bangW, fh, "!", b -> append("!")));
+        cx += bangW + 2;
+        addDrawableChild(new ModernButton(cx, fy, slashW, fh, "/", b -> append("/")));
+        cx += slashW + 2;
+        int rightW = bkW + 2 + pasteW + 2 + clrW + 2 + okW;
+        int spaceW = Math.max(24, innerW - (cx - (cardX + pad)) - rightW - 2);
+        addDrawableChild(new ModernButton(cx, fy, spaceW, fh, tight ? "␣" : "Dấu cách", b -> append(" ")));
         cx += spaceW + 2;
-        addDrawableChild(new ModernButton(cx, fy, 36, fh, "⌫", UiTheme.Tone.DANGER, false, b -> backspace()));
-        cx += 38;
-        addDrawableChild(new ModernButton(cx, fy, 44, fh, "Dán", UiTheme.Tone.WARN, false, b -> paste()));
-        cx += 46;
-        addDrawableChild(new ModernButton(cx, fy, 44, fh, "Xóa", UiTheme.Tone.DANGER, false, b -> buffer.setLength(0)));
-        cx += 46;
-        addDrawableChild(new ModernButton(cx, fy, 54, fh, onSubmitNow != null ? submitLabel : "✔ Xong",
+        addDrawableChild(new ModernButton(cx, fy, bkW, fh, "⌫", UiTheme.Tone.DANGER, false, b -> backspace()));
+        cx += bkW + 2;
+        addDrawableChild(new ModernButton(cx, fy, pasteW, fh, "Dán", UiTheme.Tone.WARN, false, b -> paste()));
+        cx += pasteW + 2;
+        addDrawableChild(new ModernButton(cx, fy, clrW, fh, "Xóa", UiTheme.Tone.DANGER, false, b -> buffer.setLength(0)));
+        cx += clrW + 2;
+        addDrawableChild(new ModernButton(cx, fy, okW, fh, onSubmitNow != null ? submitLabel : (tight ? "✔ OK" : "✔ Xong"),
                 UiTheme.Tone.SUCCESS, true, b -> {
             if (onSubmitNow != null) submitNow();
             else confirmReturn();

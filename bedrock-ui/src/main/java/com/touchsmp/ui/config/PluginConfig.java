@@ -109,12 +109,38 @@ public class PluginConfig {
         return raw().getInt("defaults.panel-height", 206);
     }
 
+    public String getTheme() {
+        String t = raw().getString("defaults.theme", "obsidian");
+        return (t == null || t.trim().isEmpty()) ? "obsidian" : t.trim().toLowerCase(Locale.ROOT);
+    }
+
     public String getDefaultPanelBgColor() {
-        return raw().getString("defaults.panel-bg-color", "#1B1E26");
+        return switch (getTheme()) {
+            case "cyber" -> "#0E1421";
+            case "stone" -> "#1B1F26";
+            case "oak" -> "#261C14";
+            case "obsidian" -> "#121824";
+            default -> raw().getString("defaults.panel-bg-color", "#1B1E26");
+        };
+    }
+
+    public String getDefaultSubBoxBgColor() {
+        return switch (getTheme()) {
+            case "cyber" -> "#080D17";
+            case "stone" -> "#13161B";
+            case "oak" -> "#1B130D";
+            default -> "#0B1019";
+        };
     }
 
     public String getDefaultPanelBorderColor() {
-        return raw().getString("defaults.panel-border-color", "#3A4256");
+        return switch (getTheme()) {
+            case "cyber" -> "#2B466A";
+            case "stone" -> "#474E5A";
+            case "oak" -> "#694B33";
+            case "obsidian" -> "#334461";
+            default -> raw().getString("defaults.panel-border-color", "#3A4256");
+        };
     }
 
     public double getDefaultPanelOpacity() {
@@ -122,19 +148,43 @@ public class PluginConfig {
     }
 
     public String getDefaultButtonBgColor() {
-        return raw().getString("defaults.button-bg-color", "#2C3242");
+        return switch (getTheme()) {
+            case "cyber" -> "#1B273D";
+            case "stone" -> "#2E333C";
+            case "oak" -> "#423123";
+            case "obsidian" -> "#212B3D";
+            default -> raw().getString("defaults.button-bg-color", "#2C3242");
+        };
     }
 
     public String getDefaultButtonHoverColor() {
-        return raw().getString("defaults.button-hover-color", "#3D6299");
+        return switch (getTheme()) {
+            case "cyber" -> "#27496D";
+            case "stone" -> "#3E516E";
+            case "oak" -> "#6B4F2B";
+            case "obsidian" -> "#36557E";
+            default -> raw().getString("defaults.button-hover-color", "#3D6299");
+        };
     }
 
     public String getDefaultButtonPressedColor() {
-        return raw().getString("defaults.button-pressed-color", "#22406D");
+        return switch (getTheme()) {
+            case "cyber" -> "#152D46";
+            case "stone" -> "#222E40";
+            case "oak" -> "#3B2916";
+            case "obsidian" -> "#1E3554";
+            default -> raw().getString("defaults.button-pressed-color", "#22406D");
+        };
     }
 
     public String getDefaultButtonBorderColor() {
-        return raw().getString("defaults.button-border-color", "#525E7A");
+        return switch (getTheme()) {
+            case "cyber" -> "#22D3EE";
+            case "stone" -> "#60A5FA";
+            case "oak" -> "#D97706";
+            case "obsidian" -> "#4E8DF5";
+            default -> raw().getString("defaults.button-border-color", "#525E7A");
+        };
     }
 
     public double getDefaultButtonOpacity() {
@@ -163,6 +213,10 @@ public class PluginConfig {
 
     public double getVanillaFontScale() {
         return clampDouble(raw().getDouble("defaults.vanilla-font-scale", 0.90), 0.65, 1.35);
+    }
+
+    public double getModeFooterScale() {
+        return clampDouble(raw().getDouble("defaults.mode-footer-scale", 0.78), 0.62, 1.10);
     }
 
     public boolean isShowModeButton() {

@@ -46,7 +46,9 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
         this.actionExecutor = new ActionExecutor(this, pluginConfig, langManager, this::openMenuById);
         this.menuRenderer = new MenuRenderer(this, pluginConfig, langManager, playerPrefs, actionExecutor, floodgateEnabled);
         this.menuManager = new MenuManager(this, pluginConfig, langManager, menuRenderer::open);
-        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
+        this.packGenerator = new BedrockPackGenerator(getDataFolder(),
+                BedrockPackGenerator.PackOptions.fromConfig(pluginConfig, getDescription().getVersion(),
+                        langManager.color(langManager.get("pack.mode-footer-label"))));
         this.geyserBridge = new GeyserPackBridge(this, pluginConfig, langManager);
 
         this.menuManager.reload();
@@ -85,7 +87,9 @@ public class TouchSmpBedrockUIPlugin extends JavaPlugin {
         langManager.reload();
         playerPrefs.reload();
         menuManager.reload();
-        this.packGenerator = new BedrockPackGenerator(getDataFolder(), pluginConfig, getDescription().getVersion());
+        this.packGenerator = new BedrockPackGenerator(getDataFolder(),
+                BedrockPackGenerator.PackOptions.fromConfig(pluginConfig, getDescription().getVersion(),
+                        langManager.color(langManager.get("pack.mode-footer-label"))));
     }
 
     public BedrockPackGenerator.BuildResult rebuildPack(boolean manualTrigger) throws IOException {

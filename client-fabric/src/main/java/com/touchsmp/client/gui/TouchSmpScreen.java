@@ -12,6 +12,8 @@ import com.touchsmp.client.state.BotState;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
@@ -19,16 +21,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Upgraded main control panel for TouchSmpBotBridge Client Mod.
- * Polished Obsidian Glass visual style with custom dark-slate input wells,
- * tactile beveled buttons, zero truncated labels, and responsive layout.
+ * Upgraded control panel for TouchSmpBotBridge Client Mod (PC & PojavLauncher).
+ * Features 4 clean main tabs, ItemStack icons, hover tooltips, responsive sw=320 layouts,
+ * Custom Shortcuts/Macros, Waypoints + Auto Death Point, and PC / Touch-Large modes.
  */
 public class TouchSmpScreen extends Screen {
     private static final int TAB_BOT = 0;
-    private static final int TAB_TP = 1;
-    private static final int TAB_ECO = 2;
-    private static final int TAB_CLAIM = 3;
-    private static final int TAB_UTIL = 4;
+    private static final int TAB_SERVER = 1;
+    private static final int TAB_TP = 2;
+    private static final int TAB_SETTINGS = 3;
 
     private static final int SUB_QUICK = 0;
     private static final int SUB_COMBAT = 1;
@@ -37,14 +38,16 @@ public class TouchSmpScreen extends Screen {
     private static final int SUB_KIT = 4;
     private static final int SUB_SQUAD = 5;
     private static final int SUB_NEW16 = 6;
-    private static final int SUB_SETTINGS = 7;
 
     private static int activeTab = TAB_BOT;
     private static int activeSubTab = SUB_QUICK;
+    private static int tpSubTab = 0; // 0 = Online & Bạn, 1 = Mốc & Điểm chết
+    private static boolean serverShowTemplates = false;
     private static int gridPage = 0;
     private static int playerPage = 0;
+    private static int waypointPage = 0;
     private static int botPage = 0;
-    private static int settingsPage = 0;
+    private static int settingsPage = 0; // 0 = API & HUD, 1 = Tự động & Chat, 2 = PC / Mobile & Mini-HUD
     private static boolean squadShowOnline = false;
     private static String editingBotId = null;
     private static String editDraftType = "render";
@@ -154,67 +157,76 @@ public class TouchSmpScreen extends Screen {
             init();
         }));
 
-        // Main tabs row
+        // Main tabs row: 4 crisp tabs (fits cleanly even at sw=320 ~70px each!)
         String[] tabLabels = vi
-                ? new String[]{"Bot", "TP", "Kinh tế", "Đất/Nhóm", "Tiện ích"}
-                : new String[]{"Bot", "TP", "Economy", "Claims", "Utility"};
+                ? new String[]{"Bot", "Server", "TP & Mốc", "Cài đặt"}
+                : new String[]{"Bot", "Server", "TP & Pins", "Settings"};
+        ItemStack[] tabIcons = {
+                new ItemStack(Items.COMMAND_BLOCK),
+                new ItemStack(Items.CHEST),
+                new ItemStack(Items.ENDER_PEARL),
+                new ItemStack(Items.COMPARATOR)
+        };
         int tabY = panelY + 30;
         int tabGap = 3;
+        int tabH = cfg.touchLargeMode ? 21 : 18;
         int tabW = (panelW - 16 - tabGap * (tabLabels.length - 1)) / tabLabels.length;
         for (int i = 0; i < tabLabels.length; i++) {
             final int ti = i;
             UiTheme.Tone tTone = i == TAB_BOT ? UiTheme.Tone.PRIMARY : (activeTab == i ? UiTheme.Tone.INFO : UiTheme.Tone.NEUTRAL);
-            addDrawableChild(new ModernButton(panelX + 8 + i * (tabW + tabGap), tabY, tabW, 18, tabLabels[i],
+            addDrawableChild(new ModernButton(panelX + 8 + i * (tabW + tabGap), tabY, tabW, tabH, tabLabels[i],
                     tTone, activeTab == i, b -> {
                 activeTab = ti;
                 gridPage = 0;
                 playerPage = 0;
+                waypointPage = 0;
                 init();
-            }));
+            }).setIcon(tabIcons[i]));
         }
 
         int bodyX = panelX + 8;
-        int bodyY = tabY + 23;
+        int bodyY = tabY + tabH + 4;
         int bodyW = panelW - 16;
         int bodyH = panelY + panelH - bodyY - 24;
 
         if (activeTab == TAB_BOT) {
             buildBotTab(bodyX, bodyY, bodyW, bodyH, cfg, vi);
+        } else if (activeTab == TAB_SERVER) {
+            buildServerTab(bodyX, bodyY, bodyW, bodyH, cfg, vi);
         } else if (activeTab == TAB_TP) {
-            buildTeleportTab(bodyX, bodyY, bodyW, bodyH, vi);
-        } else if (activeTab == TAB_ECO) {
-            buildGridTab(ServerShortcuts.ECONOMY, bodyX, bodyY, bodyW, bodyH, 4, UiTheme.Tone.WARN, vi);
-        } else if (activeTab == TAB_CLAIM) {
-            buildGridTab(ServerShortcuts.CLAIM_CLAN, bodyX, bodyY, bodyW, bodyH, 4, UiTheme.Tone.INFO, vi);
+            buildTpAndWaypointsTab(bodyX, bodyY, bodyW, bodyH, cfg, vi);
         } else {
-            buildGridTab(ServerShortcuts.UTILITY, bodyX, bodyY, bodyW, bodyH, 4, UiTheme.Tone.SUCCESS, vi);
+            buildBotSettings(bodyX, bodyY, bodyW, bodyH, cfg, vi);
         }
 
-        // Footer bar: wider Radial label so Vietnamese NEVER truncates
+        // Responsive footer bar: fits cleanly at sw=320 (bodyW=290) AND wide PC screens!
         int fy = panelY + panelH - 21;
-        int stopW = 62;
-        int resW = 60;
-        int radW = 84;
-        int camW = 60;
         int fGap = 3;
-        int squadW = Math.max(76, bodyW - (stopW + resW + radW + camW + fGap * 4));
+        boolean narrow = bodyW < 340;
+        int stopW = narrow ? 48 : 62;
+        int resW = narrow ? 48 : 60;
+        int radW = narrow ? 54 : 84;
+        int camW = narrow ? 48 : 60;
+        int squadW = Math.max(54, bodyW - (stopW + resW + radW + camW + fGap * 4));
 
         int fx = bodyX;
-        addDrawableChild(new ModernButton(fx, fy, stopW, 16, vi ? "■ !dung" : "■ Stop",
-                UiTheme.Tone.DANGER, false, b -> sendBot(cfg.cmd("dung"))));
+        addDrawableChild(new ModernButton(fx, fy, stopW, 16, narrow ? "■Dừng" : (vi ? "■ !dung" : "■ Stop"),
+                UiTheme.Tone.DANGER, false, b -> sendBot(cfg.cmd("dung")))
+                .setTooltipText("Dừng khẩn cấp Bot (!dung)"));
         fx += stopW + fGap;
-        addDrawableChild(new ModernButton(fx, fy, resW, 16, vi ? "▶ !tiep" : "▶ Resume",
-                UiTheme.Tone.SUCCESS, false, b -> sendBot(cfg.cmd("tiep"))));
+        addDrawableChild(new ModernButton(fx, fy, resW, 16, narrow ? "▶Tiếp" : (vi ? "▶ !tiep" : "▶ Resume"),
+                UiTheme.Tone.SUCCESS, false, b -> sendBot(cfg.cmd("tiep")))
+                .setTooltipText("Cho Bot tiếp tục (!tiep)"));
         fx += resW + fGap;
-        addDrawableChild(new ModernButton(fx, fy, radW, 16, vi ? "◎ Vòng tròn" : "◎ Radial",
+        addDrawableChild(new ModernButton(fx, fy, radW, 16, narrow ? "◎Vòng" : (vi ? "◎ Vòng tròn" : "◎ Radial"),
                 UiTheme.Tone.WARN, false, b -> {
             if (client != null) client.setScreen(new BotRadialScreen());
-        }));
+        }).setTooltipText("Mở Vòng tròn Bot nhanh"));
         fx += radW + fGap;
         ClientConfig.BotProfile activeProf = cfg.getActiveProfile();
         String squadLbl = cfg.broadcastToSquad && !cfg.botSquad.isEmpty()
-                ? (vi ? "Đội (" + cfg.botSquad.size() + " bot)" : "Squad (" + cfg.botSquad.size() + ")")
-                : ("⇄ " + activeProf.displayLabel());
+                ? (narrow ? ("Đội:" + cfg.botSquad.size()) : (vi ? "Đội (" + cfg.botSquad.size() + " bot)" : "Squad (" + cfg.botSquad.size() + ")"))
+                : ("⇄ " + (narrow ? activeProf.name : activeProf.displayLabel()));
         addDrawableChild(new ModernButton(fx, fy, squadW, 16, squadLbl,
                 cfg.broadcastToSquad ? UiTheme.Tone.ACCENT : UiTheme.Tone.INFO,
                 activeTab == TAB_BOT && activeSubTab == SUB_SQUAD, b -> {
@@ -223,26 +235,28 @@ public class TouchSmpScreen extends Screen {
             editingBotId = null;
             squadShowOnline = false;
             init();
-        }));
+        }).setTooltipText("Đổi Bot đích: " + activeProf.displayLabel()));
         fx += squadW + fGap;
         addDrawableChild(new ModernButton(fx, fy, camW, 16,
-                DuelCameraController.active ? (vi ? "Tắt Cam" : "Cam OFF") : (vi ? "Cam Kèo" : "Duel Cam"),
+                DuelCameraController.active ? (narrow ? "Cam●" : (vi ? "Tắt Cam" : "Cam OFF")) : (narrow ? "Cam" : (vi ? "Cam Kèo" : "Duel Cam")),
                 UiTheme.Tone.WARN, DuelCameraController.active, b -> {
             DuelCameraController.toggle(client);
             init();
-        }));
+        }).setTooltipText("Bật/Tắt Camera Kèo điện ảnh (Phím V)"));
     }
 
     private void buildBotTab(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        if (activeSubTab > SUB_NEW16) activeSubTab = SUB_QUICK;
         String[] subLabels = vi
-                ? new String[]{"Nhanh", "Chiến", "Đi lại", "Đào", "Túi/Kit", "Chọn Bot", "Mới 16", "Cài đặt"}
-                : new String[]{"Quick", "Combat", "Move", "Mine", "Kit", "Bots", "New 16", "Config"};
+                ? new String[]{"Nhanh", "Chiến", "Đi lại", "Đào", "Kit", "Chọn Bot", "Mới 16"}
+                : new String[]{"Quick", "Combat", "Move", "Mine", "Kit", "Bots", "New 16"};
         int gap = 2;
+        int subH = cfg.touchLargeMode ? 19 : 16;
         int sw = (w - gap * (subLabels.length - 1)) / subLabels.length;
         for (int i = 0; i < subLabels.length; i++) {
             final int si = i;
             UiTheme.Tone t = (i == SUB_NEW16) ? UiTheme.Tone.SUCCESS : UiTheme.Tone.PRIMARY;
-            addDrawableChild(new ModernButton(x + i * (sw + gap), y, sw, 16, subLabels[i],
+            addDrawableChild(new ModernButton(x + i * (sw + gap), y, sw, subH, subLabels[i],
                     t, activeSubTab == i, b -> {
                 activeSubTab = si;
                 playerPage = 0;
@@ -250,8 +264,8 @@ public class TouchSmpScreen extends Screen {
             }));
         }
 
-        int cy = y + 20;
-        int ch = h - 20;
+        int cy = y + subH + 4;
+        int ch = h - subH - 4;
         switch (activeSubTab) {
             case SUB_QUICK -> buildBotQuick(x, cy, w, ch, cfg, vi);
             case SUB_COMBAT -> buildBotCombat(x, cy, w, ch, cfg, vi);
@@ -259,8 +273,7 @@ public class TouchSmpScreen extends Screen {
             case SUB_MINE -> buildBotMine(x, cy, w, ch, cfg, vi);
             case SUB_KIT -> buildBotKit(x, cy, w, ch, cfg, vi);
             case SUB_SQUAD -> buildBotSquad(x, cy, w, ch, cfg, vi);
-            case SUB_NEW16 -> buildBotNew16(x, cy, w, ch, cfg, vi);
-            default -> buildBotSettings(x, cy, w, ch, cfg, vi);
+            default -> buildBotNew16(x, cy, w, ch, cfg, vi);
         }
     }
 
@@ -1067,20 +1080,25 @@ public class TouchSmpScreen extends Screen {
         }
 
         int py = y + h - bh;
-        addDrawableChild(new ModernButton(x, py, 28, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+        addDrawableChild(new ModernButton(x, py, 24, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage > 0) { playerPage--; init(); }
         }));
         pageBadgeText = (playerPage + 1) + "/" + totalPages;
-        pageBadgeX = x + 44;
+        pageBadgeX = x + 38;
         pageBadgeY = py + (bh - 8) / 2;
-        addDrawableChild(new ModernButton(x + 60, py, 28, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+        addDrawableChild(new ModernButton(x + 52, py, 24, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage + 1 < totalPages) { playerPage++; init(); }
         }));
-        addDrawableChild(new ModernButton(x + 92, py, 64, bh, "!players", UiTheme.Tone.INFO, false,
-                b -> sendBot(cfg.cmd("players"))));
-        addDrawableChild(new ModernButton(x + 160, py, 68, bh, vi ? "Quét Bot" : "Scan Bots", UiTheme.Tone.WARN, false,
-                b -> TouchSmpClientMod.scanOnlinePlayersForBot(client)));
-        addDrawableChild(new ModernButton(x + w - 76, py, 76, bh, vi ? "← DS Bot" : "← Bots", UiTheme.Tone.SUCCESS, true, b -> {
+        int bx = x + 80;
+        int rem = w - 80 - gap * 2;
+        int pBtnW = Math.max(46, rem * 31 / 100);
+        int scBtnW = Math.max(48, rem * 34 / 100);
+        int bkBtnW = Math.max(48, rem - pBtnW - scBtnW);
+        addDrawableChild(new ModernButton(bx, py, pBtnW, bh, w < 340 ? "DS" : "!players", UiTheme.Tone.INFO, false,
+                b -> sendBot(cfg.cmd("players"))).setTooltipText("Hỏi Bot danh sách người chơi online (!players)"));
+        addDrawableChild(new ModernButton(bx + pBtnW + gap, py, scBtnW, bh, vi ? "Quét" : "Scan", UiTheme.Tone.WARN, false,
+                b -> TouchSmpClientMod.scanOnlinePlayersForBot(client)).setTooltipText("Gửi !auth tới người chơi online để tìm Bot"));
+        addDrawableChild(new ModernButton(x + w - bkBtnW, py, bkBtnW, bh, vi ? "← DS Bot" : "← Bots", UiTheme.Tone.SUCCESS, true, b -> {
             squadShowOnline = false;
             init();
         }));
@@ -1099,6 +1117,99 @@ public class TouchSmpScreen extends Screen {
         int step = bh + rowGap;
         int kbW = 20;
         int tw = (w - gap * 2) / 3;
+
+        if (settingsPage == 2) {
+            // Page 3: PC / Phone Layout Mode, HUD Opacity & Player Mini-HUD (no F3 needed!)
+            int r0 = y;
+            addDrawableChild(new ModernButton(x, r0, (w - gap) / 2, bh,
+                    cfg.touchLargeMode ? (vi ? "Bố cục: Chạm lớn (PE)" : "Layout: Touch Large")
+                                       : (vi ? "Bố cục: Gọn (PC)" : "Layout: Compact PC"),
+                    UiTheme.Tone.PRIMARY, cfg.touchLargeMode, b -> {
+                cfg.touchLargeMode = !cfg.touchLargeMode;
+                ClientConfig.save();
+                init();
+            }).setTooltipText("Tăng chiều cao nút & ít cột hơn khi chơi trên PojavLauncher"));
+            int opPct = Math.round(cfg.hudOpacity * 100f);
+            addDrawableChild(new ModernButton(x + (w - gap) / 2 + gap, r0, (w - gap) / 2, bh,
+                    (vi ? "Độ mờ HUD: " : "HUD Opacity: ") + opPct + "%",
+                    UiTheme.Tone.INFO, false, b -> {
+                if (cfg.hudOpacity < 0.70f) cfg.hudOpacity = 0.80f;
+                else if (cfg.hudOpacity < 0.90f) cfg.hudOpacity = 0.95f;
+                else cfg.hudOpacity = 0.60f;
+                ClientConfig.save();
+                init();
+            }));
+
+            int r1 = r0 + step;
+            addDrawableChild(new ModernButton(x, r1, tw, bh,
+                    (cfg.showPlayerMiniHud ? "✔ " : "✖ ") + "Mini-HUD",
+                    UiTheme.Tone.SUCCESS, cfg.showPlayerMiniHud, b -> {
+                cfg.showPlayerMiniHud = !cfg.showPlayerMiniHud;
+                ClientConfig.save();
+                init();
+            }).setTooltipText("HUD cá nhân (không cần bấm F3)"));
+            addDrawableChild(new ModernButton(x + tw + gap, r1, tw, bh,
+                    (cfg.miniHudCoords ? "✔ " : "✖ ") + (vi ? "Tọa độ + Hướng" : "Coords + Dir"),
+                    UiTheme.Tone.INFO, cfg.miniHudCoords, b -> {
+                cfg.miniHudCoords = !cfg.miniHudCoords;
+                ClientConfig.save();
+                init();
+            }));
+            addDrawableChild(new ModernButton(x + (tw + gap) * 2, r1, tw, bh,
+                    (cfg.miniHudPerf ? "✔ " : "✖ ") + "FPS / Ping",
+                    UiTheme.Tone.INFO, cfg.miniHudPerf, b -> {
+                cfg.miniHudPerf = !cfg.miniHudPerf;
+                ClientConfig.save();
+                init();
+            }));
+
+            int r2 = r1 + step;
+            addDrawableChild(new ModernButton(x, r2, tw, bh,
+                    (cfg.miniHudSupplies ? "✔ " : "✖ ") + (vi ? "Totem/Táo/Fw" : "Supplies"),
+                    UiTheme.Tone.WARN, cfg.miniHudSupplies, b -> {
+                cfg.miniHudSupplies = !cfg.miniHudSupplies;
+                ClientConfig.save();
+                init();
+            }));
+            addDrawableChild(new ModernButton(x + tw + gap, r2, tw, bh,
+                    (cfg.miniHudDurability ? "✔ " : "✖ ") + (vi ? "Cảnh báo bền" : "Durability"),
+                    UiTheme.Tone.DANGER, cfg.miniHudDurability, b -> {
+                cfg.miniHudDurability = !cfg.miniHudDurability;
+                ClientConfig.save();
+                init();
+            }));
+            addDrawableChild(new ModernButton(x + (tw + gap) * 2, r2, tw, bh,
+                    (cfg.showQuickOpenButtons ? "✔ " : "✖ ") + (vi ? "Nút Túi/Pause" : "Inv/Pause Btn"),
+                    UiTheme.Tone.ACCENT, cfg.showQuickOpenButtons, b -> {
+                cfg.showQuickOpenButtons = !cfg.showQuickOpenButtons;
+                ClientConfig.save();
+                init();
+            }));
+
+            int r3 = r2 + step;
+            addDrawableChild(new ModernButton(x, r3, (w - gap) / 2, bh,
+                    vi ? "Đổi Theme: " + UiTheme.getThemeName() : "Theme: " + UiTheme.getThemeName(),
+                    UiTheme.Tone.ACCENT, false, b -> {
+                UiTheme.cycleTheme();
+                init();
+            }).setTooltipText("Đồng bộ màu cả Menu lẫn Bot HUD & Mini-HUD"));
+            addDrawableChild(new ModernButton(x + (w - gap) / 2 + gap, r3, (w - gap) / 2, bh,
+                    vi ? "↻ Reset Lịch Sử Lệnh" : "↻ Clear Recent Cmds",
+                    UiTheme.Tone.NEUTRAL, false, b -> {
+                cfg.recentServerCmds.clear();
+                ClientConfig.save();
+                init();
+            }));
+
+            int r5 = y + h - bh;
+            addDrawableChild(new ModernButton(x, r5, (w - gap) / 2, bh,
+                    vi ? "◀ Trang 1: API & HUD" : "◀ Page 1: API & HUD",
+                    UiTheme.Tone.PRIMARY, false, b -> { settingsPage = 0; init(); }));
+            addDrawableChild(new ModernButton(x + (w - gap) / 2 + gap, r5, (w - gap) / 2, bh,
+                    vi ? "◀ Trang 2: Tự động & Chat" : "◀ Page 2: Auto & Chat",
+                    UiTheme.Tone.INFO, false, b -> { settingsPage = 1; init(); }));
+            return;
+        }
 
         if (settingsPage == 1) {
             // Page 2: Automation, Auth Name, HUD extras & Integration toggles
@@ -1180,9 +1291,11 @@ public class TouchSmpScreen extends Screen {
             }));
 
             int r5 = y + h - bh;
-            addDrawableChild(new ModernButton(x, r5, (w - gap) / 2, bh, vi ? "◀ Trang 1: Kết nối & HUD" : "◀ Page 1: API & HUD",
-                    UiTheme.Tone.PRIMARY, true, b -> { settingsPage = 0; init(); }));
-            addDrawableChild(new ModernButton(x + (w - gap) / 2 + gap, r5, (w - gap) / 2, bh, vi ? "↻ Tải lại Config" : "↻ Reload Config",
+            addDrawableChild(new ModernButton(x, r5, tw, bh, vi ? "◀ Trang 1" : "◀ Page 1",
+                    UiTheme.Tone.PRIMARY, false, b -> { settingsPage = 0; init(); }));
+            addDrawableChild(new ModernButton(x + tw + gap, r5, tw, bh, vi ? "Trang 3: PE/HUD ▸" : "Page 3: PE/HUD ▸",
+                    UiTheme.Tone.ACCENT, true, b -> { settingsPage = 2; init(); }));
+            addDrawableChild(new ModernButton(x + (tw + gap) * 2, r5, tw, bh, vi ? "↻ Tải lại Config" : "↻ Reload Config",
                     UiTheme.Tone.NEUTRAL, false, b -> { ClientConfig.load(); settingsDraftsLoaded = false; init(); }));
             return;
         }
@@ -1289,151 +1402,388 @@ public class TouchSmpScreen extends Screen {
         }));
 
         int r4 = y + h - bh;
-        addDrawableChild(new ModernButton(x, r4, (w - gap) / 2, bh,
-                vi ? "Trang 2: Tự động & Chat ▸" : "Page 2: Auto & Chat ▸",
+        addDrawableChild(new ModernButton(x, r4, tw, bh,
+                vi ? "Trang 2: Tự động ▸" : "Page 2: Auto ▸",
                 UiTheme.Tone.INFO, true, b -> { settingsPage = 1; init(); }));
-        addDrawableChild(new ModernButton(x + (w - gap) / 2 + gap, r4, (w - gap) / 2, bh,
-                vi ? "↻ Restart Bot đang chọn" : "↻ Restart Active Bot",
+        addDrawableChild(new ModernButton(x + tw + gap, r4, tw, bh,
+                vi ? "Trang 3: PE/HUD ▸" : "Page 3: PE/HUD ▸",
+                UiTheme.Tone.ACCENT, true, b -> { settingsPage = 2; init(); }));
+        addDrawableChild(new ModernButton(x + (tw + gap) * 2, r4, tw, bh,
+                vi ? "↻ Restart Bot" : "↻ Restart Bot",
                 UiTheme.Tone.WARN, false, b -> BotApiClient.sendRestart(client, cfg.getActiveProfile().name)));
     }
 
-    private void buildTeleportTab(int x, int y, int w, int h, boolean vi) {
+    private void buildServerTab(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
         int gap = 3;
-        String[][] top = {
-            {"★ /spawn", "spawn"}, {"★ /home", "home"}, {"★ /back", "back"}, {"★ /tpaccept", "tpaccept"},
-            {"/rtp", "rtp"}, {"/warp shop", "warp shop"}, {"/warp pvp", "warp pvp"}, {"/sethome", "sethome"}
-        };
-        int bw = (w - gap * 3) / 4;
-        for (int i = 0; i < top.length; i++) {
-            String c = top[i][1];
-            addDrawableChild(new ModernButton(x + (i % 4) * (bw + gap), y + (i / 4) * 22, bw, 19, top[i][0],
-                    i < 4 ? UiTheme.Tone.PRIMARY : UiTheme.Tone.INFO, false, b -> {
-                TouchSmpClientMod.runServerCommand(client, c);
-                if (client != null) client.setScreen(null);
-            }));
+        boolean large = cfg.touchLargeMode;
+        int topH = large ? 20 : 17;
+        int tw = (w - gap * 2) / 3;
+        addDrawableChild(new ModernButton(x, y, tw, topH,
+                vi ? "★ Lệnh của tôi" : "★ My Shortcuts",
+                UiTheme.Tone.PRIMARY, !serverShowTemplates, b -> { serverShowTemplates = false; gridPage = 0; init(); }));
+        addDrawableChild(new ModernButton(x + tw + gap, y, tw, topH,
+                vi ? "+ Mẫu thêm" : "+ Templates",
+                UiTheme.Tone.INFO, serverShowTemplates, b -> { serverShowTemplates = true; gridPage = 0; init(); }));
+        addDrawableChild(new ModernButton(x + (tw + gap) * 2, y, tw, topH,
+                vi ? "+ Tạo Lệnh/Macro" : "+ Add Macro",
+                UiTheme.Tone.SUCCESS, false, b -> {
+            if (client != null) {
+                client.setScreen(new TouchKeyboardScreen(this, vi ? "LỆNH HOẶC MACRO (;)" : "CMD OR MACRO (;)",
+                        "", "vd: feed; heal  hoặc  homes", 120, v -> {},
+                        v -> {
+                            String raw = v.trim();
+                            if (raw.isEmpty()) return;
+                            String label = raw.length() > 14 ? raw.substring(0, 13) + "…" : raw;
+                            cfg.addOrUpdateShortcut(label.startsWith("/") ? label : ("/" + label), raw);
+                            TouchSmpClientMod.runServerCommand(client, raw);
+                        }, vi ? "Lưu & Chạy" : "Save & Run"));
+            }
+        }).setTooltipText("Nhấn ';' để nối nhiều lệnh (macro), vd: feed; heal"));
+
+        int gy = y + topH + 4;
+        boolean hasRecent = !serverShowTemplates && cfg.recentServerCmds != null && !cfg.recentServerCmds.isEmpty();
+        int recentH = hasRecent ? 18 : 0;
+        int gridAvailH = h - (topH + 4) - recentH - 22;
+
+        int cols = (large || w < 330) ? 2 : 3;
+        int rows = large ? 4 : 4;
+        int perPage = cols * rows;
+        int bw = (w - gap * (cols - 1)) / cols;
+        int bh = fitRowH(gridAvailH, rows, 3, large ? 25 : 22);
+        int step = bh + 3;
+
+        int totalItems = serverShowTemplates ? ServerShortcuts.OPTIONAL_TEMPLATES.length : cfg.customShortcuts.size();
+        int totalPages = Math.max(1, (totalItems + perPage - 1) / perPage);
+        if (gridPage >= totalPages) gridPage = totalPages - 1;
+        int start = gridPage * perPage;
+        int end = Math.min(totalItems, start + perPage);
+
+        for (int i = start; i < end; i++) {
+            int idx = i - start;
+            int bx = x + (idx % cols) * (bw + gap);
+            int by = gy + (idx / cols) * step;
+            if (serverShowTemplates) {
+                String[] tpl = ServerShortcuts.OPTIONAL_TEMPLATES[i];
+                String lbl = tpl[0];
+                String cmd = tpl[1];
+                addDrawableChild(new ModernButton(bx, by, bw, bh, "+ " + lbl, UiTheme.Tone.INFO, false, b -> {
+                    cfg.addOrUpdateShortcut(lbl, cmd);
+                    if (client != null && client.player != null) {
+                        client.player.sendMessage(Text.literal("§a[Server] Đã ghim §f" + lbl + " §avào Lệnh của tôi!"), false);
+                    }
+                    serverShowTemplates = false;
+                    gridPage = 0;
+                    init();
+                }).setTooltipText("Bấm để ghim /" + cmd + " vào Lệnh của tôi"));
+            } else {
+                ClientConfig.CustomShortcut sc = cfg.customShortcuts.get(i);
+                int delW = 16;
+                UiTheme.Tone tone = sc.isMacro() ? UiTheme.Tone.ACCENT
+                        : (sc.command.startsWith("tsui") ? UiTheme.Tone.INFO
+                        : (sc.command.equals("bot") ? UiTheme.Tone.WARN : UiTheme.Tone.PRIMARY));
+                addDrawableChild(new ModernButton(bx, by, bw - delW - 2, bh, sc.label, tone, false, b -> {
+                    TouchSmpClientMod.runServerCommand(client, sc.command);
+                    if (client != null) client.setScreen(null);
+                }).setTooltipText((sc.isMacro() ? "Macro: " : "/") + sc.command));
+                addDrawableChild(new ModernButton(bx + bw - delW, by, delW, bh, "×", UiTheme.Tone.DANGER, false, b -> {
+                    cfg.removeShortcut(sc.label);
+                    init();
+                }).setTooltipText("Xoá nút " + sc.label));
+            }
         }
 
-        int sy = y + 47;
-        searchBox = addStyledInput(x, sy, w - 69, 18, 48, searchDraft, vi ? "Tìm người chơi..." : "Search players...");
+        if (hasRecent) {
+            int ry = y + h - 41;
+            int maxRec = Math.min(cfg.recentServerCmds.size(), w < 340 ? 3 : 4);
+            int rw = (w - gap * (maxRec - 1)) / maxRec;
+            for (int i = 0; i < maxRec; i++) {
+                String rc = cfg.recentServerCmds.get(i);
+                addDrawableChild(new ModernButton(x + i * (rw + gap), ry, rw, 16, "↺ /" + rc,
+                        UiTheme.Tone.NEUTRAL, false, b -> {
+                    TouchSmpClientMod.runServerCommand(client, rc);
+                    if (client != null) client.setScreen(null);
+                }).setTooltipText("Chạy lại lệnh gần đây: /" + rc));
+            }
+        }
+
+        int fy = y + h - 20;
+        addDrawableChild(new ModernButton(x, fy, 24, 18, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (gridPage > 0) { gridPage--; init(); }
+        }));
+        pageBadgeText = (gridPage + 1) + "/" + totalPages;
+        pageBadgeX = x + 38;
+        pageBadgeY = fy + 5;
+        addDrawableChild(new ModernButton(x + 52, fy, 24, 18, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (gridPage + 1 < totalPages) { gridPage++; init(); }
+        }));
+        int inpX = x + 80;
+        int inpW = Math.max(60, w - 80 - 70);
+        customServerCmdBox = addStyledInput(inpX, fy, inpW, 18, 160, customServerDraft,
+                vi ? "Lệnh / macro (a; b)..." : "Cmd / macro...");
+        customServerCmdBox.setChangedListener(s -> customServerDraft = s);
+        addDrawableChild(new ModernButton(x + w - 67, fy, 19, 18, "⌨", UiTheme.Tone.WARN, false, b -> {
+            if (client != null) {
+                client.setScreen(new TouchKeyboardScreen(this, vi ? "LỆNH SERVER" : "SERVER COMMAND",
+                        customServerDraft, "homes, spawn, rtp...", 160,
+                        v -> customServerDraft = v,
+                        v -> TouchSmpClientMod.runServerCommand(client, v.trim()), vi ? "▶ Chạy" : "▶ Run"));
+            }
+        }));
+        addDrawableChild(new ModernButton(x + w - 45, fy, 45, 18, vi ? "Chạy" : "Run", UiTheme.Tone.SUCCESS, true, b -> {
+            String t = customServerDraft.trim();
+            if (!t.isEmpty()) {
+                TouchSmpClientMod.runServerCommand(client, t);
+                if (client != null) client.setScreen(null);
+            }
+        }));
+    }
+
+    private void buildTpAndWaypointsTab(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int gap = 3;
+        boolean large = cfg.touchLargeMode;
+        int subH = large ? 20 : 17;
+        int hw = (w - gap) / 2;
+        addDrawableChild(new ModernButton(x, y, hw, subH,
+                vi ? "Online & Bạn bè" : "Online & Friends",
+                UiTheme.Tone.INFO, tpSubTab == 0, b -> { tpSubTab = 0; playerPage = 0; init(); })
+                .setIcon(new ItemStack(Items.ENDER_PEARL)));
+        addDrawableChild(new ModernButton(x + hw + gap, y, hw, subH,
+                vi ? "Mốc & Điểm chết" : "Waypoints & Death",
+                UiTheme.Tone.WARN, tpSubTab == 1, b -> { tpSubTab = 1; waypointPage = 0; init(); })
+                .setIcon(new ItemStack(Items.COMPASS)));
+
+        int cy = y + subH + 4;
+        int ch = h - subH - 4;
+        if (tpSubTab == 1) {
+            buildWaypointsView(x, cy, w, ch, cfg, vi);
+        } else {
+            buildTpOnlineView(x, cy, w, ch, cfg, vi);
+        }
+    }
+
+    private void buildTpOnlineView(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int gap = 3;
+        int rowGap = h < 130 ? 2 : 3;
+        int bh = fitRowH(h, 6, rowGap, cfg.touchLargeMode ? 22 : 19);
+        int step = bh + rowGap;
+
+        int sy = y;
+        searchBox = addStyledInput(x, sy, w - 69, bh, 48, searchDraft, vi ? "Tìm người chơi..." : "Search players...");
         searchBox.setChangedListener(s -> { searchDraft = s; playerPage = 0; });
-        addKbBtn(x + w - 66, sy, 20, 18, vi ? "TÌM NGƯỜI CHƠI" : "SEARCH PLAYER", searchBox, "Muitenvn...", 48,
+        addKbBtn(x + w - 66, sy, 20, bh, vi ? "TÌM NGƯỜI CHƠI" : "SEARCH PLAYER", searchBox, "Muitenvn...", 48,
                 v -> { searchDraft = v; playerPage = 0; });
-        addDrawableChild(new ModernButton(x + w - 43, sy, 43, 18, vi ? "Lọc" : "Find", UiTheme.Tone.INFO, false, b -> init()));
+        addDrawableChild(new ModernButton(x + w - 43, sy, 43, bh, vi ? "Lọc" : "Find", UiTheme.Tone.INFO, false, b -> init()));
 
         List<String> players = new ArrayList<>();
         String q = searchDraft.trim().toLowerCase(Locale.ROOT);
         for (String p : TouchSmpClientMod.getOnlinePlayerNames(client)) {
             if (q.isEmpty() || p.toLowerCase(Locale.ROOT).contains(q)) players.add(p);
         }
+        // Sort pinned friends to the very top
+        players.sort((a, b) -> {
+            boolean pa = cfg.isPinnedFriend(a);
+            boolean pb = cfg.isPinnedFriend(b);
+            if (pa != pb) return pa ? -1 : 1;
+            return a.compareToIgnoreCase(b);
+        });
+
         int perPage = 4;
         int totalPages = Math.max(1, (players.size() + perPage - 1) / perPage);
         if (playerPage >= totalPages) playerPage = totalPages - 1;
         int start = playerPage * perPage;
         int end = Math.min(players.size(), start + perPage);
 
-        int ry = sy + 22;
+        int ry = sy + step;
         for (int i = start; i < end; i++) {
             String pName = players.get(i);
-            int rowY = ry + (i - start) * 20;
-            addDrawableChild(new ModernButton(x, rowY, w - 132, 17, pName + " [TPA]", UiTheme.Tone.SUCCESS, false, b -> {
+            boolean pinned = cfg.isPinnedFriend(pName);
+            int rowY = ry + (i - start) * step;
+            int pinW = 18;
+            int tpaW = w < 330 ? 34 : 42;
+            int msgW = w < 330 ? 32 : 38;
+            int payW = w < 330 ? 30 : 34;
+            int tpW = w < 330 ? 28 : 34;
+            int mainW = Math.max(60, w - (pinW + tpaW + msgW + payW + tpW + gap * 5));
+            int rx = x;
+            addDrawableChild(new ModernButton(rx, rowY, pinW, bh, pinned ? "★" : "☆",
+                    pinned ? UiTheme.Tone.WARN : UiTheme.Tone.NEUTRAL, pinned, b -> {
+                cfg.togglePinnedFriend(pName);
+                init();
+            }).setTooltipText(pinned ? "Bỏ ghim bạn bè" : "Ghim lên đầu danh sách"));
+            rx += pinW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, mainW, bh, pName,
+                    pinned ? UiTheme.Tone.SUCCESS : UiTheme.Tone.NEUTRAL, pinned, b -> {
+                TouchSmpClientMod.runServerCommand(client, "tpa " + pName);
+                if (client != null) client.setScreen(null);
+            }).setTooltipText("Bấm gửi /tpa " + pName));
+            rx += mainW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, tpaW, bh, "TPA", UiTheme.Tone.PRIMARY, false, b -> {
                 TouchSmpClientMod.runServerCommand(client, "tpa " + pName);
                 if (client != null) client.setScreen(null);
             }));
-            addDrawableChild(new ModernButton(x + w - 129, rowY, 52, 17, "TPAHere", UiTheme.Tone.WARN, false, b -> {
-                TouchSmpClientMod.runServerCommand(client, "tpahere " + pName);
-                if (client != null) client.setScreen(null);
-            }));
-            addDrawableChild(new ModernButton(x + w - 74, rowY, 36, 17, "Pay", UiTheme.Tone.ACCENT, false, b -> {
+            rx += tpaW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, msgW, bh, "/msg", UiTheme.Tone.INFO, false, b -> {
                 if (client != null) {
-                    client.setScreen(new TouchKeyboardScreen(this, "PAY " + pName, "", "1000", 24,
-                            v -> {}, v -> TouchSmpClientMod.runServerCommand(client, "pay " + pName + " " + v.trim()), "Chuyển"));
+                    client.setScreen(new TouchKeyboardScreen(this, "NHẮN " + pName, "", "Nội dung...", 120,
+                            v -> {}, v -> TouchSmpClientMod.runServerCommand(client, "msg " + pName + " " + v.trim()), "Gửi"));
                 }
             }));
-            addDrawableChild(new ModernButton(x + w - 35, rowY, 35, 17, "/tp", UiTheme.Tone.INFO, false, b -> {
+            rx += msgW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, payW, bh, "Pay", UiTheme.Tone.ACCENT, false, b -> {
+                if (client != null) {
+                    client.setScreen(new TouchKeyboardScreen(this, "PAY " + pName, "", "1000", 24,
+                            v -> {}, v -> TouchSmpClientMod.runServerCommand(client, "pay " + pName + " " + v.trim()), "Gửi"));
+                }
+            }));
+            rx += payW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, tpW, bh, "/tp", UiTheme.Tone.SUCCESS, false, b -> {
                 TouchSmpClientMod.runServerCommand(client, "tp " + pName);
                 if (client != null) client.setScreen(null);
             }));
         }
 
-        int py = y + h - 18;
-        addDrawableChild(new ModernButton(x, py, 30, 17, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+        // Responsive bottom row (fits cleanly at sw=320 / w=290!)
+        int py = y + h - bh;
+        addDrawableChild(new ModernButton(x, py, 24, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage > 0) { playerPage--; init(); }
         }));
         pageBadgeText = (playerPage + 1) + "/" + totalPages;
-        pageBadgeX = x + 46;
-        pageBadgeY = py + 4;
-        addDrawableChild(new ModernButton(x + 62, py, 30, 17, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+        pageBadgeX = x + 38;
+        pageBadgeY = py + (bh - 8) / 2;
+        addDrawableChild(new ModernButton(x + 52, py, 24, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
             if (playerPage + 1 < totalPages) { playerPage++; init(); }
         }));
-        addDrawableChild(new ModernButton(x + 97, py, 64, 17, "/homes", UiTheme.Tone.PRIMARY, false, b -> {
+        int bx = x + 80;
+        int rem = w - 80 - gap * 2;
+        int qW = rem / 3;
+        addDrawableChild(new ModernButton(bx, py, qW, bh, "/homes", UiTheme.Tone.PRIMARY, false, b -> {
             TouchSmpClientMod.runServerCommand(client, "homes");
             if (client != null) client.setScreen(null);
         }));
-        addDrawableChild(new ModernButton(x + 164, py, 64, 17, "/warp", UiTheme.Tone.INFO, false, b -> {
-            TouchSmpClientMod.runServerCommand(client, "warp");
+        addDrawableChild(new ModernButton(bx + qW + gap, py, qW, bh, "/spawn", UiTheme.Tone.INFO, false, b -> {
+            TouchSmpClientMod.runServerCommand(client, "spawn");
             if (client != null) client.setScreen(null);
         }));
-        addDrawableChild(new ModernButton(x + 231, py, 64, 17, "/wild", UiTheme.Tone.SUCCESS, false, b -> {
-            TouchSmpClientMod.runServerCommand(client, "wild");
+        addDrawableChild(new ModernButton(bx + (qW + gap) * 2, py, w - 80 - (qW + gap) * 2, bh, "/rtp", UiTheme.Tone.SUCCESS, false, b -> {
+            TouchSmpClientMod.runServerCommand(client, "rtp");
             if (client != null) client.setScreen(null);
         }));
     }
 
-    private void buildGridTab(String[][] items, int x, int y, int w, int h, int cols, UiTheme.Tone groupTone, boolean vi) {
-        int gap = 4;
-        int rowGap = h < 150 ? 2 : 4;
-        int rows = 5;
-        int perPage = cols * rows;
-        int totalPages = Math.max(1, (items.length + perPage - 1) / perPage);
-        if (gridPage >= totalPages) gridPage = totalPages - 1;
-        int start = gridPage * perPage;
-        int end = Math.min(items.length, start + perPage);
-
-        int bw = (w - gap * (cols - 1)) / cols;
-        int bh = fitRowH(h - 22, rows, rowGap, 23);
+    private void buildWaypointsView(int x, int y, int w, int h, ClientConfig cfg, boolean vi) {
+        int gap = 3;
+        int rowGap = h < 130 ? 2 : 3;
+        int bh = fitRowH(h, 6, rowGap, cfg.touchLargeMode ? 22 : 19);
         int step = bh + rowGap;
+
+        int hw = (w - gap) / 2;
+        addDrawableChild(new ModernButton(x, y, hw, bh, vi ? "+ Lưu chỗ đang đứng" : "+ Save Here",
+                UiTheme.Tone.SUCCESS, true, b -> {
+            if (client == null || client.player == null || client.world == null) return;
+            String dim = client.world.getRegistryKey().getValue().getPath().toLowerCase(Locale.ROOT);
+            double px = Math.floor(client.player.getX());
+            double py = Math.floor(client.player.getY());
+            double pz = Math.floor(client.player.getZ());
+            client.setScreen(new TouchKeyboardScreen(this, vi ? "TÊN MỐC TỌA ĐỘ" : "WAYPOINT NAME",
+                    "", "Nhà, Farm, Portal...", 28, v -> {},
+                    v -> cfg.addOrUpdateWaypoint(v.trim(), dim, px, py, pz), vi ? "✔ Lưu" : "✔ Save"));
+        }));
+        addDrawableChild(new ModernButton(x + hw + gap, y, hw, bh, vi ? "↺ Quay lại chỗ chết (/back)" : "↺ /back",
+                UiTheme.Tone.WARN, cfg.hasRecentDeathPoint(), b -> {
+            TouchSmpClientMod.runServerCommand(client, "back");
+            if (client != null) client.setScreen(null);
+        }));
+
+        List<ClientConfig.Waypoint> list = new ArrayList<>();
+        if (cfg.lastDeathPoint != null) list.add(cfg.lastDeathPoint);
+        if (cfg.waypoints != null) list.addAll(cfg.waypoints);
+
+        int perPage = 4;
+        int totalPages = Math.max(1, (list.size() + perPage - 1) / perPage);
+        if (waypointPage >= totalPages) waypointPage = totalPages - 1;
+        int start = waypointPage * perPage;
+        int end = Math.min(list.size(), start + perPage);
+
+        int ry = y + step;
         for (int i = start; i < end; i++) {
-            int idx = i - start;
-            String label = items[i][0];
-            String cmd = items[i][1];
-            UiTheme.Tone tone = cmd.startsWith("tsui") ? UiTheme.Tone.ACCENT
-                    : (idx < 4 ? groupTone : UiTheme.Tone.NEUTRAL);
-            addDrawableChild(new ModernButton(x + (idx % cols) * (bw + gap), y + (idx / cols) * step, bw, bh,
-                    label, tone, false, b -> {
-                TouchSmpClientMod.runServerCommand(client, cmd);
-                if (client != null) client.setScreen(null);
+            ClientConfig.Waypoint wp = list.get(i);
+            boolean isDeath = (wp == cfg.lastDeathPoint);
+            int rowY = ry + (i - start) * step;
+            String distInfo = formatWaypointDistance(wp);
+            String label = (isDeath ? "☠ " : "◆ ") + wp.name + " (" + wp.shortDim()
+                    + (distInfo.isEmpty() ? "" : (" " + distInfo)) + ")";
+
+            int gotoW = w < 330 ? 38 : 46;
+            int shareW = w < 330 ? 34 : 38;
+            int delW = 18;
+            int mainW = Math.max(70, w - (gotoW + shareW + delW + gap * 3));
+
+            int rx = x;
+            addDrawableChild(new ModernButton(rx, rowY, mainW, bh, label,
+                    isDeath ? UiTheme.Tone.DANGER : UiTheme.Tone.INFO, isDeath, b -> {
+                if (client != null && client.player != null) {
+                    client.player.sendMessage(Text.literal(String.format(Locale.ROOT,
+                            "§b[Mốc] §f%s: §e%.0f %.0f %.0f §7(%s %s)",
+                            wp.name, wp.x, wp.y, wp.z, wp.shortDim(), distInfo)), false);
+                }
+            }).setTooltipText(String.format(Locale.ROOT, "%s • %.0f %.0f %.0f (%s)", wp.name, wp.x, wp.y, wp.z, wp.shortDim())));
+            rx += mainW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, gotoW, bh, "Bot Đi", UiTheme.Tone.PRIMARY, false, b ->
+                    sendBot(String.format(Locale.ROOT, "%s %.0f %.0f %.0f", cfg.cmd("goto"), wp.x, wp.y, wp.z)))
+                    .setTooltipText("Gửi lệnh !goto cho Bot đi tới mốc này"));
+            rx += gotoW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, shareW, bh, "Chat", UiTheme.Tone.SUCCESS, false, b -> {
+                if (client != null && client.player != null) {
+                    client.player.networkHandler.sendChatMessage(String.format(Locale.ROOT,
+                            "[Mốc %s] %.0f %.0f %.0f (%s)", wp.name, wp.x, wp.y, wp.z, wp.shortDim()));
+                    client.setScreen(null);
+                }
+            }).setTooltipText("Chia sẻ tọa độ mốc ra chat"));
+            rx += shareW + gap;
+            addDrawableChild(new ModernButton(rx, rowY, delW, bh, "×", UiTheme.Tone.DANGER, false, b -> {
+                if (isDeath) {
+                    cfg.lastDeathPoint = null;
+                    ClientConfig.save();
+                } else {
+                    cfg.removeWaypoint(wp.name);
+                }
+                init();
             }));
         }
 
-        int fy = y + h - 20;
-        addDrawableChild(new ModernButton(x, fy, 30, 18, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
-            if (gridPage > 0) { gridPage--; init(); }
+        int py = y + h - bh;
+        addDrawableChild(new ModernButton(x, py, 24, bh, "◀", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (waypointPage > 0) { waypointPage--; init(); }
         }));
-        pageBadgeText = (gridPage + 1) + "/" + totalPages;
-        pageBadgeX = x + 46;
-        pageBadgeY = fy + 5;
-        addDrawableChild(new ModernButton(x + 62, fy, 30, 18, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
-            if (gridPage + 1 < totalPages) { gridPage++; init(); }
+        pageBadgeText = (waypointPage + 1) + "/" + totalPages;
+        pageBadgeX = x + 38;
+        pageBadgeY = py + (bh - 8) / 2;
+        addDrawableChild(new ModernButton(x + 52, py, 24, bh, "▶", UiTheme.Tone.NEUTRAL, false, b -> {
+            if (waypointPage + 1 < totalPages) { waypointPage++; init(); }
         }));
+        if (client != null && client.player != null) {
+            String cur = String.format(Locale.ROOT, "%.0f %.0f %.0f [%s]",
+                    client.player.getX(), client.player.getY(), client.player.getZ(),
+                    PlayerMiniHudRenderer.compassShort(client.player.getYaw()));
+            addDrawableChild(new ModernButton(x + 82, py, w - 82, bh, "📍 " + cur, UiTheme.Tone.NEUTRAL, false, b -> {
+                client.keyboard.setClipboard(String.format(Locale.ROOT, "%.0f %.0f %.0f",
+                        client.player.getX(), client.player.getY(), client.player.getZ()));
+                client.player.sendMessage(Text.literal("§a[Tọa độ] Đã chép vào clipboard: §f" + cur), false);
+            }).setTooltipText("Bấm để copy tọa độ đang đứng"));
+        }
+    }
 
-        customServerCmdBox = addStyledInput(x + 98, fy, w - 174, 18, 160, customServerDraft,
-                vi ? "Lệnh server bất kỳ..." : "Any server command...");
-        customServerCmdBox.setChangedListener(s -> customServerDraft = s);
-        addDrawableChild(new ModernButton(x + w - 73, fy, 20, 18, "⌨", UiTheme.Tone.WARN, false, b -> {
-            if (client != null) {
-                client.setScreen(new TouchKeyboardScreen(this, vi ? "LỆNH SERVER" : "SERVER COMMAND",
-                        customServerCmdBox.getText(), "spawn, home, tsui mode grid...", 160,
-                        v -> { customServerDraft = v; customServerCmdBox.setText(v); },
-                        v -> TouchSmpClientMod.runServerCommand(client, v.trim()), vi ? "▶ Chạy" : "▶ Run"));
-            }
-        }));
-        addDrawableChild(new ModernButton(x + w - 50, fy, 50, 18, vi ? "Chạy" : "Run", UiTheme.Tone.SUCCESS, true, b -> {
-            String t = customServerCmdBox.getText().trim();
-            if (!t.isEmpty()) {
-                TouchSmpClientMod.runServerCommand(client, t);
-                if (client != null) client.setScreen(null);
-            }
-        }));
+    private String formatWaypointDistance(ClientConfig.Waypoint wp) {
+        if (client == null || client.player == null || client.world == null || wp == null) return "";
+        String pDim = client.world.getRegistryKey().getValue().getPath().toLowerCase(Locale.ROOT);
+        boolean sameDim = (pDim.contains("nether") && wp.dimension.contains("nether"))
+                || (pDim.contains("end") && wp.dimension.contains("end"))
+                || (pDim.contains("overworld") && wp.dimension.contains("overworld"));
+        if (!sameDim) return "";
+        double dx = wp.x - client.player.getX();
+        double dz = wp.z - client.player.getZ();
+        int dist = (int) Math.round(Math.sqrt(dx * dx + dz * dz));
+        return dist + "m " + PlayerMiniHudRenderer.compassVi(dx, dz);
     }
 
     private void sendBot(String cmd) {
@@ -1527,6 +1877,7 @@ public class TouchSmpScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        ModernButton.renderHoveredTooltip(ctx, textRenderer, this.width, this.height, mouseX, mouseY, this.children());
     }
 
     @Override

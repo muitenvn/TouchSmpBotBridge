@@ -51,6 +51,8 @@ pack:
 defaults:
   panel-width: 268
   panel-height: 206
+  # Preset mau sac dong bo voi Java Client: obsidian | cyber | stone | oak (custom = dung cac ma hex ben duoi)
+  theme: "obsidian"
   panel-bg-color: "#1B1E26"
   panel-border-color: "#3A4256"
   panel-opacity: 0.94
@@ -66,6 +68,7 @@ defaults:
   font-scale-label: 0.94
   font-scale-subtext: 0.80
   vanilla-font-scale: 0.90
+  mode-footer-scale: 0.78
   # Hien nut nho doi kieu giao dien (grid / chest / classic) o goc duoi menu
   show-mode-button: true
   # Mau mac dinh khi mo Chest GUI ben Java (hoac Bedrock chon che do chest)

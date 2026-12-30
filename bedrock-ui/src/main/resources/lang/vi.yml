@@ -37,3 +37,6 @@ messages:
   mode-active-tag: " &a(Đang dùng)"
   mode-footer-button: "&7Đổi kiểu UI: &b{mode}"
   mode-java-hint: "&7Lưu ý: Trên Java, chế độ grid/classic hiển thị bằng Chest GUI."
+
+pack:
+  mode-footer-label: "&fĐổi kiểu UI &7(lưới/rương/dọc)"

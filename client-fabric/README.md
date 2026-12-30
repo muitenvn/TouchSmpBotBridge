@@ -1,12 +1,18 @@
 # TouchSmpBotBridge — Java Client Mod (Fabric `1.20.4` + `1.21.4`)
 
 Bản **thứ 4** trong hệ sinh thái `TouchSmpBotBridge` (nâng cấp toàn diện từ `touch-smp-helper-1.20.4-2.7.3`):
-- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.8`)*
+- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.9`)*
 - **Workflow CI:** [build-client.yml](../.github/workflows/build-client.yml) — tự build song song cả **2 phiên bản**:
-  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.8.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
-  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.8.jar` *(Java 21 — khớp server Paper 1.21.4)*
+  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.9.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
+  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.9.jar` *(Java 21 — khớp server Paper 1.21.4)*
 
 ## Tính năng mới & nâng cấp
+- **Nâng cấp UI PC & PojavLauncher + Tính năng ngoài Bot (`v1.0.9`):**
+  - **Giao diện 4 tab gọn:** `Bot` · `Server` · `TP & Mốc` · `Cài đặt` có **icon vật phẩm thật (`ItemStack`)**, **tooltip rê chuột**, **nhấn lún `+1px`**, công tắc **`Gọn PC` / `Chạm lớn (PE)`** (Cài đặt → Trang 3), và **đồng bộ 5 theme** + chỉnh độ mờ nền (`60/80/95%`) xuống cả Bot HUD lẫn Mini-HUD.
+  - **Mini-HUD người chơi (`PlayerMiniHudRenderer`):** hiển thị gọn `XYZ + Hướng`, `FPS | Ping`, `Totem/Gapple/Pearl/Firework` trên người mình, và cảnh báo đỏ độ bền giáp/tay chính `≤22%`.
+  - **Tab `Server` (không còn lệnh đoán mò):** `Custom Shortcuts` + **Macro `;`** (chạy liên tiếp nhiều lệnh, vd `feed; heal`), mục **`+ Mẫu thêm`** để ghim lệnh tùy chọn, và dải **Lệnh gần đây**.
+  - **Tab `TP & Mốc`:** ghim bạn bè (`★`) lên đầu, thêm nút **`/msg`** mở bàn phím cảm ứng; **Waypoints cá nhân + Tự lưu điểm chết** (`<N>m` + hướng la bàn, `/back`, `Bot !goto`, chia sẻ ra chat, copy tọa độ).
+  - **Tối ưu điện thoại `sw=320` & vá lỗi nhỏ:** sửa sạch tràn ngang Footer, `TouchKeyboardScreen`, `Online`, `TP`, **xếp dọc 2 thẻ HUD**; thêm nút **`/menu`** & **`↺ /back`** trong Túi đồ/Pause; sửa badge Bot 2, SSE disconnect state, `POLL_LOCKS`, `fetchBotsList`, rename sync `botSquad`/`secondaryBot`, reset TPA disconnect, `KIT_MODE_BRIDGE` progress.
 0. **Sửa lỗi tổng thể (`v1.0.8`):**
    - **Draft `TouchKeyboardScreen` cho 8 ô nhập:** lưu tạm dữ liệu nhập ở Bot Editor (`Tên`, `Instance`, `Version`, `URL riêng`, `Key riêng`) và Cài đặt (`API URL`, `MOD_API_KEY`, `Auth Mod Name`) để không bao giờ mất chữ khi đóng bàn phím ảo hoặc đổi công tắc.
    - **Kit Bridge & màn hình hẹp:** bỏ gửi trùng `!macdo` trong `KIT_MODE_BRIDGE`, chặn `quick-wind64` khi `!kitUse121Syntax`, sửa tràn ngang hàng nút Tạo/Dừng Kèo ở `sw=320`, và tôn trọng `serverPluginIntegration` trên cả Kit Bridge lẫn nút `SV`.

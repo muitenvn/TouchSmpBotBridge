@@ -74,9 +74,13 @@ public final class KitDeliveryService {
                     QUEUE.add(new QueuedStep(TYPE_BOT_CMD, bot, cfg.cmd("tiep"), "", 0, 12));
                 }
             }
+            if (!QUEUE.isEmpty()) {
+                totalCount = Math.max(totalCount, doneCount + QUEUE.size());
+                BotState.queueProgressLabel = kit.label(cfg.isVietnamese());
+                updateProgress();
+            }
             mc.player.sendMessage(Text.literal("§a[Kit Bridge] §fĐã yêu cầu server cấp §e" + kit.label(cfg.isVietnamese())
                     + " §fcho §b" + String.join(", ", targets)), false);
-            updateProgress();
             return;
         }
 

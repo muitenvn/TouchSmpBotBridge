@@ -1,23 +1,28 @@
 package com.touchsmp.client.gui;
 
+import com.touchsmp.client.TouchSmpClientMod;
+import com.touchsmp.client.camera.DuelCameraController;
 import com.touchsmp.client.config.ClientConfig;
 import com.touchsmp.client.mixin.HandledScreenAccessor;
+import com.touchsmp.client.state.BotState;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 import java.util.List;
 
 /**
- * Adds unobtrusive quick-open Bot Menu + Radial Wheel buttons inside:
- *   - InventoryScreen (tracks panel x/y even when Recipe Book opens/closes)
- *   - CreativeInventoryScreen (side-mounted clear of tabs & slots)
- *   - GameMenuScreen (top-right corner clear of pause stack)
- * Controlled by ClientConfig.showQuickOpenButtons (default: true).
+ * Adds quick-open buttons inside InventoryScreen, CreativeInventoryScreen & GameMenuScreen:
+ *   - Bot, ◎ (Radial), /menu (Server UI), ★ Chỉ số
+ *   - Contextual: Tắt Cam (duel cam active), ✔ Nhận TPA (pending TPA), ↺ /back (within 5m of death)
+ * Safely clamped inside viewport bounds even on narrow PojavLauncher phone screens (sw=320).
  */
 public final class ScreenButtonInjector {
     private static final int SURVIVAL_INV_W = 176;
@@ -28,9 +33,7 @@ public final class ScreenButtonInjector {
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (!ClientConfig.get().showQuickOpenButtons) {
-                return;
-            }
+            if (!ClientConfig.get().showQuickOpenButtons) return;
             if (screen instanceof InventoryScreen) {
                 injectInventoryButtons(screen, false, scaledWidth);
             } else if (screen instanceof CreativeInventoryScreen) {
@@ -42,237 +45,201 @@ public final class ScreenButtonInjector {
     }
 
     private static void injectInventoryButtons(Screen screen, boolean creative, int scaledWidth) {
-        if (!(screen instanceof HandledScreenAccessor)) {
-            return;
-        }
+        if (!(screen instanceof HandledScreenAccessor)) return;
         List<ClickableWidget> buttons = Screens.getButtons(screen);
-        ModernButton botBtn = new ModernButton(0, 0, creative ? 40 : 42, 18,
-                "Bot", UiTheme.Tone.PRIMARY, false, b -> {
-            if (b != null) {
-                net.minecraft.client.MinecraftClient.getInstance().setScreen(new TouchSmpScreen(screen));
-            }
-        });
-        ModernButton radialBtn = new ModernButton(0, 0, 20, 18,
-                "◎", UiTheme.Tone.WARN, false, b -> {
-            if (b != null) {
-                net.minecraft.client.MinecraftClient.getInstance().setScreen(new BotRadialScreen());
-            }
-        });
-        ModernButton statusBtn = new ModernButton(0, 0, 48, 18,
-                "★ Chỉ số", UiTheme.Tone.INFO, false, b -> {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            com.touchsmp.client.TouchSmpClientMod.sendBotCommand(mc, ClientConfig.get().cmd("trangthai"), true);
-            mc.setScreen(null);
-        });
-        ModernButton camOffBtn = new ModernButton(0, 0, 50, 18,
-                "Tắt Cam", UiTheme.Tone.DANGER, false, b -> {
-            com.touchsmp.client.camera.DuelCameraController.setActive(false, net.minecraft.client.MinecraftClient.getInstance());
-        });
-        ModernButton tpaBtn = new ModernButton(0, 0, 62, 18,
-                "✔ Nhận TPA", UiTheme.Tone.SUCCESS, true, b -> {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            com.touchsmp.client.TouchSmpClientMod.runServerCommand(mc, "tpaccept");
-            com.touchsmp.client.state.BotState.pendingTpaExpireMs = 0L;
-            mc.setScreen(null);
-        });
+        boolean large = ClientConfig.get().touchLargeMode;
+        int bh = large ? 20 : 18;
 
-        positionInventoryButtons(screen, creative, scaledWidth, botBtn, radialBtn, statusBtn, camOffBtn, tpaBtn);
+        ModernButton botBtn = new ModernButton(0, 0, creative ? 42 : 44, bh, "Bot",
+                UiTheme.Tone.PRIMARY, false, b -> MinecraftClient.getInstance().setScreen(new TouchSmpScreen(screen)))
+                .setIcon(new ItemStack(Items.COMMAND_BLOCK))
+                .setTooltipText("Mở menu TouchSmpBotBridge");
+        ModernButton radialBtn = new ModernButton(0, 0, 20, bh, "◎",
+                UiTheme.Tone.WARN, false, b -> MinecraftClient.getInstance().setScreen(new BotRadialScreen()))
+                .setTooltipText("Vòng tròn Bot nhanh");
+        ModernButton menuBtn = new ModernButton(0, 0, 42, bh, "/menu",
+                UiTheme.Tone.ACCENT, false, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "menu");
+            mc.setScreen(null);
+        }).setTooltipText("Mở Menu Nhanh của Server");
+        ModernButton statusBtn = new ModernButton(0, 0, 48, bh, "★ Chỉ số",
+                UiTheme.Tone.INFO, false, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.sendBotCommand(mc, ClientConfig.get().cmd("trangthai"), true);
+            mc.setScreen(null);
+        });
+        ModernButton camOffBtn = new ModernButton(0, 0, 50, bh, "Tắt Cam",
+                UiTheme.Tone.DANGER, false, b -> DuelCameraController.setActive(false, MinecraftClient.getInstance()));
+        ModernButton tpaBtn = new ModernButton(0, 0, 62, bh, "✔ Nhận TPA",
+                UiTheme.Tone.SUCCESS, true, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "tpaccept");
+            BotState.pendingTpaExpireMs = 0L;
+            mc.setScreen(null);
+        });
+        ModernButton backBtn = new ModernButton(0, 0, 50, bh, "↺ /back",
+                UiTheme.Tone.WARN, true, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "back");
+            mc.setScreen(null);
+        }).setTooltipText("Quay lại điểm chết gần nhất");
+
+        positionInventoryButtons(screen, creative, scaledWidth, botBtn, radialBtn, menuBtn, statusBtn, camOffBtn, tpaBtn, backBtn);
         buttons.add(botBtn);
         buttons.add(radialBtn);
+        buttons.add(menuBtn);
         buttons.add(statusBtn);
         buttons.add(camOffBtn);
         buttons.add(tpaBtn);
+        buttons.add(backBtn);
 
-        // Keep buttons aligned if player toggles the recipe book or resizes window
         ScreenEvents.beforeRender(screen).register((scr, ctx, mouseX, mouseY, delta) -> {
-            boolean show = ClientConfig.get().showQuickOpenButtons;
+            ClientConfig cfg = ClientConfig.get();
+            boolean show = cfg.showQuickOpenButtons;
             botBtn.visible = show;
             radialBtn.visible = show;
+            menuBtn.visible = show && cfg.serverPluginIntegration;
             statusBtn.visible = show;
-            camOffBtn.visible = show && com.touchsmp.client.camera.DuelCameraController.active;
-            tpaBtn.visible = show && com.touchsmp.client.state.BotState.hasPendingTpa();
+            camOffBtn.visible = show && DuelCameraController.active;
+            tpaBtn.visible = show && BotState.hasPendingTpa();
+            backBtn.visible = show && cfg.hasRecentDeathPoint();
             if (show && scr instanceof HandledScreenAccessor) {
-                positionInventoryButtons(scr, creative, scr.width, botBtn, radialBtn, statusBtn, camOffBtn, tpaBtn);
+                positionInventoryButtons(scr, creative, scr.width, botBtn, radialBtn, menuBtn, statusBtn, camOffBtn, tpaBtn, backBtn);
             }
         });
     }
 
     private static void positionInventoryButtons(Screen screen, boolean creative, int scaledWidth,
-                                                 ModernButton botBtn, ModernButton radialBtn,
-                                                 ModernButton statusBtn, ModernButton camOffBtn, ModernButton tpaBtn) {
+                                                 ModernButton botBtn, ModernButton radialBtn, ModernButton menuBtn,
+                                                 ModernButton statusBtn, ModernButton camOffBtn,
+                                                 ModernButton tpaBtn, ModernButton backBtn) {
         HandledScreenAccessor acc = (HandledScreenAccessor) screen;
         int invX = acc.touchsmp$getX();
         int invY = acc.touchsmp$getY();
         int panelW = creative ? CREATIVE_INV_W : SURVIVAL_INV_W;
         int rightEdge = invX + panelW;
         int rightSpace = scaledWidth - rightEdge;
+        int step = botBtn.getHeight() + 3;
 
-        if (creative) {
-            if (rightSpace >= 54) {
-                int bx = rightEdge + 4;
-                int y = Math.max(4, invY + 4);
-                botBtn.setX(bx);
-                botBtn.setY(y);
-                radialBtn.setX(bx);
-                radialBtn.setY(y + 21);
-                statusBtn.setX(bx);
-                statusBtn.setY(y + 42);
-                int ny = y + 63;
-                if (camOffBtn.visible) { camOffBtn.setX(bx); camOffBtn.setY(ny); ny += 21; }
-                if (tpaBtn.visible) { tpaBtn.setX(bx); tpaBtn.setY(ny); }
-            } else if (invY >= 22) {
-                int y = invY - 21;
-                botBtn.setX(Math.max(4, Math.min(scaledWidth - 44, rightEdge - 40)));
-                botBtn.setY(y);
-                radialBtn.setX(Math.max(4, botBtn.getX() - 23));
-                radialBtn.setY(y);
-                int nx = radialBtn.getX();
-                if (nx >= 55) {
-                    statusBtn.setX(nx - 51);
-                    statusBtn.setY(y);
-                    nx = statusBtn.getX();
-                } else {
-                    statusBtn.setX(Math.max(4, invX));
-                    statusBtn.setY(Math.max(2, y - 21));
-                    nx = statusBtn.getX();
-                }
-                int overflowY = Math.max(4, invY + 4);
-                if (camOffBtn.visible) {
-                    if (nx >= 57) {
-                        camOffBtn.setX(nx - 53);
-                        camOffBtn.setY(y);
-                        nx = camOffBtn.getX();
-                    } else {
-                        camOffBtn.setX(4);
-                        camOffBtn.setY(overflowY);
-                        overflowY += 21;
-                    }
-                }
-                if (tpaBtn.visible) {
-                    if (nx >= 69) {
-                        tpaBtn.setX(nx - 65);
-                        tpaBtn.setY(y);
-                    } else {
-                        tpaBtn.setX(4);
-                        tpaBtn.setY(overflowY);
-                    }
-                }
-            } else {
-                botBtn.setX(Math.max(4, scaledWidth - 44));
-                botBtn.setY(3);
-                radialBtn.setX(Math.max(4, botBtn.getX() - 23));
-                radialBtn.setY(3);
-                statusBtn.setX(Math.max(4, radialBtn.getX() - 51));
-                statusBtn.setY(3);
-                int ny = 24;
-                if (camOffBtn.visible) { camOffBtn.setX(Math.max(4, scaledWidth - 54)); camOffBtn.setY(ny); ny += 21; }
-                if (tpaBtn.visible) { tpaBtn.setX(Math.max(4, scaledWidth - 66)); tpaBtn.setY(ny); }
-            }
-            return;
-        }
-
-        // Survival InventoryScreen: smart 4-way non-overlapping placement for PojavLauncher
-        if (invY >= 23) {
-            int y = invY - 21;
-            int clampedRight = Math.min(scaledWidth - 4, rightEdge);
-            botBtn.setX(Math.max(28, clampedRight - 42));
-            botBtn.setY(y);
-            radialBtn.setX(Math.max(4, botBtn.getX() - 23));
-            radialBtn.setY(y);
-            statusBtn.setX(Math.max(4, radialBtn.getX() - 51));
-            statusBtn.setY(y);
-            int nx = statusBtn.getX();
-            if (camOffBtn.visible && nx >= 54) {
-                camOffBtn.setX(nx - 53);
-                camOffBtn.setY(y);
-                nx = camOffBtn.getX();
-            } else if (camOffBtn.visible) {
-                camOffBtn.setX(Math.max(4, rightEdge + 4));
-                camOffBtn.setY(Math.max(4, invY + 4));
-            }
-            if (tpaBtn.visible && nx >= 66) {
-                tpaBtn.setX(nx - 65);
-                tpaBtn.setY(y);
-            } else if (tpaBtn.visible) {
-                tpaBtn.setX(Math.max(4, rightEdge + 4));
-                tpaBtn.setY(Math.max(25, invY + 25));
-            }
-        } else if (rightSpace >= 54) {
-            int bx = rightEdge + 4;
+        if (rightSpace >= 58) {
+            // Stack cleanly down the right side of the inventory panel
+            int bx = Math.min(scaledWidth - 52, rightEdge + 4);
             int y = Math.max(4, invY + 4);
-            botBtn.setX(bx);
-            botBtn.setY(y);
-            radialBtn.setX(bx);
-            radialBtn.setY(y + 21);
-            statusBtn.setX(bx);
-            statusBtn.setY(y + 42);
-            int ny = y + 63;
-            if (camOffBtn.visible) { camOffBtn.setX(bx); camOffBtn.setY(ny); ny += 21; }
-            if (tpaBtn.visible) { tpaBtn.setX(bx); tpaBtn.setY(ny); }
-        } else if (invX >= 54) {
-            botBtn.setX(4);
-            botBtn.setY(4);
-            radialBtn.setX(4);
-            radialBtn.setY(25);
-            statusBtn.setX(4);
-            statusBtn.setY(46);
-            int ny = 67;
-            if (camOffBtn.visible) { camOffBtn.setX(4); camOffBtn.setY(ny); ny += 21; }
-            if (tpaBtn.visible) { tpaBtn.setX(4); tpaBtn.setY(ny); }
+            botBtn.setX(bx); botBtn.setY(y); y += step;
+            radialBtn.setX(bx); radialBtn.setY(y);
+            if (menuBtn.visible) { menuBtn.setX(Math.min(scaledWidth - menuBtn.getWidth() - 2, bx + 22)); menuBtn.setY(y); }
+            y += step;
+            statusBtn.setX(bx); statusBtn.setY(y); y += step;
+            if (camOffBtn.visible) { camOffBtn.setX(bx); camOffBtn.setY(y); y += step; }
+            if (tpaBtn.visible) { tpaBtn.setX(Math.min(scaledWidth - tpaBtn.getWidth() - 2, bx)); tpaBtn.setY(y); y += step; }
+            if (backBtn.visible) { backBtn.setX(bx); backBtn.setY(y); }
+        } else if (invY >= step + 2) {
+            // Top bar above inventory panel (clamped safely inside viewport)
+            int y = invY - step;
+            int rx = Math.min(scaledWidth - 4, rightEdge);
+            rx -= botBtn.getWidth();
+            botBtn.setX(Math.max(4, rx)); botBtn.setY(y);
+            rx = botBtn.getX() - radialBtn.getWidth() - 3;
+            radialBtn.setX(Math.max(4, rx)); radialBtn.setY(y);
+            rx = radialBtn.getX();
+            if (menuBtn.visible && rx >= menuBtn.getWidth() + 6) {
+                menuBtn.setX(rx - menuBtn.getWidth() - 3); menuBtn.setY(y);
+                rx = menuBtn.getX();
+            } else if (menuBtn.visible) {
+                menuBtn.setX(4); menuBtn.setY(Math.max(2, y - step));
+            }
+            if (rx >= statusBtn.getWidth() + 6) {
+                statusBtn.setX(rx - statusBtn.getWidth() - 3); statusBtn.setY(y);
+            } else {
+                statusBtn.setX(Math.max(4, invX)); statusBtn.setY(Math.max(2, y - step));
+            }
+            // Contextual pills stack safely inside left viewport margin
+            int cy = Math.max(4, invY + 4);
+            if (camOffBtn.visible) { camOffBtn.setX(4); camOffBtn.setY(cy); cy += step; }
+            if (tpaBtn.visible) { tpaBtn.setX(4); tpaBtn.setY(cy); cy += step; }
+            if (backBtn.visible) { backBtn.setX(4); backBtn.setY(cy); }
         } else {
-            botBtn.setX(Math.max(4, scaledWidth - 46));
-            botBtn.setY(2);
-            radialBtn.setX(Math.max(4, botBtn.getX() - 23));
-            radialBtn.setY(2);
-            statusBtn.setX(Math.max(4, radialBtn.getX() - 51));
-            statusBtn.setY(2);
-            int ny = 23;
-            if (camOffBtn.visible) { camOffBtn.setX(Math.max(4, scaledWidth - 54)); camOffBtn.setY(ny); ny += 21; }
-            if (tpaBtn.visible) { tpaBtn.setX(Math.max(4, scaledWidth - 66)); tpaBtn.setY(ny); }
+            // Ultra-compact mobile fallback: pin top-right strip
+            int rx = scaledWidth - 4;
+            rx -= botBtn.getWidth();
+            botBtn.setX(Math.max(4, rx)); botBtn.setY(2);
+            rx = botBtn.getX() - radialBtn.getWidth() - 2;
+            radialBtn.setX(Math.max(4, rx)); radialBtn.setY(2);
+            rx = radialBtn.getX();
+            if (menuBtn.visible) { rx -= (menuBtn.getWidth() + 2); menuBtn.setX(Math.max(4, rx)); menuBtn.setY(2); }
+            statusBtn.setX(Math.max(4, rx - statusBtn.getWidth() - 2)); statusBtn.setY(2);
+            int ny = 2 + step;
+            if (camOffBtn.visible) { camOffBtn.setX(Math.max(4, scaledWidth - camOffBtn.getWidth() - 4)); camOffBtn.setY(ny); ny += step; }
+            if (tpaBtn.visible) { tpaBtn.setX(Math.max(4, scaledWidth - tpaBtn.getWidth() - 4)); tpaBtn.setY(ny); ny += step; }
+            if (backBtn.visible) { backBtn.setX(Math.max(4, scaledWidth - backBtn.getWidth() - 4)); backBtn.setY(ny); }
         }
     }
 
     private static void injectPauseButtons(Screen screen, int scaledWidth) {
         List<ClickableWidget> buttons = Screens.getButtons(screen);
-        ModernButton botBtn = new ModernButton(Math.max(4, scaledWidth - 96), 8, 65, 20, "Bot Menu", UiTheme.Tone.PRIMARY, false, b -> {
-            net.minecraft.client.MinecraftClient.getInstance().setScreen(new TouchSmpScreen(screen));
-        });
-        ModernButton radialBtn = new ModernButton(Math.max(4, scaledWidth - 28), 8, 22, 20, "◎", UiTheme.Tone.WARN, false, b -> {
-            net.minecraft.client.MinecraftClient.getInstance().setScreen(new BotRadialScreen());
-        });
-        ModernButton statusBtn = new ModernButton(Math.max(4, scaledWidth - 151), 8, 52, 20, "★ Chỉ số", UiTheme.Tone.INFO, false, b -> {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            com.touchsmp.client.TouchSmpClientMod.sendBotCommand(mc, ClientConfig.get().cmd("trangthai"), true);
+        ModernButton botBtn = new ModernButton(Math.max(4, scaledWidth - 96), 8, 65, 20, "Bot Menu",
+                UiTheme.Tone.PRIMARY, false, b -> MinecraftClient.getInstance().setScreen(new TouchSmpScreen(screen)))
+                .setIcon(new ItemStack(Items.COMMAND_BLOCK));
+        ModernButton radialBtn = new ModernButton(Math.max(4, scaledWidth - 28), 8, 22, 20, "◎",
+                UiTheme.Tone.WARN, false, b -> MinecraftClient.getInstance().setScreen(new BotRadialScreen()));
+        ModernButton menuBtn = new ModernButton(Math.max(4, scaledWidth - 142), 8, 43, 20, "/menu",
+                UiTheme.Tone.ACCENT, false, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "menu");
             mc.setScreen(null);
         });
-        ModernButton camOffBtn = new ModernButton(Math.max(4, scaledWidth - 58), 32, 52, 18, "Tắt Cam", UiTheme.Tone.DANGER, false, b -> {
-            com.touchsmp.client.camera.DuelCameraController.setActive(false, net.minecraft.client.MinecraftClient.getInstance());
-        });
-        ModernButton tpaBtn = new ModernButton(Math.max(4, scaledWidth - 124), 32, 62, 18, "✔ Nhận TPA", UiTheme.Tone.SUCCESS, true, b -> {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            com.touchsmp.client.TouchSmpClientMod.runServerCommand(mc, "tpaccept");
-            com.touchsmp.client.state.BotState.pendingTpaExpireMs = 0L;
+        ModernButton statusBtn = new ModernButton(Math.max(4, scaledWidth - 197), 8, 52, 20, "★ Chỉ số",
+                UiTheme.Tone.INFO, false, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.sendBotCommand(mc, ClientConfig.get().cmd("trangthai"), true);
             mc.setScreen(null);
         });
+        ModernButton camOffBtn = new ModernButton(Math.max(4, scaledWidth - 58), 32, 52, 18, "Tắt Cam",
+                UiTheme.Tone.DANGER, false, b -> DuelCameraController.setActive(false, MinecraftClient.getInstance()));
+        ModernButton tpaBtn = new ModernButton(Math.max(4, scaledWidth - 124), 32, 62, 18, "✔ Nhận TPA",
+                UiTheme.Tone.SUCCESS, true, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "tpaccept");
+            BotState.pendingTpaExpireMs = 0L;
+            mc.setScreen(null);
+        });
+        ModernButton backBtn = new ModernButton(Math.max(4, scaledWidth - 180), 32, 52, 18, "↺ /back",
+                UiTheme.Tone.WARN, true, b -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TouchSmpClientMod.runServerCommand(mc, "back");
+            mc.setScreen(null);
+        });
+
         buttons.add(botBtn);
         buttons.add(radialBtn);
+        buttons.add(menuBtn);
         buttons.add(statusBtn);
         buttons.add(camOffBtn);
         buttons.add(tpaBtn);
+        buttons.add(backBtn);
 
         ScreenEvents.beforeRender(screen).register((scr, ctx, mouseX, mouseY, delta) -> {
-            boolean show = ClientConfig.get().showQuickOpenButtons;
+            ClientConfig cfg = ClientConfig.get();
+            boolean show = cfg.showQuickOpenButtons;
             botBtn.visible = show;
             radialBtn.visible = show;
+            menuBtn.visible = show && cfg.serverPluginIntegration;
             statusBtn.visible = show;
-            camOffBtn.visible = show && com.touchsmp.client.camera.DuelCameraController.active;
-            tpaBtn.visible = show && com.touchsmp.client.state.BotState.hasPendingTpa();
+            camOffBtn.visible = show && DuelCameraController.active;
+            tpaBtn.visible = show && BotState.hasPendingTpa();
+            backBtn.visible = show && cfg.hasRecentDeathPoint();
             if (show) {
-                botBtn.setX(Math.max(4, scr.width - 96));
-                radialBtn.setX(Math.max(4, scr.width - 28));
-                statusBtn.setX(Math.max(4, scr.width - 151));
-                camOffBtn.setX(Math.max(4, scr.width - 58));
-                tpaBtn.setX(Math.max(4, scr.width - (camOffBtn.visible ? 124 : 68)));
+                int rx = scr.width - 6;
+                radialBtn.setX(Math.max(4, rx - radialBtn.getWidth())); rx = radialBtn.getX() - 3;
+                botBtn.setX(Math.max(4, rx - botBtn.getWidth())); rx = botBtn.getX() - 3;
+                if (menuBtn.visible) { menuBtn.setX(Math.max(4, rx - menuBtn.getWidth())); rx = menuBtn.getX() - 3; }
+                statusBtn.setX(Math.max(4, rx - statusBtn.getWidth()));
+
+                int rx2 = scr.width - 6;
+                if (camOffBtn.visible) { camOffBtn.setX(Math.max(4, rx2 - camOffBtn.getWidth())); rx2 = camOffBtn.getX() - 4; }
+                if (tpaBtn.visible) { tpaBtn.setX(Math.max(4, rx2 - tpaBtn.getWidth())); rx2 = tpaBtn.getX() - 4; }
+                if (backBtn.visible) { backBtn.setX(Math.max(4, rx2 - backBtn.getWidth())); }
             }
         });
     }

@@ -37,3 +37,6 @@ messages:
   mode-active-tag: " &a(Active)"
   mode-footer-button: "&7Switch UI: &b{mode}"
   mode-java-hint: "&7Note: On Java Edition, menus always render as a Chest GUI."
+
+pack:
+  mode-footer-label: "&fSwitch UI &7(grid/chest/list)"
