@@ -116,13 +116,16 @@ public final class DuelCameraController {
         prevHp1 = p1.getHealth();
         prevHp2 = p2.getHealth();
 
-        // Detect nearby EndCrystal count drop or heavy burst damage (>= 6 HP)
-        int curCrystals = 0;
-        Vec3d mid = p1.getPos().lerp(p2.getPos(), 0.5);
-        for (net.minecraft.entity.Entity e : mc.world.getEntities()) {
-            if (e instanceof net.minecraft.entity.decoration.EndCrystalEntity
-                    && e.getPos().squaredDistanceTo(mid) <= 18.0 * 18.0) {
-                curCrystals++;
+        // Detect nearby EndCrystal count drop (throttled to every 4 ticks to avoid scanning all world entities every tick)
+        int curCrystals = Math.max(0, prevCrystalCount);
+        if (mc.player == null || (mc.player.age & 3) == 0) {
+            curCrystals = 0;
+            Vec3d mid = p1.getPos().lerp(p2.getPos(), 0.5);
+            for (net.minecraft.entity.Entity e : mc.world.getEntities()) {
+                if (e instanceof net.minecraft.entity.decoration.EndCrystalEntity
+                        && e.getPos().squaredDistanceTo(mid) <= 18.0 * 18.0) {
+                    curCrystals++;
+                }
             }
         }
         boolean crystalBurst = (prevCrystalCount > curCrystals && (hit1 || hit2))

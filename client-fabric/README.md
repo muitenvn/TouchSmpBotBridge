@@ -1,12 +1,15 @@
 # TouchSmpBotBridge — Java Client Mod (Fabric `1.20.4` + `1.21.4`)
 
 Bản **thứ 4** trong hệ sinh thái `TouchSmpBotBridge` (nâng cấp toàn diện từ `touch-smp-helper-1.20.4-2.7.3`):
-- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.10`)*
+- **Tag Release:** `client-v*` *(hiện tại: `client-v1.0.11`)*
 - **Workflow CI:** [build-client.yml](../.github/workflows/build-client.yml) — tự build song song cả **2 phiên bản**:
-  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.10.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
-  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.10.jar` *(Java 21 — khớp server Paper 1.21.4)*
+  - `TouchSmpBotBridge-Client-Fabric-1.20.4-1.0.11.jar` *(Java 17 — tương thích PojavLauncher / TouchController)*
+  - `TouchSmpBotBridge-Client-Fabric-1.21.4-1.0.11.jar` *(Java 21 — khớp server Paper 1.21.4)*
 
 ## Tính năng mới & nâng cấp
+- **Vá tụt FPS (60 → 10) trên điện thoại/PojavLauncher & sửa lỗi API Tạo Kèo (`v1.0.11`):**
+  - **Tối ưu mạnh FPS trên thiết bị yếu:** **`PlayerMiniHudRenderer`** chuyển từ quét túi đồ 5 vòng/frame (`205` stack × 60 FPS) sang **1 vòng duy nhất cached mỗi `500ms`** + giảm `ctx.fill` còn 3 lệnh vẽ; **`BotHudRenderer`** cache toàn bộ chuỗi/khoảng cách/độ rộng chữ mỗi `300ms` (không lặp `getPlayers()` mỗi frame) + 3 lệnh vẽ/card; **`ModernButton`** cache `getWidth`/`trimToWidth` + thay `fillGradient` & 10 fill bằng **3 fill phẳng sắc nét**; **`ScreenButtonInjector`** cache bố cục tránh tính lại mỗi frame & bỏ `drawItem` 3D trong Inventory/Pause; **`TouchSmpScreen`** giảm `InputWell` từ 8 → 2 fill; **`DuelCameraController`** quét EndCrystal mỗi 4 tick thay vì mỗi tick.
+  - **Sửa lỗi gốc `Tạo Kèo` / `Dừng Kèo` / `Đa Bot` qua API (`b-tver`):** sửa **`BotApiClient.sendBatch()`** gửi mảng **chuỗi lệnh thuần** (`["!tiep", "!pvp <đối thủ>"]`) khớp chính xác `sanitizeCommandInput` của `b-tver/server.ts` (trước đây gửi JSON object nên bị trả `"Lệnh rỗng."`!), bật `notify=true`, hiện lỗi thật khi `ok: false`, và bỏ gán giả `pvpMode=true` trước khi backend xác nhận.
 - **Đa Bot 1 chạm & Sửa Kèo PvP (`v1.0.10`):**
   - **Chế độ `Đa Bot` áp dụng 2 / TẤT CẢ Bot cùng lúc:** bật `Đa Bot: ON` mà chưa tích `+Đ` riêng sẽ **tự áp dụng cho toàn bộ Bot đã cấu hình** (cấp Kit đủ 3 chế độ Bridge/OP/Drop, `⚡ Kéo Bot (SV)`, lệnh bot, `Mới 16` Action, Quick Chat, `↻ Restart Bot`, `■ DỪNG KÈO`). Thêm nút bật/tắt 1 chạm ngay trong tab **Nhanh** và tab **Kit**, hiển thị số lượng bot đang áp dụng ở Header, Footer, Vòng tròn Bot và tab `Chọn Bot`.
   - **Sửa lệnh `Tạo Kèo` (`startBotDuel`):** thay `!pvp on` + `!danh <đối thủ>` bằng **`!tiep` + `!pvp <đối thủ>`** trực tiếp cho cả B1 và B2 (đúng chuẩn `b-tver`).

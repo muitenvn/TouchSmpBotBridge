@@ -1862,20 +1862,12 @@ public class TouchSmpScreen extends Screen {
         ctx.fill(panelX, panelY + 1, panelX + 1, panelY + panelH - 1, br);
         ctx.fill(panelX + panelW - 1, panelY + 1, panelX + panelW, panelY + panelH - 1, br);
 
-        // Render Obsidian Glass input wells behind text fields
+        // Render Obsidian Glass input wells behind text fields (2 crisp fills for smooth mobile FPS)
         for (InputWell iw : inputWells) {
             boolean foc = iw.field.isFocused();
             int ib = foc ? UiTheme.primaryAccent() : br;
-            ctx.fill(iw.x + 1, iw.y, iw.x + iw.w - 1, iw.y + iw.h, UiTheme.inputBg());
-            ctx.fill(iw.x, iw.y + 1, iw.x + 1, iw.y + iw.h - 1, UiTheme.inputBg());
-            ctx.fill(iw.x + iw.w - 1, iw.y + 1, iw.x + iw.w, iw.y + iw.h - 1, UiTheme.inputBg());
-            ctx.fill(iw.x + 1, iw.y, iw.x + iw.w - 1, iw.y + 1, ib);
-            ctx.fill(iw.x + 1, iw.y + iw.h - 1, iw.x + iw.w - 1, iw.y + iw.h, ib);
-            ctx.fill(iw.x, iw.y + 1, iw.x + 1, iw.y + iw.h - 1, ib);
-            ctx.fill(iw.x + iw.w - 1, iw.y + 1, iw.x + iw.w, iw.y + iw.h - 1, ib);
-            if (foc) {
-                ctx.fill(iw.x + 2, iw.y + 1, iw.x + iw.w - 2, iw.y + 2, UiTheme.withAlpha(UiTheme.primaryAccent(), 0x33));
-            }
+            ctx.fill(iw.x, iw.y, iw.x + iw.w, iw.y + iw.h, ib);
+            ctx.fill(iw.x + 1, iw.y + 1, iw.x + iw.w - 1, iw.y + iw.h - 1, UiTheme.inputBg());
         }
 
         // Connection dot + title

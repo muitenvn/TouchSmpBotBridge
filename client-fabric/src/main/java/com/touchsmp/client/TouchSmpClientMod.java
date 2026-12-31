@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 
 public class TouchSmpClientMod implements ClientModInitializer {
     public static final String MOD_ID = "touchsmpbridge";
-    public static final String MOD_VERSION = "1.0.10";
+    public static final String MOD_VERSION = "1.0.11";
     public static final Logger LOGGER = LoggerFactory.getLogger("TouchSmpBotBridge");
 
     private static KeyBinding openMenuKey;
@@ -400,8 +400,6 @@ public class TouchSmpClientMod implements ClientModInitializer {
         cfg.setPrimaryDuelBot(first);
         cfg.setSecondaryDuelBot(second);
 
-        BotState.get(first).pvpMode = true;
-        BotState.get(second).pvpMode = true;
         String resume = cfg.cmd("tiep");
         String pvp = cfg.cmd("pvp");
 
@@ -412,7 +410,8 @@ public class TouchSmpClientMod implements ClientModInitializer {
         pairs.add(new String[]{second, pvp + " " + first});
 
         if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
-            BotApiClient.sendBatch(mc, pairs, false);
+            // Do not fake pvpMode=true before backend confirms; real status comes from /api/mod/state & batch response
+            BotApiClient.sendBatch(mc, pairs, true);
         } else if (cfg.transportMode == ClientConfig.TRANSPORT_MSG) {
             for (String[] pair : pairs) {
                 mc.player.networkHandler.sendChatCommand("msg " + pair[0] + " " + pair[1]);
@@ -422,7 +421,7 @@ public class TouchSmpClientMod implements ClientModInitializer {
             mc.player.sendMessage(Text.literal("§e[Kèo PvP] Đang ở kênh Chat chung — chỉ gửi được lệnh cho 1 bot! Hãy đổi sang §bAPI v2 §ehoặc §b/msg §eđể đấu 2 bot."), false);
             return;
         }
-        mc.player.sendMessage(Text.literal("§a⚔ [Kèo PvP] Đã khởi động §f" + first + " §evs §f" + second
+        mc.player.sendMessage(Text.literal("§a⚔ [Kèo PvP] Đã gửi lệnh §f" + first + " §evs §f" + second
                 + " §7(!tiep + !pvp <đối thủ>)!"), false);
     }
 
@@ -456,12 +455,11 @@ public class TouchSmpClientMod implements ClientModInitializer {
         String stop = cfg.cmd("dung");
         List<String[]> pairs = new ArrayList<>();
         for (String b : targets) {
-            BotState.get(b).pvpMode = false;
             pairs.add(new String[]{b, pvpOff});
             pairs.add(new String[]{b, stop});
         }
         if (cfg.transportMode == ClientConfig.TRANSPORT_API) {
-            BotApiClient.sendBatch(mc, pairs, false);
+            BotApiClient.sendBatch(mc, pairs, true);
         } else if (cfg.transportMode == ClientConfig.TRANSPORT_MSG) {
             for (String[] pair : pairs) {
                 mc.player.networkHandler.sendChatCommand("msg " + pair[0] + " " + pair[1]);

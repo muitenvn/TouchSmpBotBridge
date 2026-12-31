@@ -8,8 +8,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 
 /**
- * Tactile beveled button blending Obsidian Glass gradients with Minecraft keycap depth,
- * pressed +1px feedback, optional ItemStack icon, and hover tooltip support.
+ * Lightweight, high-FPS beveled button using cached text measurement and minimal
+ * ctx.fill() draw calls (no heavy fillGradient shader switches) for locked 60 FPS on PojavLauncher.
  */
 public class ModernButton extends ButtonWidget {
     private UiTheme.Tone tone;
@@ -18,6 +18,11 @@ public class ModernButton extends ButtonWidget {
     private String tooltipText = "";
     private boolean pressedVisual = false;
     private boolean truncated = false;
+
+    private String lastLabel = null;
+    private int lastMaxTextW = -1;
+    private String cachedDisplay = "";
+    private int cachedTextW = 0;
 
     public ModernButton(int x, int y, int width, int height, String label, UiTheme.Tone tone,
                         boolean toggled, PressAction onPress) {
@@ -81,56 +86,45 @@ public class ModernButton extends ButtonWidget {
         if (!hovered) this.pressedVisual = false;
 
         int drawY = down ? y + 1 : y;
-        int topCol = this.active
+        int bodyCol = this.active
                 ? (down ? UiTheme.buttonBottom(tone, true, toggled) : UiTheme.buttonTop(tone, hovered, toggled))
                 : 0xCC191E26;
-        int botCol = this.active ? UiTheme.buttonBottom(tone, hovered, toggled) : 0xCC14181F;
         int br = this.active ? UiTheme.buttonBorder(tone, hovered, toggled) : 0x663A4252;
 
-        if (h >= 16 && !down) {
-            ctx.fill(x + 2, y + h, x + w - 2, y + h + 1, 0x44000000);
-        }
-
-        ctx.fillGradient(x + 1, drawY + 1, x + w - 1, drawY + h - 1, topCol, botCol);
-        ctx.fill(x + 2, drawY, x + w - 2, drawY + 1, topCol);
-        ctx.fill(x + 2, drawY + h - 1, x + w - 2, drawY + h, botCol);
-
-        ctx.fill(x + 1, drawY, x + w - 1, drawY + 1, br);
-        ctx.fill(x + 1, drawY + h - 1, x + w - 1, drawY + h, br);
-        ctx.fill(x, drawY + 1, x + 1, drawY + h - 1, br);
-        ctx.fill(x + w - 1, drawY + 1, x + w, drawY + h - 1, br);
-
-        if (this.active) {
-            ctx.fill(x + 2, drawY + 1, x + w - 2, drawY + 2, down ? 0x10000000 : (hovered ? 0x42FFFFFF : 0x24FFFFFF));
-            if (!toggled && !down && h >= 17) {
-                ctx.fill(x + 2, drawY + h - 2, x + w - 2, drawY + h - 1, 0x40000000);
-            }
-        }
-
+        // Crisp 3-fill button (eliminates fillGradient + 7 redundant edge fills per button!)
+        ctx.fill(x, drawY, x + w, drawY + h, br);
+        ctx.fill(x + 1, drawY + 1, x + w - 1, drawY + h - 1, bodyCol);
         if (toggled && this.active) {
-            ctx.fill(x + 3, drawY + h - 2, x + w - 3, drawY + h - 1, UiTheme.toneColor(tone));
+            ctx.fill(x + 2, drawY + h - 2, x + w - 2, drawY + h - 1, UiTheme.toneColor(tone));
+        } else if (this.active && !down && h >= 15) {
+            ctx.fill(x + 1, drawY + 1, x + w - 1, drawY + 2, hovered ? 0x38FFFFFF : 0x1EFFFFFF);
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        TextRenderer tr = mc.textRenderer;
-        String text = getMessage().getString();
-        boolean hasIcon = !iconStack.isEmpty() && w >= 38 && h >= 14;
+        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        boolean hasIcon = !iconStack.isEmpty() && w >= 42 && h >= 14;
         int iconArea = hasIcon ? 14 : 0;
         int maxTextW = Math.max(8, w - 8 - iconArea);
-        String display = text;
-        truncated = false;
-        if (tr.getWidth(display) > maxTextW) {
-            truncated = true;
-            display = tr.trimToWidth(display, Math.max(4, maxTextW - tr.getWidth("…"))) + "…";
+
+        String rawText = getMessage().getString();
+        if (!rawText.equals(lastLabel) || maxTextW != lastMaxTextW) {
+            lastLabel = rawText;
+            lastMaxTextW = maxTextW;
+            if (tr.getWidth(rawText) > maxTextW) {
+                truncated = true;
+                cachedDisplay = tr.trimToWidth(rawText, Math.max(4, maxTextW - tr.getWidth("…"))) + "…";
+            } else {
+                truncated = false;
+                cachedDisplay = rawText;
+            }
+            cachedTextW = tr.getWidth(cachedDisplay);
         }
-        int contentW = iconArea + tr.getWidth(display);
+
+        int contentW = iconArea + cachedTextW;
         int startX = x + Math.max(3, (w - contentW) / 2);
         if (hasIcon) {
             ctx.getMatrices().push();
             float sc = 0.72f;
-            float ix = startX;
-            float iy = drawY + (h - 16f * sc) / 2f;
-            ctx.getMatrices().translate(ix, iy, 0);
+            ctx.getMatrices().translate(startX, drawY + (h - 16f * sc) / 2f, 0);
             ctx.getMatrices().scale(sc, sc, 1f);
             ctx.drawItem(iconStack, 0, 0);
             ctx.getMatrices().pop();
@@ -138,7 +132,7 @@ public class ModernButton extends ButtonWidget {
         int tx = startX + iconArea;
         int ty = drawY + (h - tr.fontHeight + 1) / 2;
         int col = this.active ? (toggled ? 0xFFFFFFFF : UiTheme.textPrimary()) : 0xFF7B8596;
-        ctx.drawTextWithShadow(tr, display, tx, ty, col);
+        ctx.drawTextWithShadow(tr, cachedDisplay, tx, ty, col);
     }
 
     /**
@@ -160,12 +154,8 @@ public class ModernButton extends ButtonWidget {
             if (ty < 4) ty = Math.min(screenH - bh - 4, mouseY + 14);
             ctx.getMatrices().push();
             ctx.getMatrices().translate(0, 0, 320);
+            ctx.fill(tx - 1, ty - 1, tx + bw + 1, ty + bh + 1, UiTheme.primaryAccent());
             ctx.fill(tx, ty, tx + bw, ty + bh, 0xEE0B1018);
-            int br = UiTheme.primaryAccent();
-            ctx.fill(tx, ty, tx + bw, ty + 1, br);
-            ctx.fill(tx, ty + bh - 1, tx + bw, ty + bh, br);
-            ctx.fill(tx, ty, tx + 1, ty + bh, br);
-            ctx.fill(tx + bw - 1, ty, tx + bw, ty + bh, br);
             ctx.drawTextWithShadow(tr, clean, tx + 5, ty + 4, 0xFFF3F6FB);
             ctx.getMatrices().pop();
             return;

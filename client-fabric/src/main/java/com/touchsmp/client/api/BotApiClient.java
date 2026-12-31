@@ -473,18 +473,15 @@ public final class BotApiClient {
                 for (int j = i; j < end; j++) {
                     String[] pair = list.get(j);
                     if (j == i) firstBot = pair[0];
-                    JsonObject item = new JsonObject();
-                    item.addProperty("botName", pair[0]);
-                    item.addProperty("bot_name", pair[0]);
-                    item.addProperty("botId", pair[2]);
-                    if (bp.hasInstance()) item.addProperty("instance", bp.instance);
-                    item.addProperty("command", pair[1]);
-                    item.addProperty("sender", sender);
-                    arr.add(item);
+                    String cmd = pair[1] == null ? "" : pair[1].trim();
+                    if (cmd.isEmpty()) continue;
+                    // b-tver /api/mod/batch expects an array of plain command strings (sanitizeCommandInput)
+                    arr.add(cmd);
                     BotState.BotSnapshot sn = BotState.get(pair[0]);
-                    sn.lastCmd = pair[1];
+                    sn.lastCmd = cmd;
                     sn.lastInstance = bp.instance;
                 }
+                if (arr.size() == 0) continue;
                 JsonObject body = new JsonObject();
                 body.add("commands", arr);
                 body.addProperty("sender", sender);
@@ -1051,9 +1048,15 @@ public final class BotApiClient {
                 String stText = s.alive ? "§aOnline" : "§eOffline";
                 notify(mc, "§a[API v2] Bắt tay OK! §e" + latencyMs + "ms §7| Bot: §f" + fallbackBot + " " + stText);
             } else if (notify) {
-                String msg = firstString(root, "message", "reply", "summary", "text");
-                if (!msg.isEmpty()) {
-                    notify(mc, "§b[" + fallbackBot + "] §f" + msg);
+                boolean okFalse = root.has("ok") && root.get("ok").isJsonPrimitive() && !root.get("ok").getAsBoolean();
+                if (okFalse) {
+                    String errMsg = firstString(root, "error", "message");
+                    notify(mc, "§c[" + fallbackBot + "] §f" + (errMsg.isEmpty() ? "Lệnh thất bại." : errMsg));
+                } else {
+                    String msg = firstString(root, "message", "reply", "summary", "text");
+                    if (!msg.isEmpty()) {
+                        notify(mc, "§b[" + fallbackBot + "] §f" + msg);
+                    }
                 }
             }
         } catch (Exception ignored) {
