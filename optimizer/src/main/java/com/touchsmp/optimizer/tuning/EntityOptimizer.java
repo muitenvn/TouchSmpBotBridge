@@ -10,6 +10,7 @@ import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.inventory.ItemStack;
@@ -17,10 +18,11 @@ import org.bukkit.inventory.ItemStack;
 import java.util.*;
 
 /**
- * Smart entity optimizer compatible with LetMeDespawn, Survival, and PvP:
- * - Boosts item & XP orb merging in crowded chunks.
- * - Reversibly pauses AI (setAware=false) on distant regular mobs (restored on disable or player approach).
- * - Selective safe /tsopt clean protecting named items, valuable gear, tamed pets, and villagers with professions.
+ * Smart entity & item optimizer compatible with LetMeDespawn, Survival, and PvP:
+ * - Enforces entities.max-per-chunk on CreatureSpawnEvent (honoring exempt-spawn-reasons & exempt-types).
+ * - Enforces entities.max-items-per-chunk: merges matching items/XP first, then trims oldest cheap unprotected items only if still over cap.
+ * - Reversibly pauses AI (setAware=false) on distant regular mobs (tightens to emergency-radius-blocks during Auto-Emergency).
+ * - Selective safe /tsopt clean protecting named mobs, tamed pets, villagers, valuable/enchanted gear, and exempt-types.
  */
 public class EntityOptimizer implements Listener {
     public record CleanResult(int items, int xp, int projectiles, int protectedCount) {
@@ -31,54 +33,125 @@ public class EntityOptimizer implements Listener {
 
     private final OptimizerConfig config;
     private final Set<UUID> pausedMobs = Collections.newSetFromMap(new HashMap<>());
+    private volatile boolean emergencyTightenAi = false;
+    private volatile long blockedSpawns = 0L;
+    private volatile long mergedItems = 0L;
+    private volatile long trimmedItems = 0L;
 
     public EntityOptimizer(OptimizerConfig config) {
         this.config = config;
     }
 
+    public void setEmergencyTightenAi(boolean active) {
+        this.emergencyTightenAi = active;
+    }
+
+    public long getBlockedSpawns() {
+        return blockedSpawns;
+    }
+
+    public long getMergedItems() {
+        return mergedItems;
+    }
+
+    public long getTrimmedItems() {
+        return trimmedItems;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCreatureSpawn(CreatureSpawnEvent event) {
+        int maxPerChunk = config.getMaxEntitiesPerChunk();
+        if (maxPerChunk <= 0) return;
+
+        String reason = event.getSpawnReason().name();
+        if (config.getExemptSpawnReasons().contains(reason)) return;
+
+        Set<String> blockReasons = config.getBlockSpawnReasons();
+        if (!blockReasons.isEmpty() && !blockReasons.contains(reason)) return;
+
+        EntityType type = event.getEntityType();
+        if (isExemptType(type, config.getEntityExemptTypes())) return;
+
+        Chunk chunk = event.getLocation().getChunk();
+        int mobCount = 0;
+        for (Entity e : chunk.getEntities()) {
+            if (e instanceof LivingEntity && !(e instanceof Player)) {
+                mobCount++;
+                if (mobCount >= maxPerChunk) {
+                    event.setCancelled(true);
+                    blockedSpawns++;
+                    return;
+                }
+            }
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onItemSpawn(ItemSpawnEvent event) {
-        if (!config.isItemMergeEnabled()) return;
+        int maxItems = config.getMaxItemsPerChunk();
+        boolean autoMerge = config.isAutoMergeItems();
+        if (!autoMerge && maxItems <= 0) return;
+
         Item spawned = event.getEntity();
         ItemStack stack = spawned.getItemStack();
-        if (stack.getAmount() >= stack.getMaxStackSize()) return;
         Chunk chunk = spawned.getLocation().getChunk();
-        int itemsInChunk = 0;
-        for (Entity e : chunk.getEntities()) {
-            if (e instanceof Item) itemsInChunk++;
-        }
-        if (itemsInChunk < config.getItemCrowdedThreshold()) return;
 
-        double r = config.getItemMergeRadius();
-        for (Entity near : spawned.getNearbyEntities(r, r * 0.6, r)) {
-            if (near == spawned || !near.isValid() || !(near instanceof Item target)) continue;
-            ItemStack other = target.getItemStack();
-            if (!other.isSimilar(stack)) continue;
-            int space = other.getMaxStackSize() - other.getAmount();
-            if (space <= 0) continue;
-            int move = Math.min(space, stack.getAmount());
-            other.setAmount(other.getAmount() + move);
-            target.setItemStack(other);
-            int remain = stack.getAmount() - move;
-            if (remain <= 0) {
-                event.setCancelled(true);
-                return;
+        List<Item> chunkItems = new ArrayList<>();
+        for (Entity e : chunk.getEntities()) {
+            if (e instanceof Item it && it.isValid()) {
+                chunkItems.add(it);
             }
-            stack.setAmount(remain);
-            spawned.setItemStack(stack);
+        }
+
+        // Priority 1: auto-merge matching item stacks when crowded (>= 16 or >= max/2)
+        int mergeTrigger = Math.min(16, maxItems > 0 ? Math.max(4, maxItems / 2) : 16);
+        if (autoMerge && stack.getAmount() < stack.getMaxStackSize() && chunkItems.size() >= mergeTrigger) {
+            double r = config.getItemMergeRadius();
+            for (Entity near : spawned.getNearbyEntities(r, r * 0.6, r)) {
+                if (near == spawned || !near.isValid() || !(near instanceof Item target)) continue;
+                ItemStack other = target.getItemStack();
+                if (!other.isSimilar(stack)) continue;
+                int space = other.getMaxStackSize() - other.getAmount();
+                if (space <= 0) continue;
+                int move = Math.min(space, stack.getAmount());
+                other.setAmount(other.getAmount() + move);
+                target.setItemStack(other);
+                mergedItems += move;
+                int remain = stack.getAmount() - move;
+                if (remain <= 0) {
+                    event.setCancelled(true);
+                    return;
+                }
+                stack.setAmount(remain);
+                spawned.setItemStack(stack);
+            }
+        }
+
+        // Priority 2: if chunk STILL exceeds max-items-per-chunk, trim oldest cheap unprotected items
+        if (maxItems > 0 && chunkItems.size() >= maxItems) {
+            int excess = (chunkItems.size() + 1) - maxItems;
+            chunkItems.sort((a, b) -> Integer.compare(b.getTicksLived(), a.getTicksLived()));
+            for (Item old : chunkItems) {
+                if (excess <= 0) break;
+                if (!old.isValid() || isProtectedItem(old)) continue;
+                old.remove();
+                trimmedItems++;
+                excess--;
+            }
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onXpSpawn(EntitySpawnEvent event) {
-        if (!config.isXpMergeEnabled()) return;
+        if (!config.isAutoMergeItems()) return;
         if (!(event.getEntity() instanceof ExperienceOrb orb)) return;
+
         Chunk chunk = orb.getLocation().getChunk();
         int orbsInChunk = 0;
         for (Entity e : chunk.getEntities()) {
             if (e instanceof ExperienceOrb) orbsInChunk++;
         }
-        if (orbsInChunk < config.getXpCrowdedThreshold()) return;
+        if (orbsInChunk < 10) return;
 
         double r = config.getXpMergeRadius();
         for (Entity near : orb.getNearbyEntities(r, r * 0.7, r)) {
@@ -92,16 +165,20 @@ public class EntityOptimizer implements Listener {
 
     /**
      * Periodically toggles setAware(false) for regular mobs far beyond players,
-     * keeping bosses, pets, villagers with professions, named mobs, and active combat intact.
+     * keeping bosses, pets, villagers, named mobs, leashed mobs, and active combat intact.
      */
     public void tickMobAiThrottle() {
-        if (!config.isMobAiThrottleEnabled()) {
+        if (!config.isMobAiThrottleEnabled() && !emergencyTightenAi) {
             if (!pausedMobs.isEmpty()) restoreAllMobs();
             return;
         }
-        int radius = config.getMobAiRadius();
+        int radius = emergencyTightenAi
+                ? Math.min(config.getMobAiRadius(), config.getMobAiEmergencyRadius())
+                : config.getMobAiRadius();
         double pauseDistSq = radius * radius;
         double resumeDistSq = Math.max(12, radius - 6) * Math.max(12, radius - 6);
+        Set<String> aiExempt = config.getMobAiExemptTypes();
+        Set<String> globalExempt = config.getEntityExemptTypes();
 
         for (World w : Bukkit.getWorlds()) {
             List<Player> players = w.getPlayers();
@@ -109,7 +186,7 @@ public class EntityOptimizer implements Listener {
 
             for (Entity e : w.getEntities()) {
                 if (!(e instanceof Mob mob) || !mob.isValid()) continue;
-                if (isProtectedMobForAi(mob)) {
+                if (isProtectedMobForAi(mob, aiExempt, globalExempt)) {
                     if (pausedMobs.remove(mob.getUniqueId()) && !mob.isAware()) {
                         mob.setAware(true);
                     }
@@ -156,6 +233,10 @@ public class EntityOptimizer implements Listener {
     }
 
     public CleanResult clean(String mode) {
+        return clean(mode, false);
+    }
+
+    public CleanResult clean(String mode, boolean respectProjectileAge) {
         String m = mode == null ? "all" : mode.trim().toLowerCase(Locale.ROOT);
         boolean doItems = m.equals("all") || m.equals("items") || m.equals("item");
         boolean doXp = m.equals("all") || m.equals("xp");
@@ -165,18 +246,19 @@ public class EntityOptimizer implements Listener {
         int removedXp = 0;
         int removedProj = 0;
         int protectedCount = 0;
-        int minAgeTicks = config.getCleanMinItemAgeSeconds() * 20;
+        int projMinAgeTicks = respectProjectileAge ? config.getCleanProjectilesMaxAgeSeconds() * 20 : 0;
+        Set<String> exempt = config.getEntityExemptTypes();
 
         for (World w : Bukkit.getWorlds()) {
             for (Entity e : new ArrayList<>(w.getEntities())) {
                 if (!e.isValid()) continue;
+                if (isExemptType(e.getType(), exempt)) {
+                    protectedCount++;
+                    continue;
+                }
                 if (e instanceof Item item) {
                     if (!doItems) continue;
                     if (isProtectedItem(item)) {
-                        protectedCount++;
-                        continue;
-                    }
-                    if (minAgeTicks > 0 && item.getTicksLived() < minAgeTicks) {
                         protectedCount++;
                         continue;
                     }
@@ -188,8 +270,11 @@ public class EntityOptimizer implements Listener {
                     removedXp++;
                 } else if (e instanceof Projectile proj) {
                     if (!doProj) continue;
-                    // Never remove Tridents (Loyalty / valuable gear) or Ender Pearls in flight
                     if (proj instanceof Trident || proj instanceof EnderPearl) {
+                        protectedCount++;
+                        continue;
+                    }
+                    if (projMinAgeTicks > 0 && proj.getTicksLived() < projMinAgeTicks) {
                         protectedCount++;
                         continue;
                     }
@@ -199,7 +284,7 @@ public class EntityOptimizer implements Listener {
                         removedProj++;
                     }
                 } else if (e instanceof LivingEntity && !(e instanceof Player)) {
-                    if (isProtectedEntity(e)) {
+                    if (isProtectedLiving(e)) {
                         protectedCount++;
                     }
                 }
@@ -208,49 +293,49 @@ public class EntityOptimizer implements Listener {
         return new CleanResult(removedItems, removedXp, removedProj, protectedCount);
     }
 
-    private boolean isProtectedMobForAi(Mob mob) {
+    private boolean isProtectedMobForAi(Mob mob, Set<String> aiExempt, Set<String> globalExempt) {
         if (mob instanceof Boss) return true;
+        if (isExemptType(mob.getType(), aiExempt)) return true;
+        if (isExemptType(mob.getType(), globalExempt)) return true;
         if (mob.getTarget() instanceof Player) return true;
-        if (config.isProtectNamed() && mob.customName() != null) return true;
-        if (config.isProtectTamed() && mob instanceof Tameable t && t.isTamed()) return true;
-        if (config.isProtectProfessions() && mob instanceof Villager v && v.getProfession() != Villager.Profession.NONE) return true;
+        if (config.isProtectNamedMobs() && mob.customName() != null) return true;
+        if (config.isProtectTamedMobs() && mob instanceof Tameable t && t.isTamed()) return true;
+        if (mob instanceof Villager v && v.getProfession() != Villager.Profession.NONE) return true;
         return mob.isLeashed();
     }
 
-    private boolean isProtectedEntity(Entity e) {
-        if (config.isProtectNamed() && e.customName() != null) return true;
-        if (config.isProtectTamed() && e instanceof Tameable t && t.isTamed()) return true;
-        if (config.isProtectProfessions() && e instanceof Villager v && v.getProfession() != Villager.Profession.NONE) return true;
+    private boolean isProtectedLiving(Entity e) {
+        if (config.isProtectNamedMobs() && e.customName() != null) return true;
+        if (config.isProtectTamedMobs() && e instanceof Tameable t && t.isTamed()) return true;
+        if (e instanceof Villager v && v.getProfession() != Villager.Profession.NONE) return true;
         return false;
     }
 
     private boolean isProtectedItem(Item item) {
         ItemStack stack = item.getItemStack();
-        if (config.isProtectNamed()) {
+        if (config.isProtectNamedMobs()) {
             if (item.customName() != null) return true;
             if (stack.hasItemMeta() && stack.getItemMeta().hasDisplayName()) return true;
         }
-        if (config.isProtectValuable() && isValuableMaterial(stack.getType())) {
-            return true;
+        if (config.isProtectValuableItems()) {
+            if (!stack.getEnchantments().isEmpty()) return true;
+            if (stack.hasItemMeta() && stack.getItemMeta().hasEnchants()) return true;
+            Material mat = stack.getType();
+            String matName = mat.name();
+            for (String kw : config.getValuableItemKeywords()) {
+                if (matName.contains(kw)) return true;
+            }
         }
         return false;
     }
 
-    private static boolean isValuableMaterial(Material mat) {
-        if (mat == null) return false;
-        String n = mat.name();
-        if (n.startsWith("NETHERITE_") || n.startsWith("DIAMOND_")) {
-            return n.endsWith("_HELMET") || n.endsWith("_CHESTPLATE") || n.endsWith("_LEGGINGS")
-                    || n.endsWith("_BOOTS") || n.endsWith("_SWORD") || n.endsWith("_AXE")
-                    || n.endsWith("_PICKAXE") || n.endsWith("_SHOVEL") || n.endsWith("_HOE")
-                    || n.equals("NETHERITE_INGOT") || n.equals("NETHERITE_SCRAP") || n.equals("NETHERITE_UPGRADE_SMITHING_TEMPLATE");
-        }
-        if (n.endsWith("SHULKER_BOX")) return true;
-        return switch (mat) {
-            case TOTEM_OF_UNDYING, ELYTRA, TRIDENT, MACE, HEAVY_CORE,
-                 NETHER_STAR, BEACON, DRAGON_EGG, ENCHANTED_GOLDEN_APPLE,
-                 HEART_OF_THE_SEA, OMINOUS_TRIAL_KEY, LODESTONE -> true;
-            default -> false;
-        };
+    public static boolean isExemptType(EntityType type, Set<String> exemptNames) {
+        if (type == null || exemptNames == null || exemptNames.isEmpty()) return false;
+        String n = type.name();
+        if (exemptNames.contains(n)) return true;
+        // Match families cleanly (e.g. "BOAT" matches OAK_BOAT/ACACIA_CHEST_BOAT; "MINECART" matches HOPPER_MINECART)
+        if (exemptNames.contains("BOAT") && (n.endsWith("_BOAT") || n.endsWith("_RAFT"))) return true;
+        if (exemptNames.contains("MINECART") && n.endsWith("_MINECART")) return true;
+        return false;
     }
 }

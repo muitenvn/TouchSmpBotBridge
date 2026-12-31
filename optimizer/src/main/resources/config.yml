@@ -1,82 +1,360 @@
 # =====================================================================
-# TouchSmpOptimizer v1.0.0 - Toi uu hieu nang & Chan doan cho Paper 1.21.4
-# Siet nhe (< 0.5ms/tick), khong dung NMS hack, tuong thich LetMeDespawn
-# va Crossplay Java + Bedrock (Geyser / Floodgate).
-# Chinh nhanh khong can restart: /tsopt set <key> <value> | /tsopt preset <ten>
+# TouchSmpOptimizer v1.1.0 - Cau hinh chi tiet (config-version: 2)
+# Toi uu sieu nhe (< 0.5ms/tick) cho Paper 1.21.4 (Java 21) Crossplay
+# (Geyser / Floodgate / LetMeDespawn / TouchSmpBotBridge / BedrockUI).
+#
+# KHONG ep save region-files, KHONG chunk-preloading, KHONG dung NMS.
+# Chinh nong moi khoa qua Console: /tsopt config set <key.path> <value>
+# Chinh tung world:               /tsopt world <world|all> ...
+# Chinh tung nguoi choi:          /tsopt player <ten> view|sim <so>
 # =====================================================================
 
-# Tu dong ap dung preset khi server khoi dong (tuy chon: balanced, pvp, low-lag, high-view, none)
-default-preset: "none"
+config-version: 2
 
-# ---------- 1. Chan doan & Bat cu giat (Spike Detector) ----------
+# ---------- 1. Cai dat chung ----------
+general:
+  # Ngon ngu hien thi ("vi" hoac "en"). Mac dinh: "vi"
+  language: "vi"
+  # Preset tu ap dung khi khoi dong server: balanced | pvp | low-lag | high-view | none
+  # De "none" neu muon giu nguyen cac thong so da tuy chinh ben duoi.
+  default-preset: "none"
+  # Ghi log chi tiet khi debug loi (tac dong: spam console neu bat). Mac dinh: false
+  debug-log: false
+  # Gui thong bao ngan cho OP online khi Auto-Emergency bat/tat (khong spam nguoi thuong).
+  notify-ops-on-emergency: true
+
+# ---------- 2. Chan doan & Bat cu giat (Telemetry & Spike Detector) ----------
 telemetry:
-  # Nguong mspt coi la 1 cu giat (spike) de ghi log va luu lich su
+  # Nguong mspt coi la 1 cu giat (spike). Khuyen nghi: 60-100ms. Mac dinh: 80.0
   spike-threshold-ms: 80.0
-  # So cu giat gan nhat luu trong RAM (xem qua /tsopt spikes)
+  # So cu giat gan nhat luu trong RAM (xem qua /tsopt spikes). Khoang: 5-100.
   spike-history-size: 20
-  # In 1 dong canh bao gon ra Console moi khi bi spike
+  # In 1 dong canh bao gon ra Console moi khi phat hien spike. Mac dinh: true
   spike-log-to-console: true
-  # Chu ky do ping & jitter cho tung nguoi choi (giay)
+  # Chu ky lay mau ping & jitter nguoi choi (giay). Khoang: 1-30.
   ping-sample-seconds: 2
+  # Theo doi so lan & thoi gian dung cua Garbage Collector (GC). Mac dinh: true
+  gc-monitor-enabled: true
+  # So luong chunk mac dinh hien thi o /tsopt topchunks. Khoang: 5-30.
+  top-chunks-limit: 10
 
-# ---------- 2. Tu dong dieu chinh Tam nhin & Mo phong ----------
+# ---------- 3. Tu dong dieu chinh Tam nhin & Mo phong ----------
 dynamic-distance:
+  # Bat/tat tu dong tang giam view-distance & simulation-distance theo MSPT.
   enabled: true
-  # Chu ky kiem tra va dieu chinh MSPT (giay)
+  # Chu ky kiem tra MSPT (giay). Khuyen nghi: 5-10s.
   check-interval-seconds: 5
-  # Gioi han tam nhin (view-distance) cho cac world
+  # Tam nhin toi thieu/toi da (chunk). Seedloaf 4GB khuyen nghi: 5-8.
   view-distance-min: 5
   view-distance-max: 8
-  # Gioi han mo phong (simulation-distance) cho cac world
+  # Tam mo phong (entity/redstone/crop tick) toi thieu/toi da. Khuyen nghi: 3-4.
   simulation-distance-min: 3
   simulation-distance-max: 4
-  # Ha 1 nac khi MSPT trung binh truot vuot nguong nay
+  # Do lech send-view-distance so voi view-distance (0 = bang nhau, 1 = gui xa hon 1 chunk de do giat).
+  send-view-distance-offset: 0
+  # Ha 1 nac khi MSPT trung binh truot vuot nguong nay. Khuyen nghi: 34-40ms.
   mspt-down-threshold: 38.0
-  # Tang lai 1 nac khi MSPT thap hon nguong nay va on dinh du thoi gian
+  # Tang lai 1 nac khi MSPT thap hon nguong nay va on dinh du lau. Khuyen nghi: 18-24ms.
   mspt-up-threshold: 22.0
-  # Thoi gian MSPT thap lien tuc truoc khi tang tam nhin (giay)
+  # Thoi gian MSPT thap lien tuc truoc khi tang tam nhin (giay). Tranh nhay len xuong lien tuc.
   stable-seconds-before-increase: 30
-  # Kep view-distance toi da cho nguoi choi Bedrock/Geyser (0 = tat, theo world).
-  # Goi y: 5-6 de giam nghen bang thong & giam lag tren dien thoai.
+  # Kep tam nhin toi da cho nguoi choi Bedrock/Geyser (0 = tat). Khuyen nghi: 5-6 de giam lag PE.
   bedrock-max-view-distance: 6
   # Kep simulation-distance toi da cho Bedrock (0 = tat, theo world).
   bedrock-max-sim-distance: 0
+  # Ghi de rieng cho tung nguoi choi (chinh bang /tsopt player <ten> view|sim <so>).
+  per-player-overrides: {}
 
-# ---------- 3. Giam lag khi bay Elytra / di chuyen nhanh ----------
+# ---------- 4. Giam lag khi bay Elytra / di chuyen nhanh ----------
 elytra-chunk-throttle:
+  # Giam tam nhin rieng cho nguoi bay nhanh luc server ban, tranh khựng toan server.
   enabled: true
-  # Chi kich hoat gioi han khi MSPT truot >= nguong nay
+  # Chi kich hoat khi MSPT truot >= nguong nay. Khuyen nghi: 26-35ms.
   mspt-trigger: 30.0
-  # Toc do ngang (blocks/tick) coi la di chuyen nhanh (Elytra / thuyen bang)
+  # Toc do ngang (blocks/tick) coi la di chuyen nhanh (Elytra / thuyen bang). Mac dinh: 1.8
   max-speed-blocks-per-tick: 1.8
-  # Tam nhin tam thoi ap dung khi dang bay nhanh luc server ban
+  # Tam nhin tam thoi khi dang bay nhanh luc lag. Khoang: 2-8. Mac dinh: 4
   throttle-view-distance: 4
-  # So giay giu tam nhin thap sau khi giam toc truoc khi khoi phuc
+  # So giay giu tam nhin thap sau khi giam toc. Mac dinh: 5
   restore-delay-seconds: 5
+  # Bao nhe tren actionbar khi giam tam nhin tam thoi. Mac dinh: false
+  notify-player: false
 
-# ---------- 4. Toi uu Entity thong minh (tuong thich LetMeDespawn) ----------
-entity-optimizer:
-  # Gom vat pham roi & XP manh hon khi 1 chunk co qua nhieu item/orb
-  item-merge:
-    enabled: true
-    crowded-threshold: 16
-    merge-radius: 4.5
-  xp-merge:
-    enabled: true
-    crowded-threshold: 10
-    merge-radius: 5.0
-  # Giam tan suat tick AI (setAware=false tam thoi) cho mob thuong o xa nguoi choi.
-  # Hoan toan dao nguoc duoc, tu tra ve true khi nguoi choi lai gan hoac tat plugin.
-  # Khong dung toi boss (Wither/Dragon), thu cung, dan lang co nghe, mob co ten.
-  distant-mob-ai-throttle:
-    enabled: true
-    radius-blocks: 48
-    check-interval-ticks: 40
-  # Quy tac bao ve khi chay /tsopt clean [items|xp|projectiles|all]
-  clean:
-    protect-named: true
-    protect-valuable: true
-    protect-tamed: true
-    protect-professions: true
-    # Chi don vat pham co tuoi tho >= so giay nay (0 = don ngay tru do duoc bao ve)
-    min-item-age-seconds: 0
+# ---------- 5. Gioi han Entity & Item theo Chunk (chong no farm) ----------
+entities:
+  # So mob toi da trong 1 chunk (0 = tat). Khi cham tran se chan spawn moi. Khuyen nghi: 35-60.
+  max-per-chunk: 45
+  # Danh sach CreatureSpawnReason muon chan (de trong [] = chan moi ly do tru exempt-spawn-reasons).
+  block-spawn-reasons: []
+  # Nhung ly do spawn quan trong KHONG bao gio bi chan (bao ve plugin, trung spawn, nhan giong...).
+  exempt-spawn-reasons:
+    - "CUSTOM"
+    - "SPAWNER_EGG"
+    - "BREEDING"
+    - "BUILD_IRONGOLEM"
+    - "BUILD_SNOWMAN"
+    - "BUILD_WITHER"
+    - "CURED"
+    - "COMMAND"
+  # Nguong vat pham roi toi da trong 1 chunk (0 = tat). Uu tien auto-merge truoc, vuot nua moi don rac cu.
+  max-items-per-chunk: 80
+  # Tu dong gom item cung loai & XP orb khi chunk dong. Mac dinh: true
+  auto-merge-items: true
+  # Ban kinh gom item cung loai (block). Khuyen nghi: 2.5-5.0. Mac dinh: 3.5
+  item-merge-radius: 3.5
+  # Ban kinh gom XP orb (block). Khuyen nghi: 3.5-6.0. Mac dinh: 5.0
+  xp-merge-radius: 5.0
+  # Tuoi tho toi thieu (giay) cua projectile (mui ten/tuyet/trung) khi don o che do khan cap.
+  clean-projectiles-max-age-seconds: 30
+  # Bao ve mob co Nametag. Khuyen nghi: true
+  protect-named-mobs: true
+  # Bao ve thu cung da thuan hoa (soi, meo, ngua, vet...). Khuyen nghi: true
+  protect-tamed-mobs: true
+  # Bao ve vat pham quy & do co enchant / ten rieng. Khuyen nghi: true
+  protect-valuable-items: true
+  # Tu khoa ten vat lieu duoc bao ve tuyet doi (khop contains theo chu in hoa).
+  valuable-item-keywords:
+    - "NETHERITE"
+    - "DIAMOND"
+    - "TOTEM"
+    - "ELYTRA"
+    - "SHULKER_BOX"
+    - "TRIDENT"
+    - "MACE"
+    - "HEAVY_CORE"
+    - "NETHER_STAR"
+    - "BEACON"
+    - "DRAGON_EGG"
+    - "ENCHANTED_GOLDEN_APPLE"
+    - "HEART_OF_THE_SEA"
+    - "OMINOUS_TRIAL_KEY"
+    - "LODESTONE"
+  # Danh sach EntityType duoc mien tru khoi gioi han spawn & lenh clean (ho tro ho BOAT, MINECART...).
+  exempt-types:
+    - "PLAYER"
+    - "VILLAGER"
+    - "ARMOR_STAND"
+    - "ITEM_FRAME"
+    - "GLOW_ITEM_FRAME"
+    - "PAINTING"
+    - "MINECART"
+    - "BOAT"
+    - "WITHER"
+    - "ENDER_DRAGON"
+
+# ---------- 6. Tam nghi AI cho mob o xa (tuong thich LetMeDespawn) ----------
+distant-mob-ai-throttle:
+  # Tam dat setAware(false) cho mob thuong ngoai ban kinh nguoi choi; tu tra ve true khi lai gan.
+  enabled: true
+  # Ban kinh hoat dong binh thuong (block). Khuyen nghi: 40-56. Mac dinh: 48
+  radius-blocks: 48
+  # Chu ky quet (ticks, 20 ticks = 1 giay). Mac dinh: 40 (2 giay/lan, rat nhe).
+  check-interval-ticks: 40
+  # Ban kinh siet chat khi Auto-Emergency kich hoat (block). Mac dinh: 32
+  emergency-radius-blocks: 32
+  # Loai mob khong bao gio tam nghi AI.
+  exempt-types:
+    - "VILLAGER"
+    - "WITHER"
+    - "ENDER_DRAGON"
+    - "IRON_GOLEM"
+    - "WARDEN"
+    - "ALLAY"
+    - "PHANTOM"
+
+# ---------- 7. Che do tu cuu ho khan cap (Auto-Emergency Watchdog) ----------
+auto-emergency:
+  enabled: true
+  # Kich hoat khi TPS (1m) < nguong nay HOAC MSPT avg > trigger-mspt-above lien tuc...
+  trigger-tps-below: 18.0
+  trigger-mspt-above: 45.0
+  # ...trong so giay nay. Mac dinh: 10
+  trigger-duration-seconds: 10
+  # Tu thoat che do khan cap khi MSPT avg < nguong nay lien tuc...
+  recover-mspt-below: 25.0
+  # ...trong so giay nay. Mac dinh: 30
+  recover-duration-seconds: 30
+  # Cac hanh dong tu dong thuc hien khi vao che do khan cap:
+  actions:
+    clean-items: true
+    clean-xp: true
+    clean-projectiles: true
+    force-min-distance: true
+    tighten-mob-ai: true
+    enable-redstone-throttle: true
+
+# ---------- 8. Kiem soat Redstone & Hopper thong minh (chi can thiep khi lag) ----------
+redstone-and-hoppers:
+  # Chống mach clock vo han; chi hoat dong khi MSPT > nguong ben duoi hoac dang Emergency.
+  redstone-anti-clock-enabled: true
+  redstone-only-when-mspt-above: 40.0
+  # So lan cap nhat redstone toi da / chunk / giay khi server dang lag. Khuyen nghi: 40-100.
+  max-redstone-updates-per-chunk-per-sec: 60
+  # Giam sat so hopper moi chunk va canh bao/gian nhip khi lag.
+  hopper-monitor-enabled: true
+  # Canh bao Console neu 1 chunk co qua so hopper nay. Mac dinh: 16
+  max-hoppers-per-chunk-warn: 16
+  # Gian nhip hopper o chunk vuot nguong khi MSPT > muc nay (0 = tat throttle). Mac dinh: 38.0
+  hopper-throttle-when-mspt-above: 38.0
+  # Bo qua 1 moi N lan chuyen do (vd 2 = giam 50% toc do hopper o chunk qua tai luc lag).
+  hopper-throttle-skip-rate: 2
+
+# ---------- 9. Xa chunk rong an toan (Smart Chunk Unload, giu RAM thap) ----------
+chunks:
+  # Tu unload chunk khong co nguoi choi gan va khong force-load/ticket. KHONG ep save region!
+  unload-empty-enabled: true
+  # Chu ky kiem tra (giay). Khuyen nghi: 180-600. Mac dinh: 300 (5 phut).
+  unload-interval-seconds: 300
+  # Ban kinh an toan quanh moi nguoi choi (chunk). Mac dinh: 8
+  unload-safe-radius-chunks: 8
+  # Neu true, giu them vung spawn (theo gamerule spawnChunkRadius) trong RAM. Mac dinh: false (tiet kiem RAM).
+  keep-spawn-in-memory: false
+  # Danh sach world khong tu unload chunk.
+  excluded-worlds: []
+
+# ---------- 10. Cau hinh tung World (ap dung tu dong luc khoi dong & /tsopt reload) ----------
+# Chinh nhanh bang /tsopt world <ten_world|all> view|sim|send-view|spawn-limit|spawn-ticks|gamerule ...
+# De gia tri -1 de giu nguyen mac dinh cua Paper / server.properties.
+worlds:
+  apply-on-startup: true
+  default:
+    view-distance: -1
+    simulation-distance: -1
+    send-view-distance: -1
+    spawn-limits:
+      monster: 55
+      animal: 10
+      water_animal: 5
+      water_ambient: 10
+      water_underground_creature: 5
+      axolotl: 5
+      ambient: 5
+    ticks-per-spawns:
+      monster: 2
+      animal: 400
+      water_animal: 400
+      water_ambient: 400
+      water_underground_creature: 400
+      axolotl: 400
+      ambient: 400
+    gamerules:
+      maxEntityCramming: 24
+  world:
+    view-distance: -1
+    simulation-distance: -1
+    send-view-distance: -1
+  world_nether:
+    view-distance: -1
+    simulation-distance: -1
+    send-view-distance: -1
+    spawn-limits:
+      monster: 40
+  world_the_end:
+    view-distance: -1
+    simulation-distance: -1
+    send-view-distance: -1
+    spawn-limits:
+      monster: 45
+
+# ---------- 11. Presets chinh nhanh (/tsopt preset <ten>) ----------
+presets:
+  balanced:
+    dynamic-distance:
+      enabled: true
+      view-distance-min: 5
+      view-distance-max: 8
+      simulation-distance-min: 3
+      simulation-distance-max: 4
+      mspt-down-threshold: 38.0
+      mspt-up-threshold: 22.0
+      bedrock-max-view-distance: 6
+    elytra-chunk-throttle:
+      enabled: true
+      mspt-trigger: 30.0
+      throttle-view-distance: 4
+    entities:
+      max-per-chunk: 45
+      max-items-per-chunk: 80
+      auto-merge-items: true
+    distant-mob-ai-throttle:
+      enabled: true
+      radius-blocks: 48
+    redstone-and-hoppers:
+      max-redstone-updates-per-chunk-per-sec: 60
+    telemetry:
+      spike-threshold-ms: 80.0
+  pvp:
+    dynamic-distance:
+      enabled: true
+      view-distance-min: 6
+      view-distance-max: 8
+      simulation-distance-min: 4
+      simulation-distance-max: 5
+      mspt-down-threshold: 34.0
+      mspt-up-threshold: 18.0
+      bedrock-max-view-distance: 6
+    elytra-chunk-throttle:
+      enabled: true
+      mspt-trigger: 26.0
+      throttle-view-distance: 5
+    entities:
+      max-per-chunk: 50
+      max-items-per-chunk: 96
+      auto-merge-items: true
+    distant-mob-ai-throttle:
+      enabled: true
+      radius-blocks: 56
+    redstone-and-hoppers:
+      max-redstone-updates-per-chunk-per-sec: 80
+    telemetry:
+      spike-threshold-ms: 60.0
+  low-lag:
+    dynamic-distance:
+      enabled: true
+      view-distance-min: 4
+      view-distance-max: 6
+      simulation-distance-min: 2
+      simulation-distance-max: 3
+      mspt-down-threshold: 28.0
+      mspt-up-threshold: 16.0
+      bedrock-max-view-distance: 5
+    elytra-chunk-throttle:
+      enabled: true
+      mspt-trigger: 22.0
+      throttle-view-distance: 3
+    entities:
+      max-per-chunk: 30
+      max-items-per-chunk: 50
+      auto-merge-items: true
+    distant-mob-ai-throttle:
+      enabled: true
+      radius-blocks: 36
+    redstone-and-hoppers:
+      max-redstone-updates-per-chunk-per-sec: 40
+    telemetry:
+      spike-threshold-ms: 65.0
+  high-view:
+    dynamic-distance:
+      enabled: true
+      view-distance-min: 6
+      view-distance-max: 12
+      simulation-distance-min: 4
+      simulation-distance-max: 6
+      mspt-down-threshold: 40.0
+      mspt-up-threshold: 24.0
+      bedrock-max-view-distance: 8
+    elytra-chunk-throttle:
+      enabled: true
+      mspt-trigger: 34.0
+      throttle-view-distance: 5
+    entities:
+      max-per-chunk: 60
+      max-items-per-chunk: 100
+      auto-merge-items: true
+    distant-mob-ai-throttle:
+      enabled: true
+      radius-blocks: 56
+    redstone-and-hoppers:
+      max-redstone-updates-per-chunk-per-sec: 100
+    telemetry:
+      spike-threshold-ms: 80.0

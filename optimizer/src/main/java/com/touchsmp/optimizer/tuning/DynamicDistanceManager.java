@@ -16,9 +16,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Smoothly adapts world view-distance & simulation-distance based on rolling MSPT,
- * and clamps Bedrock (Geyser/Floodgate) players to a lower max view/sim distance
- * to reduce mobile bandwidth and client lag.
+ * Smoothly adapts world view/simulation/send-view distance based on rolling MSPT,
+ * enforces Bedrock (Geyser/Floodgate) max caps, honors /tsopt player overrides,
+ * and cooperates cleanly with Auto-Emergency forced min-distance.
  */
 public class DynamicDistanceManager implements Listener {
     private final JavaPlugin plugin;
@@ -29,6 +29,7 @@ public class DynamicDistanceManager implements Listener {
     private int currentView = -1;
     private int currentSim = -1;
     private int lastAdjustDeltaSec = 0;
+    private volatile boolean emergencyLocked = false;
 
     public DynamicDistanceManager(JavaPlugin plugin, OptimizerConfig config, SpikeDetector spikes) {
         this.plugin = plugin;
@@ -44,6 +45,26 @@ public class DynamicDistanceManager implements Listener {
         }
     }
 
+    public void forceMinDistance(Set<UUID> elytraThrottled) {
+        emergencyLocked = true;
+        currentView = config.getViewDistanceMin();
+        currentSim = config.getSimDistanceMin();
+        applyToWorlds(currentView, currentSim);
+        applyPlayerCaps(elytraThrottled);
+    }
+
+    public void releaseEmergencyForce(int restoreView, int restoreSim, Set<UUID> elytraThrottled) {
+        emergencyLocked = false;
+        int vMin = config.getViewDistanceMin();
+        int vMax = config.getViewDistanceMax();
+        int sMin = config.getSimDistanceMin();
+        int sMax = config.getSimDistanceMax();
+        currentView = clamp(restoreView > 0 ? restoreView : vMax, vMin, vMax);
+        currentSim = clamp(restoreSim > 0 ? restoreSim : sMax, sMin, sMax);
+        applyToWorlds(currentView, currentSim);
+        applyPlayerCaps(elytraThrottled);
+    }
+
     public void applyImmediateCaps(Set<UUID> elytraThrottled) {
         int vMin = config.getViewDistanceMin();
         int vMax = config.getViewDistanceMax();
@@ -52,7 +73,9 @@ public class DynamicDistanceManager implements Listener {
         if (currentView < 0 || currentSim < 0) initFromWorlds();
         currentView = clamp(currentView, vMin, vMax);
         currentSim = clamp(currentSim, sMin, sMax);
-        applyToWorlds(currentView, currentSim);
+        if (config.isDynamicDistanceEnabled()) {
+            applyToWorlds(currentView, currentSim);
+        }
         applyPlayerCaps(elytraThrottled);
     }
 
@@ -60,7 +83,7 @@ public class DynamicDistanceManager implements Listener {
         if (currentView < 0 || currentSim < 0) {
             initFromWorlds();
         }
-        if (config.isDynamicDistanceEnabled()) {
+        if (!emergencyLocked && config.isDynamicDistanceEnabled()) {
             double avg = spikes.getMsptStats().avg();
             double downAt = config.getMsptDownThreshold();
             double upAt = config.getMsptUpThreshold();
@@ -72,7 +95,6 @@ public class DynamicDistanceManager implements Listener {
             boolean changed = false;
             if (avg > downAt) {
                 lowMsptSinceMs = 0L;
-                // Step down simulation first (bigger CPU win), then view distance
                 if (currentSim > sMin) {
                     currentSim--;
                     changed = true;
@@ -82,18 +104,15 @@ public class DynamicDistanceManager implements Listener {
                 }
                 if (changed) {
                     plugin.getLogger().info(String.format(
-                            "[DynamicDistance] MSPT=%.1fms > %.1fms -> ha tam nhin=%d, mo phong=%d",
+                            "[DynamicDistance] MSPT=%.1fms > %.1fms -> ha view=%d, sim=%d",
                             avg, downAt, currentView, currentSim));
                 }
             } else if (avg < upAt) {
                 long now = System.currentTimeMillis();
-                if (lowMsptSinceMs == 0L) {
-                    lowMsptSinceMs = now;
-                }
+                if (lowMsptSinceMs == 0L) lowMsptSinceMs = now;
                 long stableSec = (now - lowMsptSinceMs) / 1000L;
                 lastAdjustDeltaSec = (int) stableSec;
                 if (stableSec >= config.getStableSecondsBeforeIncrease()) {
-                    // Step up view distance first (better visual experience), then simulation
                     if (currentView < vMax) {
                         currentView++;
                         changed = true;
@@ -104,7 +123,7 @@ public class DynamicDistanceManager implements Listener {
                     if (changed) {
                         lowMsptSinceMs = now;
                         plugin.getLogger().info(String.format(
-                                "[DynamicDistance] MSPT=%.1fms on dinh %ds -> tang tam nhin=%d, mo phong=%d",
+                                "[DynamicDistance] MSPT=%.1fms on dinh %ds -> tang view=%d, sim=%d",
                                 avg, stableSec, currentView, currentSim));
                     }
                 }
@@ -123,10 +142,15 @@ public class DynamicDistanceManager implements Listener {
     }
 
     private void applyToWorlds(int view, int sim) {
+        int sendOffset = config.getSendViewDistanceOffset();
+        int sendView = clamp(view + sendOffset, 2, 32);
         for (World w : Bukkit.getWorlds()) {
             try {
                 if (w.getViewDistance() != view) w.setViewDistance(view);
                 if (w.getSimulationDistance() != sim) w.setSimulationDistance(sim);
+                if (sendOffset != 0 && w.getSendViewDistance() != sendView) {
+                    w.setSendViewDistance(sendView);
+                }
             } catch (Throwable ignored) {
             }
         }
@@ -138,18 +162,24 @@ public class DynamicDistanceManager implements Listener {
         int elytraView = config.getElytraThrottleViewDistance();
 
         for (Player p : Bukkit.getOnlinePlayers()) {
-            applySinglePlayer(p, bedrockViewCap, bedrockSimCap, elytraView, elytraThrottled != null && elytraThrottled.contains(p.getUniqueId()));
+            applySinglePlayer(p, bedrockViewCap, bedrockSimCap, elytraView,
+                    elytraThrottled != null && elytraThrottled.contains(p.getUniqueId()));
         }
     }
 
     public void applySinglePlayer(Player p, int bedrockViewCap, int bedrockSimCap, int elytraView, boolean isElytraThrottled) {
         World w = p.getWorld();
-        int targetView = w.getViewDistance();
-        int targetSim = w.getSimulationDistance();
+        int viewOverride = config.getPlayerViewOverride(p.getName());
+        int simOverride = config.getPlayerSimOverride(p.getName());
 
-        if (PlatformDetector.isBedrock(p)) {
-            if (bedrockViewCap > 0) targetView = Math.min(targetView, bedrockViewCap);
-            if (bedrockSimCap > 0) targetSim = Math.min(targetSim, bedrockSimCap);
+        int targetView = viewOverride > 0 ? viewOverride : w.getViewDistance();
+        int targetSim = simOverride > 0 ? simOverride : w.getSimulationDistance();
+
+        if (viewOverride <= 0 && PlatformDetector.isBedrock(p) && bedrockViewCap > 0) {
+            targetView = Math.min(targetView, bedrockViewCap);
+        }
+        if (simOverride <= 0 && PlatformDetector.isBedrock(p) && bedrockSimCap > 0) {
+            targetSim = Math.min(targetSim, bedrockSimCap);
         }
         if (isElytraThrottled) {
             targetView = Math.min(targetView, elytraView);
@@ -157,13 +187,12 @@ public class DynamicDistanceManager implements Listener {
 
         targetView = clamp(targetView, 2, 32);
         targetSim = clamp(targetSim, 2, 32);
+        int sendOffset = config.getSendViewDistanceOffset();
+        int targetSend = clamp(targetView + sendOffset, 2, 32);
         try {
-            if (p.getViewDistance() != targetView) {
-                p.setViewDistance(targetView);
-            }
-            if (p.getSimulationDistance() != targetSim) {
-                p.setSimulationDistance(targetSim);
-            }
+            if (p.getViewDistance() != targetView) p.setViewDistance(targetView);
+            if (p.getSimulationDistance() != targetSim) p.setSimulationDistance(targetSim);
+            if (sendOffset != 0 && p.getSendViewDistance() != targetSend) p.setSendViewDistance(targetSend);
         } catch (Throwable ignored) {
         }
     }
@@ -174,6 +203,7 @@ public class DynamicDistanceManager implements Listener {
             try {
                 p.setViewDistance(clamp(w.getViewDistance(), 2, 32));
                 p.setSimulationDistance(clamp(w.getSimulationDistance(), 2, 32));
+                p.setSendViewDistance(clamp(w.getSendViewDistance(), 2, 32));
             } catch (Throwable ignored) {
             }
         }

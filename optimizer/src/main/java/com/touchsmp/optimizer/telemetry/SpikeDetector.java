@@ -100,8 +100,8 @@ public class SpikeDetector implements Listener {
         lastChunkWorld = "";
         tickSavedWorld = "";
 
-        // Poll GC MXBeans only if tick is slow (>=25ms) or every 20 ticks to stay ultra-light
-        boolean checkGc = dur >= 25.0 || (ringHead % 20 == 0);
+        // Poll GC MXBeans only if enabled and tick is slow (>=25ms) or every 20 ticks to stay ultra-light
+        boolean checkGc = config.isGcMonitorEnabled() && (dur >= 25.0 || (ringHead % 20 == 0));
         long gcDeltaMs = 0L;
         long gcDeltaCount = 0L;
         String gcHitName = "";

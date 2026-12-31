@@ -8,7 +8,7 @@ Repo tổng hợp **5 sản phẩm tách biệt hoàn toàn** về thư mục, t
 | **2** | **Bedrock UI Builder (Server Plugin)** | [bedrock-ui/](bedrock-ui/) | Paper 1.21.4 + Geyser 2.13.0 + Floodgate 2.2.5 | `ui-v*` *(hiện tại: `ui-v1.0.6`)* | `TouchSmpBedrockUI-<ver>.jar` + `TouchSmpBedrockUI.mcpack` | [build-ui.yml](.github/workflows/build-ui.yml) |
 | **3** | **Standalone Auto-Updater (Server Plugin)** | [updater/](updater/) | Paper 1.21.4 *(self-update an toàn qua `plugins/update/`)* | `updater-v*` *(hiện tại: `updater-v1.1.0`)* | `TouchSmpAutoUpdater-<ver>.jar` | [build-updater.yml](.github/workflows/build-updater.yml) |
 | **4** | **Java Client Mod (Fabric)** | [client-fabric/](client-fabric/) | Minecraft Java `1.20.4` + `1.21.4` (PC / PojavLauncher) | `client-v*` *(hiện tại: `client-v1.0.10`)* | `TouchSmpBotBridge-Client-Fabric-{1.20.4,1.21.4}-<ver>.jar` | [build-client.yml](.github/workflows/build-client.yml) |
-| **5** | **Performance Optimizer (Server Plugin)** | [optimizer/](optimizer/) | Paper 1.21.4 (Java 21) + Floodgate | `opt-v*` *(hiện tại: `opt-v1.0.0`)* | `TouchSmpOptimizer-<ver>.jar` | [build-optimizer.yml](.github/workflows/build-optimizer.yml) |
+| **5** | **Performance Optimizer (Server Plugin)** | [optimizer/](optimizer/) | Paper 1.21.4 (Java 21) + Floodgate | `opt-v*` *(hiện tại: `opt-v1.1.0`)* | `TouchSmpOptimizer-<ver>.jar` | [build-optimizer.yml](.github/workflows/build-optimizer.yml) |
 
 ---
 
@@ -45,11 +45,11 @@ Repo tổng hợp **5 sản phẩm tách biệt hoàn toàn** về thư mục, t
 - **Đồng bộ Kit 100% + an toàn Mixin/PojavLauncher (`v1.0.6`):** `KitCatalog` khớp hoàn toàn với `kits.yml`, nút mở nhanh 4 hướng không đè ô đồ/công thức trên màn hình điện thoại (`ScreenButtonInjector`), `CameraMixin` & `touchsmpbridge.mixins.json` dùng `defaultRequire: 0` + kiểm tra null an toàn, `/botui synccmds` gọi `GET /api/mod/commands` (fallback êm), gửi song song `botName` + `bot_name`.
 - **Chọn Bot đích không giới hạn** (`Bot → Chọn Bot`, footer `⇄ <Bot> @instance`, `/botui bot <tên>`, `/botui next`, `/botui bots`, nút `⇄ Đổi Bot` trên Vòng tròn), **luôn truyền `--bot <activeBot>`** khi gọi `/bot kit|here|tp|inv` sang Server Plugin, **tách luồng 1 `MOD_API_KEY`** (`@render` / `@aistudio` + `X-Bot-Instance` + `botName`/`bot_name`/`botId`), **phân nhóm batch theo backend**, `exclude_usernames`, chặn retry HTTP `409`.
 
-## 5. Performance Optimizer (`opt-v1.0.0` — Paper 1.21.4 / Java 21)
+## 5. Performance Optimizer (`opt-v1.1.0` — Paper 1.21.4 / Java 21)
 - Chi tiết: [optimizer/README.md](optimizer/README.md).
-- File bàn giao: `TouchSmpOptimizer-1.0.0.jar` (API chính thống Paper 1.21.4 — không NMS hack, tương thích `LetMeDespawn` + `Geyser`/`Floodgate`).
-- Telemetry & bắt spike (`ServerTickEndEvent` + GC + chunk + world-save), `/tsopt report`, `/tsopt spikes`, `/tsopt ping` (ping/jitter `[Java]`/`[Bedrock]`).
-- Chỉnh nóng không cần restart: Dynamic View/Sim Distance + kẹp `bedrock-max-view-distance`, `elytra-chunk-throttle`, gom Item/XP đông đúc, tạm nghỉ AI mob xa (`setAware=false`, tự khôi phục), `/tsopt clean` an toàn, `/tsopt preset <balanced|pvp|low-lag|high-view>`, `/tsopt set <key> <value>`.
+- File bàn giao: `TouchSmpOptimizer-1.1.0.jar` (`config-version: 2`, tự backup & migrate từ `v1.0.0`, API chính thống Paper 1.21.4 — không ép save region, không chunk-preloading, không đụng Starlight).
+- Chống lag toàn diện: giới hạn mob/item theo chunk (`auto-merge` trước, trim rác cũ sau), **Auto-Emergency Watchdog**, **Redstone Anti-Clock & Hopper Monitor** (chỉ can thiệp khi MSPT cao/Emergency), **Smart Chunk Unload**, Dynamic View/Sim/Send-View Distance + kẹp Bedrock, Elytra throttle, Distant Mob AI throttle.
+- Chỉnh nóng mọi thông số qua Console: `/tsopt report|spikes|ping|topchunks|topentities|clean|emergency|preset|set|config|world|player|status|reload`.
 
 ## Build trên Termux + `proot-distro` Ubuntu
 

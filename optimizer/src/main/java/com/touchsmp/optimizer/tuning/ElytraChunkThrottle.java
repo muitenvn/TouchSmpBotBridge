@@ -63,6 +63,10 @@ public class ElytraChunkThrottle implements Listener {
                     config.getBedrockMaxSimDistance(),
                     config.getElytraThrottleViewDistance(),
                     true);
+            if (config.isElytraNotifyPlayer()) {
+                p.sendActionBar(net.kyori.adventure.text.Component.text(
+                        "§e[TSOpt] Server dang ban — tam giam tam nhin xuong " + config.getElytraThrottleViewDistance() + " chunk"));
+            }
         }
     }
 
